@@ -29,3 +29,36 @@ Notes:
   `reply.lazynext.com` both `verified:true authenticated:true`. If Workspace
   does suspend, transactional + marketing mail is unaffected (Brevo sends it);
   only mail sent directly to `support@lazynext.com` would stop.
+
+## 2026-11-29 (later) — registry aligned, copy gate proven live
+
+**MCP registry was the last surface still on 1.4.6** while npm and the worker
+were on 1.5.0. Published `com.lazynext/ai-slop-checker@1.5.0`; the registry now
+lists 1.5.0 as `isLatest` (1.4.4/1.4.5/1.4.6 all `isLatest: false`). npm, the
+worker `/health`, and the registry finally agree on one version.
+
+Auth note for next time: `com.lazynext/*` is **DNS-verified**, not
+GitHub-verified. `mcp-publisher login github` succeeds on identity but every
+publish is refused with `403 ... You have permission to publish:
+io.github.lazynextai/*`. Use:
+`MCP_PRIVATE_KEY="$MCP_REGISTRY_DNS_KEY" mcp-publisher login dns --domain lazynext.com`
+then `mcp-publisher publish` from `ai-slop-checker/`. Binary is
+`/tmp/mcp-publisher` (re-download from the registry releases page if gone);
+macOS cleans `/tmp`.
+
+**Copy gate proven end-to-end in production** (not just in tests). Created a
+throwaway campaign whose body said "Our platform is WCAG 2.1 AA compliant",
+approved a decision package for it, then called the send route:
+
+1. Without an approval: `503 blocked by decision gate` — the gate ordering is
+   correct, the decision gate runs first.
+2. With package approved: `422 blocked by copy quality gate`,
+   `rule_ids: ["claim-unsupported-conformance"]`, naming the exact matched text
+   and asking for a cited third-party audit.
+
+The audience query and the `brevoSend` were never reached; nothing was sent to
+anyone. Both probe artifacts were then removed: campaign 15 deleted from
+`email_campaigns` (verified 0 rows) and package 42 set to `voided`.
+
+Worker suite after deploy: 459/459. Fleet running (pid 875). Glama connector
+still 200 (it imports the registry hourly, so it picks up 1.5.0 on its own).
