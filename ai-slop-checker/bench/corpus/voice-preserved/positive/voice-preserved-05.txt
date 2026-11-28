@@ -1,0 +1,5 @@
+The library's hold system sent 1,400 notices last month and 380 went to people
+who had already collected their books. Sam traced it to a batch job that ran at
+5 p.m., before the returns desk closed at six. Moving the job to 6:15 fixed the
+false notices for now. Nobody has audited the older queue, which still holds
+about nine months of the same mistake.

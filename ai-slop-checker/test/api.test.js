@@ -147,8 +147,63 @@ test("POST /judge {html} with a machine floor flag → REFUSE", async () => {
   assert.ok(fake.evidence.includes("d-stat-row"));
 });
 
-test("POST /judge {project} judges a directory tree", async () => {
-  const fs = require("node:fs");
+test("POST /judge {mode} applies a named review stance", async () => {
+  // One warn-class tell reaches REVIEW by default but not under craft-floor's
+  // 3-point bar — the detection is the same, the weighting is not.
+  const text = "The bakery opens at six. In order to cool the loaves we prop the door.";
+  const plain = await post("/judge", { text });
+  assert.equal(plain.status, 200);
+  assert.equal(plain.body.summary.verdict, "REVIEW");
+  assert.equal(plain.body.mode.id, "default");
+
+  const mild = await post("/judge", { text, mode: "craft-floor" });
+  assert.equal(mild.status, 200);
+  assert.equal(mild.body.mode.id, "craft-floor");
+  assert.equal(mild.body.summary.verdict, "PASS");
+  assert.equal(
+    JSON.stringify(mild.body.scan),
+    JSON.stringify(plain.body.scan),
+    "the detection must be identical across stances"
+  );
+});
+
+test("POST /judge {mode} unknown falls back to default and says so", async () => {
+  const { status, body } = await post("/judge", { text: "We must leverage this.", mode: "not-a-mode" });
+  assert.equal(status, 200);
+  assert.equal(body.mode.id, "default");
+  assert.equal(body.mode.fallback, true);
+});
+
+test("POST /judge {mode} non-string → 400", async () => {
+  const { status, body } = await post("/judge", { text: "a", mode: 42 });
+  assert.equal(status, 400);
+  assert.match(body.error, /mode must be a string/);
+});
+
+test("POST /render-scan carries a descriptive macrostructure", async () => {
+  const cards = [];
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 3; col++) {
+      cards.push({
+        tag: "div",
+        classes: ["card"],
+        text: `Tile ${row * 3 + col}`,
+        parents: [0],
+        style: { fontSizePx: 16, color: "#111111", display: "block", visibility: "visible", opacity: 1, rect: { x: col * 400 + 20, y: row * 260 + 20, w: 360, h: 220, viewportY: row * 260 + 20 } },
+      });
+    }
+  }
+  const snapshot = { viewport: { width: 1280, height: 800 }, elements: [{ tag: "main", style: { rect: { x: 0, y: 0, w: 1280, h: 800, viewportY: 0 } } }, ...cards] };
+  const { status, body } = await post("/render-scan", { snapshot });
+  assert.equal(status, 200);
+  assert.equal(body.macrostructure.shape, "bento-grid");
+  assert.ok(body.macrostructure.confidence >= 0.5);
+  assert.ok(Array.isArray(body.macrostructure.signals) && body.macrostructure.signals.length > 0);
+  // Descriptive only: no match and no category may name the shape.
+  assert.ok(!body.matches.some((m) => m.id === "bento-grid" || m.category === "bento-grid"));
+});
+
+test("POST /judge {project} judges a directory tree", async () => {  const fs = require("node:fs");
   const os = require("node:os");
   const path = require("node:path");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slop-api-judge-"));

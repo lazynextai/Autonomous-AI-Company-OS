@@ -306,6 +306,48 @@ These are the machine-default moves of generated UI. Every one of them is a
 5. Read the result aloud. If it sounds like it was written by a committee of
    models — remove the bit you just noticed.
 
+## Review stances (judge modes)
+
+When the user says "audit this", "critique this", "harden it", "polish it",
+"distill it", or "does it clear the floor", that is a request for a *stance*,
+not a different scan. Run the checklist under that stance:
+
+```sh
+node api/cli.js --judge --mode audit --file page.html
+node api/cli.js --judge --mode critique --file draft.md
+```
+
+What a stance does — and does not do:
+
+- **Does:** pick which checklist section leads (`audit`, `craft-floor` and
+  `harden` open on the floor; the rest open on the 5 questions, ordered
+  differently), set how much each objection weighs by severity, and set the
+  weighted-objection bar for REVIEW. `harden` doubles everything; `polish`
+  discounts nits to a quarter; `distill` scores warn-class at zero.
+- **Does not:** change what was detected. The scan score, the matches and the
+  machine floor flags are identical in every stance. A REFUSE is never
+  stance-dependent: if a checkable floor item fails, it fails.
+
+So when you report a stance result, say which stance produced it — "fails
+the floor under audit; would pass the copy bar under polish" is honest and
+useful, while "the score changed" would be a lie. If you pass a stance name
+the product does not know, it falls back to the default and the report says
+so; do not invent stance names.
+
+## Page shapes (macrostructure)
+
+A rendered scan also names the shape the page resembles — bento grid,
+stat-led, manifesto, long document, letter, catalogue, index-first,
+split-studio, feature-stack, quote-led, workbench, conversational FAQ,
+marquee hero, or narrative workflow. This is **evidence, not a finding**: it
+adds no points and fires nothing. Use it to choose your questions. "This is
+a bento grid" is never the critique; "this is a bento grid, and the nine
+tiles are not equally important" is.
+
+When the shape comes back `unknown`, the page was too sparse to read. Do not
+guess a shape to sound confident — say the structure is too thin to name,
+and review the copy instead.
+
 ## Whole-project scans (project-scan mode)
 
 When the user asks to "de-slop this project", "remove the AI look from the

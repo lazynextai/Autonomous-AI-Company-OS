@@ -107,6 +107,7 @@ node api/cli.js --judge --file demo/clean.txt  # PASS   → exit 0
 node api/cli.js --judge --url https://example.com
 node api/cli.js --judge --dir path/to/project
 node api/cli.js --judge "We must leverage this."
+node api/cli.js --judge --mode critique --file demo/slop.txt   # named review stance
 
 # Rendered-tier checks (pure functions over computed snapshots)
 node api/cli.js --snapshot snapshot.json                    # check a collected/pasted snapshot
@@ -226,6 +227,18 @@ const judge = judgeReport({ text: "We must leverage this robust solution." });
 // judge.summary.verdict ∈ { "PASS", "REVIEW", "REFUSE" } — computed ONLY
 // from machine-verifiable parts; the 5-question review + human-checkbox
 // floor items stay human steps (see docs/usage.md "Judge report shape").
+
+// Review stances: a lens over the SAME evidence — it reorders the checklist
+// and reweights objections, never the detection (judge.scan is identical):
+const critique = judgeReport({ text: "…", }, { mode: "critique" });
+// modes: audit · critique · craft-floor · polish · harden · distill
+// (unknown → default, with judge.mode.fallback === true)
+
+// Page shape: descriptive evidence on a render report, never a finding:
+renderReport.macrostructure; // { shape, confidence, signals[] }
+// shape ∈ bento-grid · stat-led · manifesto · long-document · letter ·
+// catalogue · index-first · split-studio · feature-stack · quote-led ·
+// workbench · conversational-faq · marquee-hero · narrative-workflow · unknown
 ```
 
 Custom rules, through an engine built over the merged corpus:

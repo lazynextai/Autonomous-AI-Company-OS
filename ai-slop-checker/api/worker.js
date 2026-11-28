@@ -366,12 +366,12 @@ function enginesForWorker() {
       const remote = await fetchRemote(urlString);
       return { report: scanHtml(remote.html), remote };
     },
-    judge: (input) => {
+    judge: (input, opts) => {
       if (input && input.project !== undefined) {
         throw new Error("project judge needs local filesystem access — run the local Node server (node api/server.js) instead");
       }
       const { judgeReport } = require("../src/judge.js");
-      return judgeReport(input);
+      return judgeReport(input, opts);
     },
   };
 }
@@ -483,7 +483,7 @@ async function handleJudge(req) {
     return json({ error: "invalid JSON body" }, 400);
   }
 
-  const { text, html, project } = body;
+  const { text, html, project, mode } = body;
   const kinds = [text !== undefined, html !== undefined, project !== undefined].filter(Boolean).length;
   if (kinds === 0) return json({ error: "provide one of: text, html, project" }, 400);
   if (kinds > 1) return json({ error: "provide exactly one of: text, html, project" }, 400);
@@ -492,13 +492,16 @@ async function handleJudge(req) {
   if (project !== undefined && (typeof project !== "string" || project.length === 0)) {
     return json({ error: "project must be a non-empty directory path" }, 400);
   }
+  if (mode !== undefined && typeof mode !== "string") {
+    return json({ error: "mode must be a string (audit | critique | craft-floor | polish | harden | distill)" }, 400);
+  }
   if (project !== undefined) {
     return json({ error: "project judge needs local filesystem access — run the local Node server (node api/server.js) instead" }, 400);
   }
 
   try {
     const { judgeReport } = require("../src/judge.js");
-    const report = judgeReport({ text, html });
+    const report = judgeReport({ text, html }, mode !== undefined ? { mode } : {});
     return json(report, 200);
   } catch (err) {
     return json({ error: `judge failed: ${err.message}` }, 400);

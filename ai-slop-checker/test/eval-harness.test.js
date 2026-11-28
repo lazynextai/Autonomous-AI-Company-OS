@@ -16,6 +16,8 @@ const {
   gatePassed,
   familyFromFilename,
   evaluateLanguage,
+  evaluateLabelledFamily,
+  LABELLED_FAMILIES,
   FAMILIES,
   GATE_MAX_FPR,
   LANGUAGE_LINES,
@@ -154,5 +156,66 @@ test("eval i18n: every language evaluator passes on shipped samples", () => {
     assert.equal(r.posHit, true, `${lang} positive sample must fire`);
     assert.equal(r.negHit, false, `${lang} clean sample must stay clean`);
     assert.equal(r.pass, true, `${lang} line must pass`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Labelled families (voice-preserved)
+// ---------------------------------------------------------------------------
+
+test("eval labelled families: the voice-preserved family is declared with both sides", () => {
+  const ids = LABELLED_FAMILIES.map((f) => f.id);
+  assert.ok(ids.includes("voice-preserved"), "voice-preserved family is registered");
+  for (const f of LABELLED_FAMILIES) {
+    for (const side of ["positive", "negative"]) {
+      const dir = path.join(CORPUS_DIR, f.id, side);
+      assert.ok(fs.existsSync(dir), `missing ${f.id}/${side}`);
+      const files = fs.readdirSync(dir).filter((n) => /\.txt$/.test(n));
+      assert.ok(files.length >= 5, `${f.id}/${side} needs >=5 samples, got ${files.length}`);
+      // Naming convention: <family>-NN.txt, matching the base corpus suffixes.
+      for (const name of files) {
+        assert.match(name, new RegExp(`^${f.id}-\\d{2}\\.txt$`), `${f.id}/${side}/${name} naming`);
+      }
+    }
+  }
+});
+
+test("eval labelled families: the voice-preserved positives stay clean and negatives flag", () => {
+  const r = evaluateLabelledFamily(LABELLED_FAMILIES.find((f) => f.id === "voice-preserved"));
+  assert.equal(r.positivesTotal, 5);
+  assert.equal(r.negativesTotal, 5);
+  assert.equal(r.positivesClean, r.positivesTotal, `every human-voice sample must stay clean; flagged: ${JSON.stringify(r.negativeFlagSamples)}`);
+  assert.equal(r.fpRate, 0, "a labelled family's positives are the FP side of the contract");
+  assert.equal(r.negativesFlagged, r.negativesTotal, `every machine-register sample must flag; missed: ${JSON.stringify(r.negativeMissSamples)}`);
+  assert.equal(r.familyScore, 1, "perfect precision and recall for this family");
+  assert.equal(r.pass, true);
+});
+
+test("eval labelled families: adding the family cannot raise the FP gate", () => {
+  // The gate is the conjunction of the base FP rate and every family. A
+  // family that pushed its own FP rate over 5% would fail the gate outright.
+  assert.equal(LABELLED_FAMILIES.every((f) => evaluateLabelledFamily(f).gate), true);
+  const harness = require("../bench/eval.js");
+  const all = harness.evaluateAll();
+  assert.equal(all.gate, true, "the whole gate must still pass");
+  for (const f of all.labelledFamilies) {
+    assert.ok(f.fpRate <= GATE_MAX_FPR, `${f.id} FP rate must respect the product contract`);
+  }
+});
+
+test("eval labelled families: a positive can carry a stock phrase and still be clean", () => {
+  // This is the whole point of the family: an ordinary phrase is not slop when
+  // the voice and the specifics survive. Pin that at least one positive DOES
+  // match a pattern, so the family cannot pass by being trivially clean.
+  const { scanText } = require("../src/scanner.js");
+  const dir = path.join(CORPUS_DIR, "voice-preserved", "positive");
+  const withMatches = fs
+    .readdirSync(dir)
+    .filter((n) => /\.txt$/.test(n))
+    .map((n) => ({ name: n, report: scanText(fs.readFileSync(path.join(dir, n), "utf8")) }))
+    .filter((s) => s.report.matches.length > 0);
+  assert.ok(withMatches.length >= 1, "at least one human-voice sample must contain a real stock phrase");
+  for (const s of withMatches) {
+    assert.equal(s.report.clean, true, `${s.name} carries a phrase but must stay clean`);
   }
 });

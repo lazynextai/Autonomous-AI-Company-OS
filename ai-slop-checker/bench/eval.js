@@ -58,6 +58,34 @@ const NEGATIVE_DIR = path.join(CORPUS_DIR, "negative");
 /** The product-level contract: negative-corpus FP rate must not exceed this. */
 const GATE_MAX_FPR = 0.05;
 
+/**
+ * Labelled families (v1.5.0) — corpora with their OWN labelling convention,
+ * stored under `corpus/<id>/positive` and `corpus/<id>/negative`.
+ *
+ * These are not the base polarity sets. A labelled family answers a sharper
+ * question than "does this text contain a tell":
+ *
+ *   POSITIVE = the document is GOOD and must NOT be flagged.
+ *   NEGATIVE = the document is BAD and must be flagged.
+ *
+ * `voice-preserved` is the first: same five topics, written twice. The
+ * positive is a human voice that happens to use a stock phrase or two and is
+ * anchored in concrete specifics — it should survive. The negative is the
+ * same subject in flat machine register — it should not.
+ *
+ * Because a labelled family's positives are SHOULD-NOT-FLAG documents, they
+ * are held to the same 5% false-positive contract as the strict negative
+ * corpus, at the product's own definition of "flagged" (score above the clean
+ * threshold). That is why adding this family cannot quietly raise the gate.
+ */
+const LABELLED_FAMILIES = [
+  {
+    id: "voice-preserved",
+    name: "voice-preserved",
+    desc: "Human-sounding prose that uses a stock phrase or two but keeps a concrete voice (must stay clean) against the same topic in flat machine register (must be flagged).",
+  },
+];
+
 /** Text-category families + the base categories each one maps to. */
 const FAMILIES = [
   { id: "word-ban", categories: ["word-ban"] },
@@ -166,6 +194,57 @@ function evaluateLanguage(lang) {
   };
 }
 
+/**
+ * Evaluate one labelled family. "Flagged" means the scanner put the document
+ * over its clean threshold — the same bar a customer sees — not merely that a
+ * pattern matched. A positive that carries a stock phrase but scores clean is
+ * the intended behaviour, so both sides are judged on the flag.
+ *
+ *   posClean   positives the scanner left clean        (true positives)
+ *   posTotal   positives in the family
+ *   negFlagged negatives the scanner flagged           (true negatives)
+ *   negTotal   negatives in the family
+ */
+function evaluateLabelledFamily(family) {
+  const base = path.join(CORPUS_DIR, family.id);
+  const posDir = path.join(base, "positive");
+  const negDir = path.join(base, "negative");
+  const positives = listFiles(posDir).map(loadSampleFile);
+  const negatives = listFiles(negDir).map(loadSampleFile);
+
+  const posClean = positives.filter((s) => s.report.clean);
+  const posFlagged = positives.filter((s) => !s.report.clean);
+  const negFlagged = negatives.filter((s) => !s.report.clean);
+  const negClean = negatives.filter((s) => s.report.clean);
+
+  const fpr = computeFpr(positives.length - posClean.length, positives.length);
+  const detectionRate = negatives.length > 0 ? negFlagged.length / negatives.length : null;
+  // The family's own score, on the decision a customer sees: a positive is a
+  // correct clean verdict, a negative is a correct flag. Precision/recall/F1
+  // over FLAGS (a positive that gets flagged is a false positive).
+  const metrics = computeMetrics(negFlagged.length, posFlagged.length, negatives.length);
+  return {
+    id: family.id,
+    name: family.name,
+    desc: family.desc,
+    positivesTotal: positives.length,
+    positivesClean: posClean.length,
+    positivesFlagged: posFlagged.length,
+    negativeFlagSamples: posFlagged.map((s) => ({ name: s.name, score: s.report.score, matches: s.report.matches.map((m) => m.id) })),
+    negativesTotal: negatives.length,
+    negativesFlagged: negFlagged.length,
+    negativesClean: negClean.length,
+    negativeMissSamples: negClean.map((s) => ({ name: s.name, score: s.report.score })),
+    fpRate: fpr,
+    detectionRate,
+    flagPrecision: metrics.precision,
+    flagRecall: metrics.recall,
+    familyScore: metrics.f1,
+    gate: gatePassed(fpr),
+    pass: gatePassed(fpr) && negatives.length > 0 && negFlagged.length > 0,
+  };
+}
+
 function evaluateAll() {
   const positives = listFiles(POSITIVE_DIR).map(loadSampleFile);
   const negatives = listFiles(NEGATIVE_DIR).map(loadSampleFile);
@@ -206,7 +285,14 @@ function evaluateAll() {
   const fpRate = computeFpr(negativeFilesHit, negativeFilesTotal);
 
   const languageLines = LANGUAGE_LINES.map(evaluateLanguage);
-  const gate = gatePassed(fpRate) && languageLines.every((l) => l.pass);
+  const labelledFamilies = LABELLED_FAMILIES.map(evaluateLabelledFamily);
+  // Every gate must pass: the strict negative corpus, every i18n line, and
+  // every labelled family. A family whose positives get flagged is a false
+  // positive and fails the same product contract.
+  const gate =
+    gatePassed(fpRate) &&
+    languageLines.every((l) => l.pass) &&
+    labelledFamilies.every((f) => f.pass);
 
   const familiesWithFP = familyRows.filter((r) => r.negativesHit > 0);
   return {
@@ -220,6 +306,7 @@ function evaluateAll() {
     familyRows,
     familiesWithFP,
     languageLines,
+    labelledFamilies,
   };
 }
 
@@ -270,6 +357,24 @@ function main(argv) {
     );
   }
   console.log("");
+  console.log("── labelled families (positives must stay clean; negatives must flag) ──");
+  for (const f of result.labelledFamilies) {
+    const fpPart = `${f.fpRate * 100 >= 100 ? 100 : (f.fpRate * 100).toFixed(1)}%`;
+    console.log(`  ${f.name}`);
+    console.log(`    ${f.desc}`);
+    console.log(
+      `    positives clean: ${f.positivesClean}/${f.positivesTotal}   ` +
+        `negative flag rate: ${f.negativesFlagged}/${f.negativesTotal}   FP rate: ${fpPart}   ` +
+        `family F1: ${num(f.familyScore)}   verdict: ${f.pass ? "PASS" : "FAIL"}`
+    );
+    if (f.negativeFlagSamples.length > 0) {
+      for (const s of f.negativeFlagSamples) console.log(`      FP: ${s.name} scored ${s.score} — ${s.matches.join(", ")}`);
+    }
+    if (f.negativeMissSamples.length > 0) {
+      for (const s of f.negativeMissSamples) console.log(`      MISS: ${s.name} scored ${s.score} (not flagged)`);
+    }
+  }
+  console.log("");
   console.log("── overall ────────────────────────────────────────────────────");
   console.log(`  total matches:          ${result.totalMatches}`);
   console.log(`  matches on positives:   ${result.matchesOnPositives}`);
@@ -296,11 +401,13 @@ module.exports = {
   main,
   evaluateAll,
   evaluateLanguage,
+  evaluateLabelledFamily,
   familyFromFilename,
   computeMetrics,
   computeFpr,
   gatePassed,
   FAMILIES,
+  LABELLED_FAMILIES,
   GATE_MAX_FPR,
   LANGUAGE_LINES,
 };

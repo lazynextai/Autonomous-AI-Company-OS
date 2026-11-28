@@ -29,11 +29,34 @@ adds the two engine controls the product was missing.
   and a page with no applicable rules stop looking identical.
 - **Judge modes** — `audit`, `critique`, `craft-floor`, `polish`, `harden`,
   `distill`: named review stances that change which checklist sections lead
-  and how the verdict is weighted.
+  and how the verdict is weighted. A stance is a lens, not a scan: `scan`
+  (score, verdict, matches) and the craft floor's machine flags are
+  byte-identical in every stance, and a flagged floor item REFUSEs in all of
+  them. Each stance carries a `leads` section, per-severity objection weights
+  and a weighted-objection threshold for REVIEW (e.g. `harden` doubles every
+  objection; `distill` scores warn-class tells at zero and needs two points of
+  substance). Exposed as `judgeReport(input, { mode })`, `--judge --mode`,
+  `POST /judge {mode}` and MCP `judge {mode}`; `JUDGE_MODES` / `JUDGE_MODE_IDS`
+  are exported for discovery. Omitted mode = the previous behaviour exactly;
+  an unknown mode falls back to `default` and the report records
+  `mode.fallback: true` rather than throwing.
 - **Macrostructure detection** — rendered scans report which page shape a
   snapshot resembles (bento grid, stat-led, manifesto, catalogue, workbench,
   and the rest of the set) from structural signals. It is evidence, not a
-  violation; the shape is only slop when it was nobody's decision.
+  violation; the shape is only slop when it was nobody's decision. Fourteen
+  shapes are recognised from section count, card-grid regularity, heading
+  density, media ratio and text per section; `classifyMacrostructure` and
+  `listMacrostructures` are exported, and `unknown` is returned with
+  confidence 0 when a snapshot is too sparse to read. The field contributes no
+  points and emits no match, and `scanRender`'s score is identical whether or
+  not a shape is recognised.
+- **`voice-preserved` eval family** — `bench/corpus/voice-preserved/` pairs
+  five topics twice: human prose that keeps a distinct voice and concrete
+  specifics while using the odd ordinary stock phrase (must stay clean) against
+  the same topic in flat machine register (must flag). The family is gated at
+  the same 5% false-positive contract as the strict negative corpus, so it
+  cannot quietly loosen the product gate; `bench/eval.js` prints its
+  clean-rate, flag-rate and family F1 next to the base table.
 
 ## v1.4.6 — 2026-11-25 (epoch-setting preamble soft tell)
 

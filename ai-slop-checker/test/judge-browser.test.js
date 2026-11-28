@@ -288,7 +288,11 @@ test("web/app.js: Review tab wiring references exist", () => {
 test("web/app.js: folder-judge path exists (runProjectReview + wiring references)", () => {
   assert.match(appSrc, /runProjectReview\(\)/, "app.js defines runProjectReview");
   assert.match(appSrc, /lastProjectReport/, "app.js tracks the scanned project report object");
-  assert.match(appSrc, /judgeReport\(\{ project: lastProjectReport \}\)/, "app.js passes the pre-scanned REPORT OBJECT (never a path) to the judge");
+  assert.match(
+    appSrc,
+    /judgeReport\(\{ project: lastProjectReport \}/,
+    "app.js passes the pre-scanned REPORT OBJECT (never a path) to the judge"
+  );
   assert.match(appSrc, /btnJudgeProject/, "app.js wires the folder-judge button");
   assert.match(appSrc, /projectJudgeState/, "app.js uses the pure DOM-free availability helper");
 });

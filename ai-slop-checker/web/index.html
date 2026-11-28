@@ -67,8 +67,19 @@
           <button type="button" id="btn-judge" class="btn-primary">Run review</button>
           <button type="button" id="btn-judge-reuse" class="btn-quiet">Use last scanned text</button>
           <button type="button" id="btn-judge-project" class="btn-primary" disabled title="Run a Folder scan first, then judge the whole scanned project.">Judge scanned project</button>
+          <label for="judge-stance" class="hint">Stance</label>
+          <select id="judge-stance-select" aria-label="Review stance">
+            <option value="default" selected>default: unweighted</option>
+            <option value="audit">audit: the receipts pass</option>
+            <option value="critique">critique: the thinking pass</option>
+            <option value="craft-floor">craft-floor: the non-negotiables</option>
+            <option value="polish">polish: the small cuts</option>
+            <option value="harden">harden: the ship-safety pass</option>
+            <option value="distill">distill: the cut pass</option>
+          </select>
           <span id="judge-mode" class="engine-mode"></span>
         </div>
+        <p class="hint">A stance re-orders the checklist and re-weights objections. It never changes what was detected: the scan score and matches are identical in every stance, and a failed craft-floor item refuses in all of them.</p>
         <p id="judge-project-status" class="hint">Folder-judge: run a Folder scan first. The scanned project report can then be judged in-browser here.</p>
         <p id="judge-error" class="error" hidden></p>
       </div>
@@ -134,6 +145,7 @@
         <div class="judge-summary">
           <h3 id="judge-verdict-heading">Review verdict</h3>
           <p id="judge-verdict-reason">Run a review to see the verdict.</p>
+          <p id="judge-stance-note" class="hint" hidden></p>
           <p id="judge-verdict-note" class="hint"></p>
         </div>
       </div>

@@ -159,7 +159,24 @@ test("project-judge: wiring — folder scan START clears the report, finish stor
   assert.match(appSrc, /lastProjectReport = project/, "finishProject stores the fresh report object");
   assert.match(appSrc, /updateProjectJudgeAvailability\(\)/, "availability is re-synced through the helper");
   // The Review-tab action passes the pre-scanned OBJECT — never a path.
-  assert.match(appSrc, /judgeEngine\.judgeReport\(\{ project: lastProjectReport \}\)/, "the judge receives the in-memory report object (object-only contract)");
+  assert.match(
+    appSrc,
+    /judgeEngine\.judgeReport\(\{ project: lastProjectReport \}(, stance \? \{ mode: stance \} : \{\})?\)/,
+    "the judge receives the in-memory report object (object-only contract)"
+  );
+});
+
+test("review tab: the stance selector is wired and the default sends no mode", () => {
+  const indexHtml = fs.readFileSync(path.join(__dirname, "..", "web", "index.html"), "utf8");
+  assert.match(indexHtml, /id="judge-stance-select"/, "the Review tab exposes a stance selector");
+  assert.match(indexHtml, /id="judge-stance-note"/, "the report can render the stance it was built under");
+  for (const id of ["default", "audit", "critique", "craft-floor", "polish", "harden", "distill"]) {
+    assert.match(indexHtml, new RegExp(`<option value="${id}"`), `${id} is offered`);
+  }
+  assert.match(appSrc, /function selectedStance\(\)/, "the selection is read through one helper");
+  // 'default' means NO lens: the browser judge is called with no options, so
+  // the in-browser report stays byte-identical to `--judge` with no mode.
+  assert.match(appSrc, /return v === "default" \? undefined : v;/, "default maps to no mode");
 });
 
 test("review tab: soft-tell advisory is rendered from the report and labelled as not the verdict", () => {
