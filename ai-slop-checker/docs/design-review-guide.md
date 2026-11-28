@@ -57,7 +57,6 @@ rough page with strong opinions.
 
 One artifact, four lenses. You can run all four on a single page; they
 frequently disagree, and that disagreement is the review.
-
 ### Mode 1 — Polish
 **The page mostly satisfies. Find the small cuts that lift it.**
 Move fast; touch nothing structural. Checklist:
@@ -106,6 +105,30 @@ matter how well executed (impeccable's Refuse list, restated):
 
 Refusal is not rejection: it is *saying no to the shape*, then offering
 the alternative shape. See section 6.
+
+### The six machine stances (`judgeReport(..., { mode })`)
+
+The four modes above are how a *person* reviews. The checker can hold six
+named stances over the same evidence, so the report opens on what you asked
+it to care about. A stance never changes what was detected — the score,
+the matches, and the machine floor verdicts are identical in every stance.
+It changes two things only: **which checklist section leads**, and **how
+objections are weighted** toward the REVIEW verdict.
+
+| Stance | Leads with | Weights | Reads as |
+|---|---|---|---|
+| `audit` | The craft floor | Every objection 1 point, any objection reaches REVIEW | A defect list with severities. Receipts first, opinions second. |
+| `critique` | The 5-question review, purpose first | Warn-class nits at half, substantial tells at 1.5–2, two points to REVIEW | Questions, not fixes. The thinking behind the layout. |
+| `craft-floor` | The craft floor | Every objection 1 point, three points to REVIEW | The non-negotiables only. Copy alone must work harder to fail. |
+| `polish` | Questions, variety first | Warn-class at a quarter, only hard objections to REVIEW | The page mostly satisfies; find the small cuts and ignore the noise. |
+| `harden` | The floor, contrast first | Every objection doubled | One more fix is cheaper than one shipped defect. |
+| `distill` | Questions, purpose first | Warn-class worth nothing, two points of substance to REVIEW | Cut until only what changes the page remains. |
+
+The default (no stance) is the guide's own order, unweighted: any objection
+reaches REVIEW. A REFUSE never depends on the stance — a failed floor item
+is a measurement, and a measurement does not soften because you chose a
+gentler lens. If you pass a stance name the product does not know, it falls
+back to the default and the report says so rather than guessing.
 
 ---
 
@@ -244,7 +267,44 @@ illustrations that are just icon tiles.
 
 ---
 
-## 8. Where the machine meets the guide
+## 8. Page shapes (macrostructures)
+
+A theme is what a page is about; a **shape** is how it is built. The rendered
+checks read a computed snapshot and report which shape the page *resembles*
+— from structure alone: how many sections, how regular the card grid, how
+dense the headings, how much media against how much text. The reading is
+**evidence, not a verdict**: it adds no points, fires no finding, and never
+moves the score. Naming the shape is how you know which questions to ask.
+
+Half the slop in this guide is a shape nobody chose. A bento grid is a fine
+answer to "we have nine things of equal weight"; it is slop when the page
+had one thing that mattered. So: read the shape, then decide whether the
+shape serves the page's one job.
+
+| Shape | What it looks like | The question it raises |
+|---|---|---|
+| `bento-grid` | A mosaic of tiles locked to a common grid; the grid is the hero | Are these nine things really equal? Which one leads? |
+| `stat-led` | A band of large figures states the case before any prose | Whose numbers are these, and what is the source? |
+| `manifesto` | Few very large statements, almost no body copy | Is the assertion backed anywhere below, or is it just loud? |
+| `long-document` | Sustained prose, many paragraphs, little media | Does the length earn itself, or is it one idea repeated? |
+| `letter` | Salutation, running prose, sign-off, no page furniture | Is this genuinely addressed to someone, or a template with a name? |
+| `catalogue` | Many similar items at one size, images doing the work | Is a flat grid the right inventory, or does one item deserve more? |
+| `index-first` | Dense links and little prose; the page routes you onward | Does the reader know where to go first, or is every link equal? |
+| `split-studio` | Two equal columns in dialogue — claim beside evidence | Do both sides carry their own structure, or is one a decorative mirror? |
+| `feature-stack` | One feature per block, heading plus body, repeated | Is every block equally important? The stack implies it is. |
+| `quote-led` | A pull quote carries the page; the rest supports it | Is the quote real, attributed, and about this product? |
+| `workbench` | A narrow rail beside a wide working area; controls over copy | Is this a tool the reader operates, or marketing wearing chrome? |
+| `conversational-faq` | The structure *is* questions, often as disclosures | Are these the visitor's actual questions, or ones invented to answer? |
+| `marquee-hero` | One loud screen with moving text | Does motion explain anything, or is it filling a weak claim? |
+| `narrative-workflow` | A numbered sequence walks through ordered steps | Are the steps real sequence, or numbered for the look of process? |
+
+The machine says `unknown` rather than guessing when a page is too sparse to
+read — an honest "cannot tell" beats a confident wrong name. Everything
+that turns a shape into a verdict is still yours.
+
+---
+
+## 9. Where the machine meets the guide
 
 This guide's product — the Lazynext AI Slop Checker — automates the
 provable half of the floor:
@@ -254,11 +314,15 @@ provable half of the floor:
 - `r-*` rendered checks (contrast, kicker size, tracked caps, glued
   arrows, fold budget, screen budget, section rhythm, fake progress,
   hidden reveal, marquee) cover the computed-style half of the craft
-  floor and hallmark's rendered-tier gates.
+  floor and hallmark's rendered-tier gates,
+- the six stances in section 3 shape the judge report (order and weight,
+  never detection), and the shapes in section 8 label a page's structure
+  as descriptive evidence — neither adds a finding.
 
 The rest — alignment by eye, hierarchy judgement, refusal, the theme
-catalog — stays human. That division is intentional: a deterministic
-scanner can measure contrast; it cannot decide the page's claim.
+catalog, deciding whether a shape was chosen — stays human. That division
+is intentional: a deterministic scanner can measure contrast; it cannot
+decide the page's claim.
 
 *Original Lazynext work. Ideas drawn from pbakaus/impeccable and
 Nutlope/hallmark (see ATTRIBUTIONS.md); every sentence here was written by

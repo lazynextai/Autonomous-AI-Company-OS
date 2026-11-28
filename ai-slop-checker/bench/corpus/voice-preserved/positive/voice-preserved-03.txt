@@ -1,0 +1,5 @@
+We moved the shipping desk next to the loading bay in February. Dana now scans
+the pallet before the driver signs and the manifest prints once instead of
+twice. That change alone removed the double-entry that had been costing about
+six hours a week. Errors fell to two in April, from nineteen in January, and
+both April errors were a mistyped pallet number rather than a missed scan.

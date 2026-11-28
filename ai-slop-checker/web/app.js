@@ -91,6 +91,7 @@
     btnJudge: document.getElementById("btn-judge"),
     btnJudgeReuse: document.getElementById("btn-judge-reuse"),
     btnJudgeProject: document.getElementById("btn-judge-project"),
+    judgeStance: document.getElementById("judge-stance-select"),
     judgeMode: document.getElementById("judge-mode"),
     judgeProjectStatus: document.getElementById("judge-project-status"),
     judgeError: document.getElementById("judge-error"),
@@ -116,6 +117,7 @@
     judgeVerdictReason: document.getElementById("judge-verdict-reason"),
     judgeVerdictNote: document.getElementById("judge-verdict-note"),
     judgeQuestions: document.getElementById("judge-questions"),
+    judgeStanceNote: document.getElementById("judge-stance-note"),
     judgeFloor: document.getElementById("judge-floor"),
     judgeFloorChip: document.getElementById("judge-floor-chip"),
     judgeRefusals: document.getElementById("judge-refusals"),
@@ -575,6 +577,21 @@ low-hanging fruit. Let's dive in!`;
     els.judgeVerdictNote.textContent = report.summary.note;
     els.judgeFloorChip.textContent = report.craftFloorMet ? "floor met" : "floor NOT met";
 
+    // The stance this report was built under (order + weighting only).
+    if (els.judgeStanceNote) {
+      if (report.mode && report.mode.id !== "default") {
+        const leads = report.mode.leads === "craftFloor" ? "craft floor leads" : "the 5-question review leads";
+        els.judgeStanceNote.textContent = `stance: ${report.mode.name} — ${leads}. ${report.mode.desc}`;
+        els.judgeStanceNote.hidden = false;
+      } else if (report.mode && report.mode.fallback) {
+        els.judgeStanceNote.textContent = `stance: unknown mode "${report.mode.requested}" — fell back to the default stance.`;
+        els.judgeStanceNote.hidden = false;
+      } else {
+        els.judgeStanceNote.textContent = "";
+        els.judgeStanceNote.hidden = true;
+      }
+    }
+
     // 5-question review
     els.judgeQuestions.innerHTML = "";
     report.fiveQuestionReview.forEach((q, i) => {
@@ -752,6 +769,12 @@ low-hanging fruit. Let's dive in!`;
     return looksHtml ? "html" : "text";
   }
 
+  /** The selected review stance ('default' = no lens). */
+  function selectedStance() {
+    const v = els.judgeStance && els.judgeStance.value ? String(els.judgeStance.value) : "default";
+    return v === "default" ? undefined : v;
+  }
+
   async function runReview() {
     const input = els.inputReview.value.trim();
     if (!input) {
@@ -769,7 +792,11 @@ low-hanging fruit. Let's dive in!`;
     els.judgeMode.textContent = "engine: in-browser (local)";
     try {
       const kind = judgeInputKind(input);
-      const report = kind === "html" ? judgeEngine.judgeReport({ html: input }) : judgeEngine.judgeReport({ text: input });
+      const stance = selectedStance();
+      const opts = stance ? { mode: stance } : {};
+      const report = kind === "html"
+        ? judgeEngine.judgeReport({ html: input }, opts)
+        : judgeEngine.judgeReport({ text: input }, opts);
       renderJudgeReport(report);
       if (kind === "html") els.judgeMode.textContent = "engine: in-browser (html floor machine-checked)";
     } catch (err) {
@@ -830,7 +857,8 @@ low-hanging fruit. Let's dive in!`;
     }
     els.judgeMode.textContent = `engine: in-browser (project: ${lastProjectReport.root || "folder"})`;
     try {
-      const report = judgeEngine.judgeReport({ project: lastProjectReport });
+      const stance = selectedStance();
+      const report = judgeEngine.judgeReport({ project: lastProjectReport }, stance ? { mode: stance } : {});
       renderJudgeReport(report);
       els.judgeMode.textContent = "engine: in-browser (project floor machine-checked)";
     } catch (err) {

@@ -1,6 +1,6 @@
 # Lazynext AI Slop Checker — usage reference
 
-Complete command-line, API, MCP, and error-code reference for v1.4.6. The
+Complete command-line, API, MCP, and error-code reference for v1.5.0. The
 engine is deterministic and zero-dependency: same input always gives the
 same score.
 
@@ -22,6 +22,7 @@ same score.
 | `--snapshot <file.json>` | path | — | Rendered-tier checks over a computed snapshot (pure, no browser) |
 | `--render <url>` | http(s) URL | — | Collect a snapshot (needs optional playwright) then run rendered checks |
 | `--judge` | — | — | Run the judgement checklist (5-question review, craft-floor gate, refusal scaffolds, machine PASS/REVIEW/REFUSE verdict). Combines with `--file`, `--url`, `--dir`, or a positional text |
+| `--mode <stance>` | `audit`\|`critique`\|`craft-floor`\|`polish`\|`harden`\|`distill` | — | With `--judge`: the review stance. Re-orders the checklist and re-weights objections; never changes the detection. Unknown values fall back to `default` and the report says so |
 | `--json` | — | — | Print the machine-readable report (JSON) instead of the table |
 | `--rewrite <text>` | — | — | Also apply conservative safe rewrites to the text |
 | `--rules` | — | — | Dump the corpus shorthand (id/category/severity) and exit 0 |
@@ -55,6 +56,7 @@ node api/cli.js --judge --file demo/slop.txt     # judgement checklist
 node api/cli.js --judge --url https://example.com
 node api/cli.js --judge --dir src
 node api/cli.js --judge "We must leverage this." # plain-text judge
+node api/cli.js --judge --mode critique --file demo/slop.txt   # review stance
 ```
 
 The `--judge` report is deterministic and machine-built: the 5-question
@@ -84,7 +86,7 @@ web checker; otherwise it returns the JSON service descriptor.
 |---|---|---|---|
 | `/` | GET | — | Service descriptor (JSON) or the web checker page (HTML) |
 | `/index.html` | GET | — | Web checker page (alias of `/`) |
-| `/health` | GET | — | `{"ok":true,"engine":"lazynext-ai-slop-checker","version":"1.4.6"}` |
+| `/health` | GET | — | `{"ok":true,"engine":"lazynext-ai-slop-checker","version":"1.5.0"}` |
 | `/rules` | GET | — | Corpus manifest: `{engine, version, count, categories[], rules[]}` |
 | `/scan` | POST | `{text}` · `{html}` | Scan report `{engine, version, input, score, verdict, clean, totalPoints, matches[], categories[]}` |
 | `/scan` | POST | `{url}` | Fetch (10s timeout) + scan; `source` includes fetched `url`/`html`/`text` |
@@ -107,7 +109,7 @@ web checker; otherwise it returns the JSON service descriptor.
 ```js
 {
   engine: "lazynext-ai-slop-checker",
-  version: "1.4.6",
+  version: "1.5.0",
   input: { type: "text", length: 412 },   // text | html | url | render-snapshot
   score: 63,               // 0 (clean) - 100 (max slop)
   verdict: "moderate",     // clean | light | moderate | heavy
@@ -123,11 +125,17 @@ web checker; otherwise it returns the JSON service descriptor.
 ```js
 {
   engine: "lazynext-ai-slop-checker-judge",
-  version: "1.4.6",
+  version: "1.5.0",
   input: { type: "text", length: 412 },   // text | html | project(dir, filesScanned)
+  mode: {                                  // the review stance this report was built under
+    id: "default"|"audit"|"critique"|"craft-floor"|"polish"|"harden"|"distill",
+    name, desc,
+    leads: "fiveQuestionReview"|"craftFloor",   // which section leads
+    requested: "…", fallback: boolean           // true when an unknown stance was requested
+  },
   scan: { project, score, verdict, clean, matches, ... },   // pooled for project
   fiveQuestionReview: [
-    { question, hints: [...], verdictHint, signals: [{ id, count }] }
+    { id, question, hints: [...], verdictHint, signals: [{ id, count }] }
   ],
   craftFloor: [
     { id, name, desc, machine: "ok"|"flag"|"unchecked", evidence: [...], humanCheckbox, guidance }
@@ -139,16 +147,42 @@ web checker; otherwise it returns the JSON service descriptor.
 ```
 
 Verdict rules (machine-only boundary):
-- **REFUSE** — any *machine-checked* craft-floor item carries `machine:"flag"` (e.g. `d-stat-row` → no-fake-data).
-- **REVIEW** — floor passes but machine objections exist (copy/design tells above the clean threshold).
-- **PASS** — no machine-verifiable floor violations and no machine objections. The 5-question review and any `humanCheckbox` floor items remain human steps — a human objection flips a machine PASS to REVIEW; `contrast` and `alignment` NEVER carry a machine verdict.
+- **REFUSE** — any *machine-checked* craft-floor item carries `machine:"flag"` (e.g. `d-stat-row` → no-fake-data). A stance can never suppress this: the floor is a measurement.
+- **REVIEW** — floor passes and the mode-weighted objection points reach that stance's threshold (`machineChecked.weightedObjections >= threshold`). The default stance weights every objection 1 and any objection reaches REVIEW, exactly as before 1.5.0.
+- **PASS** — no floor violation and the objections weigh less than the stance's threshold (or there are none). Below-threshold tells are still listed, and the reason names the arithmetic. The 5-question review and any `humanCheckbox` floor items remain human steps — a human objection flips a machine PASS to REVIEW; `contrast` and `alignment` NEVER carry a machine verdict.
+
+### Judge modes (review stances)
+
+`judgeReport(input, { mode })` — also `POST /judge {mode}` and MCP `judge {mode}`.
+A stance is a **lens**: it re-orders the checklist and re-weights objections.
+It never changes the detection — `scan` (score, verdict, matches) and the
+floor's machine flags are byte-identical in every stance.
+
+| Stance | Leads with | Severity weights (1/2/3) | REVIEW threshold |
+|---|---|---|---|
+| `default` (unweighted) | 5-question review | 1 / 1 / 1 | 1 |
+| `audit` | craft floor | 1 / 1 / 1 | 1 |
+| `critique` | 5-question review | 0.5 / 1.5 / 2 | 2 |
+| `craft-floor` | craft floor | 1 / 1 / 1 | 3 |
+| `polish` | 5-question review | 0.25 / 0.5 / 1 | 1 |
+| `harden` | craft floor | 2 / 2 / 2 | 1 |
+| `distill` | 5-question review | 0 / 1 / 2 | 2 |
+
+An unknown mode **falls back to `default`** (it never throws) and the report
+records `mode.fallback: true` so the substitution is visible.
+
+```sh
+curl -s -X POST localhost:8787/judge -H 'content-type: application/json' \
+  -d '{"text":"We must leverage this robust solution.","mode":"critique"}'
+node api/cli.js --judge --mode harden --file demo/slop.txt
+```
 
 ### Project report shape (POST /scan-project)
 
 ```js
 {
   engine: "lazynext-ai-slop-checker",
-  version: "1.4.6",
+  version: "1.5.0",
   root: "/abs/path",
   files: [{ file, kind, score, points, matches, verdict, report? }],
   summary: { filesScanned, filesWithHits, filesSkipped, totalMatches, totalPoints, score, verdict, verdictBands },
@@ -159,8 +193,28 @@ Verdict rules (machine-only boundary):
 
 ### Render report shape (POST /render-scan)
 
-Same families as the base report, plus `checks` (the r-* manifest) and
-`input: { type: "render-snapshot", elements, viewport }`.
+Same families as the base report, plus `checks` (the r-* manifest),
+`input: { type: "render-snapshot", elements, viewport }`, and
+`macrostructure`.
+
+```js
+macrostructure: {
+  shape: "bento-grid" | "stat-led" | "manifesto" | "long-document" | "letter" |
+         "catalogue" | "index-first" | "split-studio" | "feature-stack" |
+         "quote-led" | "workbench" | "conversational-faq" | "marquee-hero" |
+         "narrative-workflow" | "unknown",
+  confidence: 0.85,     // 0 when the snapshot carries too little structure
+  signals: ["9 cards in a 3-column × 3-row grid", "uniform tiles 380×240px", ...]
+}
+```
+
+`macrostructure` is **descriptive evidence, never a violation**. It is read
+from structure only — section count, card-grid regularity, heading density,
+media ratio, text per section — and contributes no points, no match and no
+verdict movement: the score with and without a recognised shape is identical.
+The shape is only slop when it was nobody's decision, and that judgement stays
+human. `shape: "unknown"` with `confidence: 0` means the page was too sparse
+to read — the classifier refuses to guess.
 
 ---
 
@@ -177,7 +231,7 @@ Methods: `initialize` (protocol `2025-03-26`), `ping`, `tools/list`,
 | `scan_project` | `{dir, topFiles?, profile?}` | Pooled project report (local filesystem only) |
 | `scan_render` | `{snapshot}` · `{url, profile?}` | Rendered-tier report (pure over a snapshot; URL needs the optional collector) |
 | `rewrite_text` | `{text}` | Conservative safe rewrites `{text, changed, changes[]}` |
-| `judge` | `{text}` · `{html}` · `{dir}` | Judge checklist (5-question review + machine signals, craft-floor gate, refusal scaffolds, `PASS`\|`REVIEW`\|`REFUSE` verdict; `dir` needs local filesystem access) |
+| `judge` | `{text}` · `{html}` · `{dir}` · `{mode?}` | Judge checklist (5-question review + machine signals, craft-floor gate, refusal scaffolds, `PASS`\|`REVIEW`\|`REFUSE` verdict; `dir` needs local filesystem access; `mode` = a review stance) |
 
 ```sh
 curl -s -X POST localhost:8787/mcp -H 'content-type: application/json' \

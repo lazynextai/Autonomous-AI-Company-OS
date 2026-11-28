@@ -105,13 +105,18 @@ const MCP_TOOLS = [
   {
     name: "judge",
     description:
-      "Run the judgement checklist (--judge) over text, HTML, or a directory: the 5-question review (purpose/audience/decision/variety/defaults) with machine-flagged signals per question, a craft-floor gate (contrast/alignment/text-hierarchy/spacing/no-fake-data/no-decorative-effects) mapped from scanner evidence with human-checkbox items for the non-machineable parts, refusal scaffolds, and a machine-computed PASS | REVIEW | REFUSE verdict computed ONLY from machine-verifiable parts. Same input always gives the same verdict.",
+      "Run the judgement checklist (--judge) over text, HTML, or a directory: the 5-question review (purpose/audience/decision/variety/defaults) with machine-flagged signals per question, a craft-floor gate (contrast/alignment/text-hierarchy/spacing/no-fake-data/no-decorative-effects) mapped from scanner evidence with human-checkbox items for the non-machineable parts, refusal scaffolds, and a machine-computed PASS | REVIEW | REFUSE verdict computed ONLY from machine-verifiable parts. `mode` picks a named review stance (audit | critique | craft-floor | polish | harden | distill); a stance re-orders the checklist and re-weights objections, never the detection. Same input always gives the same verdict.",
     inputSchema: {
       type: "object",
       properties: {
         text: { type: "string", description: "plain text to judge" },
         html: { type: "string", description: "HTML document to judge" },
         dir: { type: "string", description: "directory path to judge — local filesystem access only" },
+        mode: {
+          type: "string",
+          enum: ["audit", "critique", "craft-floor", "polish", "harden", "distill"],
+          description: "review stance (optional; unknown values fall back to the default stance and the report says so)",
+        },
       },
       oneOf: [{ required: ["text"] }, { required: ["html"] }, { required: ["dir"] }],
     },
@@ -495,7 +500,10 @@ async function callTool(name, args, engines) {
       if (input.project !== undefined && (typeof input.project !== "string" || input.project.length === 0)) {
         throw new Error("dir must be a non-empty path");
       }
-      return engines.judge(input);
+      if (args.mode !== undefined && typeof args.mode !== "string") {
+        throw new Error("mode must be a string (audit | critique | craft-floor | polish | harden | distill)");
+      }
+      return engines.judge(input, args.mode !== undefined ? { mode: args.mode } : {});
     }
     default:
       throw new Error(`unknown tool: ${name}`);

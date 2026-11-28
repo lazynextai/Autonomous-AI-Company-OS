@@ -17,6 +17,7 @@
  *   node api/cli.js --judge --file demo/slop.txt   (judgement checklist)
  *   node api/cli.js --judge --url https://example.com
  *   node api/cli.js --judge "text"                 (judge plain text)
+ *   node api/cli.js --judge --mode critique <text> (named review stance)
  */
 
 const fs = require("node:fs");
@@ -46,6 +47,10 @@ function usage() {
       "  node api/cli.js --judge --file <path> | --url <url> | --dir <path> | <text>",
       "                                     (judgement checklist: 5-question review,",
       "                                      craft-floor gate, refusal scaffolds, verdict)",
+      "  node api/cli.js --judge --mode <stance> ...",
+      "                                     (review stance: audit | critique | craft-floor |",
+      "                                      polish | harden | distill; unknown falls back",
+      "                                      to the default stance and says so)",
       "",
       "Scans text/HTML/URLs/directories/snapshots for AI slop and prints a summary.",
     ].join("\n")
@@ -61,6 +66,9 @@ function format(report) {
     `Engine:  ${report.engine} v${report.version}`,
     `Input:   ${inputDesc}`,
     report.profile ? `Profile: ${report.profile}` : null,
+    report.macrostructure && report.macrostructure.shape !== "unknown"
+      ? `Shape:   ${report.macrostructure.shape} (${Math.round(report.macrostructure.confidence * 100)}% confidence, descriptive — not a finding)`
+      : null,
     `Score:   ${report.score}/100`,
     `Verdict: ${report.verdict}${report.clean ? " — clean" : ""}`,
     `Matches: ${report.matches.length}`,
@@ -235,9 +243,25 @@ async function main(argv) {
   // Exit codes: 0 = PASS, 1 = usage/IO error, 2 = REVIEW, 3 = REFUSE.
   const judgeMode = args.includes("--judge");
   if (judgeMode) {
-    const { judgeReport, formatJudge } = require("../src/judge.js");
+    const { judgeReport, formatJudge, JUDGE_MODE_IDS } = require("../src/judge.js");
     const judgeIdx = args.indexOf("--judge");
     args.splice(judgeIdx, 1);
+    // --mode <stance>: a named review stance. Parsed (and stripped) before the
+    // positional text is assembled so a mode value can never be read as copy.
+    // An unknown stance is NOT an error — judgeReport falls back to the
+    // default stance and the report records the fallback.
+    let mode;
+    const modeIdx = args.indexOf("--mode");
+    if (modeIdx !== -1) {
+      const value = args[modeIdx + 1];
+      if (!value || value.startsWith("--")) {
+        console.error(`error: --mode needs a value (${JUDGE_MODE_IDS.join(" | ")})`);
+        return 1;
+      }
+      mode = value;
+      args.splice(modeIdx, 2);
+    }
+    const judgeOpts = mode !== undefined ? { mode } : {};
     const fileJ = args.indexOf("--file");
     const urlJ = args.indexOf("--url");
     const dirJ = args.indexOf("--dir");
@@ -246,20 +270,20 @@ async function main(argv) {
       if (fileJ !== -1) {
         const file = path.resolve(args[fileJ + 1]);
         const input = fs.readFileSync(file, "utf8");
-        report = judgeReport({ text: input });
+        report = judgeReport({ text: input }, judgeOpts);
       } else if (urlJ !== -1) {
         const { fetchRemote } = require("./server.js");
         const remote = await fetchRemote(args[urlJ + 1]);
-        report = judgeReport({ html: remote.html });
+        report = judgeReport({ html: remote.html }, judgeOpts);
       } else if (dirJ !== -1) {
-        report = judgeReport({ project: path.resolve(args[dirJ + 1]) });
+        report = judgeReport({ project: path.resolve(args[dirJ + 1]) }, judgeOpts);
       } else {
         const text = args.filter((a) => !a.startsWith("--")).join(" ");
         if (!text.trim()) {
           console.error("error: --judge needs a text argument, --file, --url, or --dir");
           return 1;
         }
-        report = judgeReport({ text });
+        report = judgeReport({ text }, judgeOpts);
       }
       if (jsonOut) {
         console.log(JSON.stringify(report, null, 2));

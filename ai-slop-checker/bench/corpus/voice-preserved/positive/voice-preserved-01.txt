@@ -1,0 +1,6 @@
+Our roastery opens at 5:40 every morning except Sunday. Marta loads the drum,
+checks the bean temperature twice, and writes both numbers on the wall calendar
+because the probe on machine two drifts by about four degrees. In order to keep
+the light roast honest we pull it at 196, not the 200 the manual recommends.
+That 200 figure came from a drum twice this size, which nobody at the supplier
+remembered to mention.

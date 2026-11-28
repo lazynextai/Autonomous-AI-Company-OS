@@ -145,6 +145,20 @@ async function run() {
     if (refused) pass("/judge", "POST", status, "html floor → REFUSE (d-gradient-text)");
     else fail("/judge", "POST", status, `expected REFUSE on a flagged floor item, got ${status} ${JSON.stringify(payload)}`);
   }
+  // Reviewer stance: /judge {mode} reweights the verdict without changing
+  // the detection (same scan block either way).
+  {
+    const text = "The bakery opens at six. In order to cool the loaves we prop the door.";
+    const plain = await req("POST", "/judge", { text });
+    const stance = await req("POST", "/judge", { text, mode: "craft-floor" });
+    const ok =
+      plain.status === 200 && stance.status === 200 &&
+      stance.payload.mode.id === "craft-floor" &&
+      stance.payload.summary.verdict === "PASS" && plain.payload.summary.verdict === "REVIEW" &&
+      JSON.stringify(stance.payload.scan) === JSON.stringify(plain.payload.scan);
+    if (ok) pass("/judge", "POST", stance.status, "mode craft-floor → same scan, PASS at the 3-point bar");
+    else fail("/judge", "POST", stance.status, `expected a stance-only verdict change, got ${JSON.stringify(stance.payload || {})}`);
+  }
   // Project judge (temp fixture dir).
   {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slop-e2e-judge-"));

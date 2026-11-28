@@ -164,8 +164,9 @@ function serviceDescriptor() {
           text: "plain text to judge",
           html: "HTML document to judge",
           project: "directory path to judge (local filesystem)",
+          mode: 'optional review stance: "audit" | "critique" | "craft-floor" | "polish" | "harden" | "distill"',
         },
-        note: "exactly one of text | html | project. Returns the 5-question review, craft-floor gate, refusal scaffolds, and a machine-computed PASS | REVIEW | REFUSE verdict.",
+        note: "exactly one of text | html | project. Returns the 5-question review, craft-floor gate, refusal scaffolds, and a machine-computed PASS | REVIEW | REFUSE verdict. mode re-orders the checklist and re-weights objections; the detection is identical in every stance.",
       },
       projectScan: {
         method: "POST",
@@ -344,7 +345,7 @@ async function handleJudge(req, res) {
     return json(res, 400, { error: "invalid JSON body" });
   }
 
-  const { text, html, project } = body;
+  const { text, html, project, mode } = body;
   const kinds = [text !== undefined, html !== undefined, project !== undefined].filter(Boolean).length;
   if (kinds === 0) {
     return json(res, 400, { error: "provide one of: text, html, project" });
@@ -361,10 +362,13 @@ async function handleJudge(req, res) {
   if (project !== undefined && (typeof project !== "string" || project.length === 0)) {
     return json(res, 400, { error: "project must be a non-empty directory path" });
   }
+  if (mode !== undefined && typeof mode !== "string") {
+    return json(res, 400, { error: "mode must be a string (audit | critique | craft-floor | polish | harden | distill)" });
+  }
 
   try {
     const { judgeReport } = require("../src/judge.js");
-    const report = judgeReport({ text, html, project });
+    const report = judgeReport({ text, html, project }, mode !== undefined ? { mode } : {});
     return json(res, 200, report);
   } catch (err) {
     return json(res, 400, { error: `judge failed: ${err.message}` });
@@ -496,9 +500,9 @@ function enginesForServer() {
       if (!isCollectorAvailable()) throw new Error(OPT_IN_MSG);
       return collectRender(String(snapshotOrUrl)).then((snap) => scanRender(snap, opts));
     },
-    judge: (input) => {
+    judge: (input, opts) => {
       const { judgeReport } = require("../src/judge.js");
-      return judgeReport(input);
+      return judgeReport(input, opts);
     },
     scanUrl: async (urlString) => {
       const remote = await fetchRemote(urlString);

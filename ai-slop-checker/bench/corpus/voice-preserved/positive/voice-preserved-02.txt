@@ -1,0 +1,6 @@
+The clinic's phone tree was rebuilt in March after nine patients in one week
+told the front desk they could not reach a human. Now the third option goes
+straight to Priya, who keeps a paper list of who called and why. It is not
+elegant. At the end of the day, though, average hold time fell from eleven
+minutes to under two, and the list has caught four repeat callers the software
+never flagged.

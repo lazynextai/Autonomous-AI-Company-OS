@@ -213,6 +213,25 @@ test("MCP tools/call: judge with html refutes on a machine-checked floor item", 
   assert.equal(data.summary.verdict, "REFUSE");
 });
 
+test("MCP tools/call: judge {mode} applies a named review stance", async () => {
+  const text = "The bakery opens at six. In order to cool the loaves we prop the door.";
+  const plain = (await callTool("judge", { text })).body.result.structuredContent;
+  const stance = (await callTool("judge", { text, mode: "craft-floor" })).body.result.structuredContent;
+  assert.equal(plain.mode.id, "default");
+  assert.equal(plain.summary.verdict, "REVIEW");
+  assert.equal(stance.mode.id, "craft-floor");
+  assert.equal(stance.summary.verdict, "PASS");
+  // Same evidence, different lens.
+  assert.equal(JSON.stringify(stance.scan), JSON.stringify(plain.scan));
+});
+
+test("MCP tools/call: judge {mode} unknown falls back to default", async () => {
+  const { body } = await callTool("judge", { text: "We must leverage this.", mode: "bogus" });
+  const data = body.result.structuredContent;
+  assert.equal(data.mode.id, "default");
+  assert.equal(data.mode.fallback, true);
+});
+
 test("MCP tools/call: unknown tool returns -32602", async () => {
   const { body } = await callTool("nope", {});
   assert.equal(body.error.code, -32602);

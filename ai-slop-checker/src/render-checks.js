@@ -843,6 +843,521 @@ const CHECK_FNS = [
 ];
 
 // ---------------------------------------------------------------------------
+// Macrostructure detection — which page SHAPE a snapshot resembles
+// ---------------------------------------------------------------------------
+// DESCRIPTIVE EVIDENCE, NEVER A VIOLATION. Nothing in this section can add a
+// point to a score, emit a match, or move a verdict: it answers "what kind of
+// page is this?" from structure alone (section count, card-grid regularity,
+// heading density, media ratio, text per section) so a reviewer knows which
+// critique language applies. A shape is only slop when it was nobody's
+// decision — that judgement stays human.
+//
+// Every threshold is a named constant below. Signals are the measurements
+// that produced the guess, in a fixed order, so the same snapshot always
+// yields the same shape, confidence and signal list.
+
+/** Metrics that must all be absent before the page is declared unjudgeable. */
+const MACRO_MIN_VISIBLE = 3;
+const MACRO_MIN_WORDS = 25;
+const MACRO_MIN_CONFIDENCE = 0.5;
+
+/** A card group needs at least this many siblings to read as a grid at all. */
+const MACRO_MIN_CARDS = 4;
+/** A catalogue/index needs this many items before repetition IS the structure. */
+const MACRO_MANY_CARDS = 8;
+/** Geometry is "the same" within this many px (matches r-section-rhythm). */
+const MACRO_ALIGN_PX = 2;
+/** A card group whose members share width and height within this reads uniform. */
+const MACRO_UNIFORM_PX = 2;
+/** Numeric elements share a stat row when their tops sit within this band. */
+const MACRO_STAT_BAND_PX = 16;
+/** Words at which a page stops being a landing page and becomes a document. */
+const MACRO_DOC_WORDS = 300;
+/** Section count above which a prose page reads as an article, not a hero. */
+const MACRO_DOC_MAX_SECTIONS = 4;
+/** Display type: at or above this px a text block is shouting, not explaining. */
+const MACRO_DISPLAY_PX = 32;
+/** A sidebar is narrower than this share of the viewport. */
+const MACRO_SIDEBAR_MAX = 0.34;
+/** Two-column splits need both halves at least this wide. */
+const MACRO_SPLIT_MIN = 0.35;
+/** Block-level elements smaller than this are chrome, not layout. */
+const MACRO_BLOCK_MIN_H = 80;
+const MACRO_BLOCK_MIN_W = 0.2;
+/** A navigation rail is narrower than a content column, so it gets its own floor. */
+const MACRO_RAIL_MIN_W = 0.1;
+
+/** The recognised page shapes. Exported so the API/CLI/docs share one list. */
+const MACROSTRUCTURES = [
+  { id: "bento-grid", name: "Bento grid", desc: "A card grid carrying the page: several tiles locked to a common grid, the hero is the mosaic itself." },
+  { id: "stat-led", name: "Stat-led", desc: "Numbers lead: a row of large figures makes the argument before any prose does." },
+  { id: "manifesto", name: "Manifesto", desc: "Few, large statements with almost no body copy — the page asserts rather than explains." },
+  { id: "long-document", name: "Long document", desc: "Prose-dominant: many paragraphs of sustained text, little media, structure carried by headings." },
+  { id: "letter", name: "Letter", desc: "Addressed correspondence: a salutation, running prose, and a sign-off, with no page furniture." },
+  { id: "catalogue", name: "Catalogue", desc: "Many similar items with images, repeated at one size — a browsable inventory rather than an argument." },
+  { id: "index-first", name: "Index-first", desc: "A directory: dense links and little prose, the page's job is to route you somewhere else." },
+  { id: "split-studio", name: "Split studio", desc: "Two equal columns in dialogue — statement beside evidence, each side carrying its own structure." },
+  { id: "feature-stack", name: "Feature stack", desc: "Repeated heading-plus-body sections, one feature per block, stacked in a fixed rhythm." },
+  { id: "quote-led", name: "Quote-led", desc: "A pull quote carries the page: testimony is the headline, the surrounding copy is support." },
+  { id: "workbench", name: "Workbench", desc: "An application shell: a narrow rail beside a wide working area, controls over marketing copy." },
+  { id: "conversational-faq", name: "Conversational FAQ", desc: "Questions are the structure — headings (or disclosures) phrased as the visitor's own question." },
+  { id: "marquee-hero", name: "Marquee hero", desc: "One loud screen with moving text: the hero is a ticker rather than a claim." },
+  { id: "narrative-workflow", name: "Narrative workflow", desc: "A numbered sequence: the page walks through ordered steps as a story." },
+];
+
+const MACRO_IDS = MACROSTRUCTURES.map((m) => m.id);
+
+/** Small numeric helpers used only by the structural pass. */
+function px(n) {
+  return typeof n === "number" && Number.isFinite(n) ? n : 0;
+}
+
+function tagOf(el) {
+  return (el.tag || "").toLowerCase();
+}
+
+function roleOf(el) {
+  return (el.role || "").toLowerCase();
+}
+
+function hasClass(el, re) {
+  return re.test(Array.isArray(el.classes) ? el.classes.join(" ") : "");
+}
+
+function rectOf(el) {
+  const r = el.style && el.style.rect;
+  return r && r.w > 0 && r.h > 0 ? r : null;
+}
+
+function isMedia(el) {
+  const tag = tagOf(el);
+  const role = roleOf(el);
+  return tag === "img" || tag === "picture" || tag === "video" || tag === "canvas" || tag === "iframe" || role === "img";
+}
+
+function isHeading(el) {
+  return /^h[1-6]$/.test(tagOf(el)) || roleOf(el) === "heading";
+}
+
+function isParagraphish(el) {
+  const tag = tagOf(el);
+  return tag === "p" || roleOf(el) === "paragraph" || (tag === "blockquote" && wordCount(normText(el)) >= 8);
+}
+
+function isQuoteBlock(el) {
+  return tagOf(el) === "blockquote" || roleOf(el) === "blockquote";
+}
+
+function isControl(el) {
+  const tag = tagOf(el);
+  const role = roleOf(el);
+  return tag === "input" || tag === "select" || tag === "textarea" || tag === "button" ||
+    role === "textbox" || role === "combobox" || role === "slider" || role === "checkbox" || role === "switch";
+}
+
+function isCardish(el) {
+  const tag = tagOf(el);
+  const role = roleOf(el);
+  return hasClass(el, /(^|[\s_-])card([\s_-]|$)/i) || tag === "article" || role === "card" ||
+    ((tag === "li" || role === "listitem") && rectOf(el) !== null);
+}
+
+/**
+ * Structural measurements for one sanitized snapshot. Pure, deterministic,
+ * and deliberately coarse: every number here is something a person could
+ * count by squinting at the page.
+ */
+function structuralMetrics(elements, viewport) {
+  const vw = (viewport && viewport.width) || DEFAULT_VIEWPORT.width;
+  const visible = elements.filter((el) => isVisible(el) && rectOf(el) !== null);
+
+  const metrics = {
+    viewportWidth: vw,
+    visible: visible.length,
+    sections: 0,
+    headings: 0,
+    questionHeadings: 0,
+    displayText: 0,
+    paragraphs: 0,
+    media: 0,
+    quotes: 0,
+    controls: 0,
+    details: 0,
+    orderedItems: 0,
+    links: 0,
+    navLinks: 0,
+    numberedMarkers: 0,
+    words: 0,
+    largestTextPx: 0,
+    cardGroups: [],
+    statRows: [],
+    splitPairs: [],
+    marquee: false,
+    hasGreeting: false,
+    hasSignoff: false,
+    wordsPerSection: null,
+  };
+
+  const sectionHeights = [];
+  for (const el of visible) {
+    const r = rectOf(el);
+    const tag = tagOf(el);
+    const role = roleOf(el);
+    const text = normText(el);
+    const words = wordCount(text);
+    metrics.words += words;
+    const fs = px(el.style && el.style.fontSizePx);
+    if (fs > metrics.largestTextPx) metrics.largestTextPx = fs;
+
+    if ((tag === "section" || role === "region") && r.h >= MACRO_BLOCK_MIN_H) metrics.sections += 1;
+    if (tag === "section" || role === "region") sectionHeights.push(r.h);
+    if (isHeading(el) && text) {
+      metrics.headings += 1;
+      if (/\?\s*$/.test(text)) metrics.questionHeadings += 1;
+    }
+    if (text && fs >= MACRO_DISPLAY_PX) metrics.displayText += 1;
+    if (isParagraphish(el)) metrics.paragraphs += 1;
+    if (isMedia(el)) metrics.media += 1;
+    if (isQuoteBlock(el)) metrics.quotes += 1;
+    if (isControl(el)) metrics.controls += 1;
+    if (tag === "details") metrics.details += 1;
+    if (tag === "ol" || tag === "li") {
+      if (Array.isArray(el.parents) && el.parents.length) {
+        const parent = elements[el.parents[0]];
+        if (parent && tagOf(parent) === "ol") metrics.orderedItems += 1;
+      }
+    }
+    if (tag === "a") {
+      metrics.links += 1;
+      if (hasAncestorRole(el, elements, ["navigation"]) || tagOf(el) === "nav") metrics.navLinks += 1;
+    }
+    if (/^(?:step\s*)?0?\d{1,2}[.)]?\s+\S/i.test(text) && text.length <= 60) metrics.numberedMarkers += 1;
+    if (/^(dear|hi|hello|hey)\b/i.test(text) && words <= 8) metrics.hasGreeting = true;
+    if (/^(sincerely|regards|best|thanks|cheers|warmly|yours)\b[,.]?$/i.test(text.trim()) ||
+        /^(sincerely|regards|best|thanks|cheers|warmly|yours)\b[,.]?$/i.test(text.trim().slice(0, 24))) {
+      metrics.hasSignoff = true;
+    }
+    const anim = (el.style && el.style.animation) || "";
+    if (tag === "marquee" || (anim && /(marquee|scroll)[a-z-]*[\s,]|translateX\s*\([^)]*\)/i.test(anim))) metrics.marquee = true;
+  }
+
+  if (sectionHeights.length) {
+    metrics.wordsPerSection = Math.round(metrics.words / sectionHeights.length);
+  }
+
+  // ── Card groups: siblings under one parent ───────────────────────────
+  const cardsByParent = new Map();
+  for (const el of visible) {
+    if (!isCardish(el)) continue;
+    const parent = Array.isArray(el.parents) && el.parents.length ? el.parents[0] : -1;
+    const list = cardsByParent.get(parent) || [];
+    list.push(el);
+    cardsByParent.set(parent, list);
+  }
+  for (const list of cardsByParent.values()) {
+    if (list.length < MACRO_MIN_CARDS) continue;
+    const rects = list.map(rectOf).filter(Boolean);
+    if (rects.length < MACRO_MIN_CARDS) continue;
+    const xs = new Set(rects.map((r) => Math.round(r.x / 4) * 4));
+    const ys = new Set(rects.map((r) => Math.round(r.viewportY / 4) * 4));
+    const widths = rects.map((r) => r.w);
+    const heights = rects.map((r) => r.h);
+    const w0 = widths[0];
+    const h0 = heights[0];
+    const uniform = widths.every((w) => Math.abs(w - w0) <= MACRO_UNIFORM_PX) &&
+      heights.every((h) => Math.abs(h - h0) <= MACRO_UNIFORM_PX);
+    metrics.cardGroups.push({
+      count: rects.length,
+      columns: xs.size,
+      rows: ys.size,
+      uniform,
+      width: Math.round(w0),
+      height: Math.round(h0),
+    });
+  }
+  metrics.cardGroups.sort((a, b) => b.count - a.count || b.columns - a.columns);
+
+  // ── Stat rows: short numeric blocks sharing a horizontal band ────────
+  const numeric = [];
+  for (const el of visible) {
+    const text = normText(el);
+    if (!text || text.length > 12) continue;
+    if (!/^[$€£₹]?\s?\d[\d.,]*\s?[%+kmbKMB]?\+?$/i.test(text) && !/^\d[\d.,]*\s?(?:%|x|×)$/i.test(text)) continue;
+    const r = rectOf(el);
+    numeric.push({ el, r, px: px(el.style && el.style.fontSizePx) });
+  }
+  numeric.sort((a, b) => a.r.viewportY - b.r.viewportY || a.r.x - b.r.x);
+  let band = [];
+  for (const n of numeric) {
+    if (!band.length || Math.abs(n.r.viewportY - band[0].r.viewportY) <= MACRO_STAT_BAND_PX) {
+      band.push(n);
+    } else {
+      if (band.length >= 3) metrics.statRows.push({ count: band.length, maxPx: Math.max(...band.map((b) => b.px)) });
+      band = [n];
+    }
+  }
+  if (band.length >= 3) metrics.statRows.push({ count: band.length, maxPx: Math.max(...band.map((b) => b.px)) });
+
+  // ── Split pairs: two blocks side by side, vertical ranges overlapping ──
+  // Rails count even when narrow: an app shell's sidebar is the layout, so
+  // the width floor here is the rail floor, not the content-column floor.
+  const blocks = visible
+    .filter((el) => {
+      const r = rectOf(el);
+      return r.w >= vw * MACRO_RAIL_MIN_W && r.h >= MACRO_BLOCK_MIN_H;
+    })
+    .map((el) => ({ el, r: rectOf(el) }));
+  for (let i = 0; i < blocks.length; i++) {
+    for (let j = i + 1; j < blocks.length; j++) {
+      const a = blocks[i].r;
+      const b = blocks[j].r;
+      if (a === b) continue;
+      const overlap = Math.min(a.viewportY + a.h, b.viewportY + b.h) - Math.max(a.viewportY, b.viewportY);
+      const minH = Math.min(a.h, b.h);
+      if (minH <= 0 || overlap < minH * 0.6) continue;
+      const left = a.x <= b.x ? a : b;
+      const right = a.x <= b.x ? b : a;
+      if (left.x + left.w > right.x + MACRO_ALIGN_PX) continue; // overlapping, not side by side
+      metrics.splitPairs.push({
+        leftWidth: Math.round(left.w),
+        rightWidth: Math.round(right.w),
+        leftShare: left.w / vw,
+        rightShare: right.w / vw,
+      });
+    }
+  }
+  metrics.splitPairs.sort((x, y) => y.leftShare + y.rightShare - (x.leftShare + x.rightShare));
+
+  return metrics;
+}
+
+/** Build one shape guess: { shape, confidence, signals } or null. */
+function guess(shape, confidence, signals) {
+  return { shape, confidence: Math.round(Math.min(0.95, confidence) * 100) / 100, signals };
+}
+
+/**
+ * classifyMacrostructure(elements, viewport) — score every recognised shape
+ * against the structural metrics and return the best-supported one.
+ *
+ * Returns `{ shape, confidence, signals }`. `shape: "unknown"` with
+ * confidence 0 when the snapshot carries too little structure to judge (it is
+ * always better to say "cannot tell" than to guess).
+ */
+function classifyMacrostructure(elements, viewport) {
+  const m = structuralMetrics(elements, viewport);
+
+  const blank = () => ({ shape: "unknown", confidence: 0, signals: [] });
+
+  // Too little to judge. Two honest emptiness tests: too few visible
+  // elements, or nothing repeated and almost no words. A TINY page with real
+  // structure (a 3x3 grid, a stat band) still gets classified — every shape
+  // below carries its own structural precondition, which is the real guard.
+  if (m.visible < MACRO_MIN_VISIBLE) return blank();
+  const cards = m.cardGroups.reduce((n, g) => n + g.count, 0);
+  const structureTotal = m.sections + m.headings + cards + m.statRows.length * 3 + Math.min(6, m.controls);
+  if (m.words < MACRO_MIN_WORDS && structureTotal === 0) return blank();
+  if (m.words < 6 && cards === 0 && m.statRows.length === 0 && m.controls === 0) return blank();
+
+  const mediaRatio = m.visible > 0 ? m.media / m.visible : 0;
+  const round = (n) => Math.round(n * 100) / 100;
+  const grid = m.cardGroups[0] || null;
+  const stat = m.statRows[0] || null;
+
+  const candidates = [];
+
+  // ── bento-grid: the card mosaic carries the page ─────────────────────
+  if (grid && grid.count >= 6 && grid.columns >= 2 && grid.rows >= 2) {
+    let c = 0.6;
+    const signals = [`${grid.count} cards in a ${grid.columns}-column × ${grid.rows}-row grid`];
+    if (grid.columns >= 3) c += 0.12;
+    if (grid.count >= 9) c += 0.08;
+    if (grid.uniform) {
+      c += 0.05;
+      signals.push(`uniform tiles ${grid.width}×${grid.height}px`);
+    } else {
+      c += 0.1;
+      signals.push("tiles vary in size within one grid");
+    }
+    signals.push(`${m.headings} heading(s), ${m.sections} section(s), media ratio ${round(mediaRatio)}`);
+    if (mediaRatio > 0.4) c -= 0.2; // an image wall is a catalogue, not a bento
+    candidates.push(guess("bento-grid", c, signals));
+  }
+
+  // ── stat-led: a row of figures makes the argument ────────────────────
+  if (stat && stat.count >= 3) {
+    let c = 0.6;
+    const signals = [`${stat.count} large figures share one horizontal band`, `largest figure ${Math.round(stat.maxPx)}px`];
+    if (stat.count >= 4) c += 0.12;
+    if (stat.maxPx >= 40) c += 0.12;
+    if (stat.maxPx >= MACRO_DISPLAY_PX) c += 0.1; // the numbers ARE the type scale
+    signals.push(`${m.words} word(s) of body copy`);
+    if (m.words > 400) c -= 0.2; // a data page with long prose is a document
+    candidates.push(guess("stat-led", c, signals));
+  }
+
+  // ── catalogue: many similar items with images ────────────────────────
+  if (grid && grid.count >= MACRO_MANY_CARDS) {
+    let c = 0.5;
+    const signals = [`${grid.count} repeated items`, `${grid.columns} column(s), ${grid.rows} row(s)`];
+    if (m.media >= 6) {
+      c += 0.3;
+      signals.push(`${m.media} media element(s) among the items`);
+    }
+    if (grid.uniform) {
+      c += 0.1;
+      signals.push(`items uniform at ${grid.width}×${grid.height}px`);
+    }
+    if (m.words / Math.max(1, grid.count) < 24) {
+      c += 0.08;
+      signals.push(`about ${Math.round(m.words / grid.count)} word(s) per item`);
+    }
+    candidates.push(guess("catalogue", c, signals));
+  }
+
+  // ── long-document: sustained prose is the page ───────────────────────
+  if (m.words >= MACRO_DOC_WORDS && m.paragraphs >= 6 && mediaRatio < 0.2) {
+    let c = 0.55;
+    const signals = [`${m.words} word(s) of prose across ${m.paragraphs} paragraph block(s)`];
+    if (m.words >= 600) c += 0.15;
+    if (m.paragraphs >= 10) c += 0.12;
+    if (m.sections <= MACRO_DOC_MAX_SECTIONS) c += 0.05;
+    signals.push(`${m.headings} heading(s), media ratio ${round(mediaRatio)}`);
+    if (m.cardGroups.length === 0) c += 0.05;
+    candidates.push(guess("long-document", c, signals));
+  }
+
+  // ── letter: salutation, prose, sign-off ──────────────────────────────
+  if (m.hasGreeting && m.hasSignoff) {
+    let c = 0.75;
+    const signals = ["an addressed salutation and a sign-off bracket the copy"];
+    signals.push(`${m.words} word(s), ${m.headings} heading(s)`);
+    if (m.headings <= 2) c += 0.1;
+    if (m.cardGroups.length === 0) c += 0.05;
+    candidates.push(guess("letter", c, signals));
+  }
+
+  // ── manifesto: few large statements, no body copy ────────────────────
+  // Numbers do not make a manifesto: a page whose display blocks are figures
+  // is stat-led, and the stat branch above owns that reading.
+  if (m.displayText >= 2 && m.words < 500 && mediaRatio < 0.12 && m.cardGroups.length === 0 && !(stat && stat.count >= 3)) {
+    let c = 0.55;
+    const signals = [`${m.displayText} block(s) at display size (>= ${MACRO_DISPLAY_PX}px)`];
+    signals.push(`${m.words} word(s) total, ${m.paragraphs} paragraph block(s)`);
+    if (m.largestTextPx >= 48) c += 0.15;
+    if (m.words < 200) c += 0.1;
+    if (m.headings >= 2) c += 0.05;
+    candidates.push(guess("manifesto", c, signals));
+  }
+
+  // ── index-first: a link directory ────────────────────────────────────
+  if (m.links >= 8 && m.words < 250 && mediaRatio < 0.15 && m.controls === 0) {
+    let c = 0.55;
+    const signals = [`${m.links} link(s), ${m.navLinks} in navigation`, `${m.words} word(s) of copy`];
+    if (m.links >= 16) c += 0.12;
+    if (m.paragraphs <= 3) c += 0.08;
+    signals.push(`media ratio ${round(mediaRatio)}`);
+    candidates.push(guess("index-first", c, signals));
+  }
+
+  // ── split-studio: two equal columns in dialogue ──────────────────────
+  const equalPair = m.splitPairs.find(
+    (p) => p.leftShare >= MACRO_SPLIT_MIN && p.rightShare >= MACRO_SPLIT_MIN &&
+      Math.abs(p.leftShare - p.rightShare) <= 0.15
+  );
+  if (equalPair) {
+    let c = 0.62;
+    const signals = [
+      `two columns of ${Math.round(equalPair.leftShare * 100)}% and ${Math.round(equalPair.rightShare * 100)}% viewport width`,
+    ];
+    signals.push(`${m.headings} heading(s), ${m.words} word(s)`);
+    if (m.controls <= 4) c += 0.08;
+    if (m.media >= 1) c += 0.05;
+    candidates.push(guess("split-studio", c, signals));
+  }
+
+  // ── workbench: a rail beside a working area ───────────────────────────
+  const railPair = m.splitPairs.find(
+    (p) => p.leftShare <= MACRO_SIDEBAR_MAX && p.rightShare >= MACRO_SPLIT_MIN && p.leftShare < p.rightShare
+  );
+  if (railPair || (m.controls >= 8 && m.splitPairs.length > 0)) {
+    let c = 0.6;
+    const signals = [];
+    if (railPair) {
+      signals.push(`narrow ${Math.round(railPair.leftShare * 100)}% rail beside a ${Math.round(railPair.rightShare * 100)}% work area`);
+    }
+    signals.push(`${m.controls} control(s)`);
+    if (m.controls >= 8) c += 0.15;
+    if (m.splitPairs.length > 1) c += 0.08;
+    if (m.words > 600) c -= 0.15; // long prose in the shell reads as a document page
+    candidates.push(guess("workbench", c, signals));
+  }
+
+  // ── feature-stack: heading-plus-body, one feature per block ──────────
+  if (m.sections >= 3 && m.headings >= 3 && m.cardGroups.length === 0 && m.words >= 60) {
+    let c = 0.5;
+    const signals = [`${m.sections} section(s) carrying ${m.headings} heading(s)`];
+    if (m.paragraphs >= m.sections) c += 0.1;
+    signals.push(`about ${m.wordsPerSection || m.words} word(s) per section`);
+    if (m.headings >= 6) c += 0.06;
+    candidates.push(guess("feature-stack", c, signals));
+  }
+
+  // ── quote-led: testimony is the headline ─────────────────────────────
+  if (m.quotes >= 1) {
+    let c = 0.58;
+    const signals = [`${m.quotes} pull quote(s)`];
+    if (m.quotes >= 2) c += 0.1;
+    if (m.words < 400) c += 0.06;
+    signals.push(`${m.words} word(s) of surrounding copy`);
+    candidates.push(guess("quote-led", c, signals));
+  }
+
+  // ── conversational-faq: questions ARE the structure ──────────────────
+  if (m.questionHeadings >= 3 || m.details >= 3) {
+    let c = 0.7;
+    const signals = [];
+    if (m.questionHeadings >= 3) signals.push(`${m.questionHeadings} heading(s) phrased as a question`);
+    if (m.details >= 3) signals.push(`${m.details} disclosure element(s)`);
+    if (m.details >= 5 || m.questionHeadings >= 5) c += 0.1;
+    candidates.push(guess("conversational-faq", c, signals));
+  }
+
+  // ── marquee-hero: one loud screen with moving text ───────────────────
+  if (m.marquee && m.sections <= 2 && m.words < 300) {
+    let c = 0.62;
+    const signals = ["a marquee/ticker element is present"];
+    signals.push(`${m.sections} section(s), ${m.words} word(s)`);
+    if (m.largestTextPx >= MACRO_DISPLAY_PX) c += 0.1;
+    candidates.push(guess("marquee-hero", c, signals));
+  }
+
+  // ── narrative-workflow: an ordered sequence ──────────────────────────
+  if (m.numberedMarkers >= 3 || m.orderedItems >= 3) {
+    let c = 0.58;
+    const signals = [];
+    if (m.numberedMarkers >= 3) signals.push(`${m.numberedMarkers} step marker(s) in text`);
+    if (m.orderedItems >= 3) signals.push(`${m.orderedItems} ordered-list item(s)`);
+    if (m.numberedMarkers + m.orderedItems >= 5) c += 0.1;
+    signals.push(`${m.headings} heading(s), ${m.words} word(s)`);
+    candidates.push(guess("narrative-workflow", c, signals));
+  }
+
+  const viable = candidates.filter((c) => c && c.confidence >= MACRO_MIN_CONFIDENCE);
+  if (viable.length === 0) return blank();
+  // Highest confidence wins; registry order breaks a tie (deterministic).
+  viable.sort(
+    (a, b) => b.confidence - a.confidence || MACRO_IDS.indexOf(a.shape) - MACRO_IDS.indexOf(b.shape)
+  );
+  return viable[0];
+}
+
+/** The recognised shapes, for docs / API discovery. */
+function listMacrostructures() {
+  return MACROSTRUCTURES.map((m) => ({ id: m.id, name: m.name, desc: m.desc }));
+}
+
+// ---------------------------------------------------------------------------
 // Report
 // ---------------------------------------------------------------------------
 
@@ -902,6 +1417,11 @@ function scanRender(snapshot, opts = {}) {
   const clamped = Math.max(0, Math.min(100, score));
   const verdict = VERDICTS.find((v) => clamped <= v.max).label;
 
+  // Macrostructure is DESCRIPTIVE: it is attached after scoring, reads only
+  // structure, and cannot add a point or a match. `macrostructure` is a
+  // property of the page, not a finding.
+  const macrostructure = classifyMacrostructure(elements, runOpts.viewport);
+
   const report = {
     engine: ENGINE_NAME,
     version: opts.reportVersion || (corpus && corpus.version) || "unknown",
@@ -910,6 +1430,7 @@ function scanRender(snapshot, opts = {}) {
       elements: elements.length,
       viewport: runOpts.viewport,
     },
+    macrostructure,
     score: clamped,
     verdict,
     clean: clamped <= CLEAN_THRESHOLD,
@@ -934,10 +1455,14 @@ function scanRender(snapshot, opts = {}) {
 
 const api = {
   scanRender,
+  classifyMacrostructure,
+  listMacrostructures,
+  MACROSTRUCTURES,
+  MACRO_IDS,
   RENDER_CHECKS,
   RENDER_CATEGORIES,
   checkById: CHECK_BY_ID,
-  version: corpus ? corpus.version : "1.4.6",
+  version: corpus ? corpus.version : "1.5.0",
 };
 
 if (typeof window !== "undefined") {

@@ -5,6 +5,59 @@ changes live in the "Unreleased" section until tagged.
 
 ## Unreleased
 
+## v1.5.0 — 2026-11-28 (provenance audit, suppression, coverage, judge modes)
+
+The release that makes the licensing claim verifiable rather than asserted, and
+adds the two engine controls the product was missing.
+
+- **Verbatim provenance audit** (`scripts/verbatim-audit.mjs`,
+  `npm run verbatim-audit`) — slides a 14-word window over every tracked prose
+  segment and fails on any run that also appears in an upstream prose file.
+  Exit 0 clean, 1 hits, 2 unreachable (never treated as a pass). Wired into
+  `npm run check` as step 2 of 4. This replaces the previous prose claim that
+  nothing was copied verbatim, which measurement showed was false.
+- **`NOTICE.md`** — upstream copyright holders for all five source projects,
+  full MIT and Apache-2.0 texts, an Apache-2.0 §4(b) modifications statement,
+  and an explicit exclusion of impeccable's Pro/lease subsystem and its
+  MPL-2.0/OFL notice scope. `ATTRIBUTIONS.md` corrected to match.
+- **Suppression directives** — `slop-ignore-next-line: <rule-id> — <reason>`.
+  A suppressed finding is never dropped: it stays in `matches` flagged
+  `suppressed: true` with its reason and is excluded from scoring. A directive
+  without a reason suppresses nothing. `--no-suppress` disables the mechanism.
+- **Coverage report** — every scan now reports which rule ids were evaluated,
+  which fired, which stayed silent, and per-category totals, so a clean page
+  and a page with no applicable rules stop looking identical.
+- **Judge modes** — `audit`, `critique`, `craft-floor`, `polish`, `harden`,
+  `distill`: named review stances that change which checklist sections lead
+  and how the verdict is weighted. A stance is a lens, not a scan: `scan`
+  (score, verdict, matches) and the craft floor's machine flags are
+  byte-identical in every stance, and a flagged floor item REFUSEs in all of
+  them. Each stance carries a `leads` section, per-severity objection weights
+  and a weighted-objection threshold for REVIEW (e.g. `harden` doubles every
+  objection; `distill` scores warn-class tells at zero and needs two points of
+  substance). Exposed as `judgeReport(input, { mode })`, `--judge --mode`,
+  `POST /judge {mode}` and MCP `judge {mode}`; `JUDGE_MODES` / `JUDGE_MODE_IDS`
+  are exported for discovery. Omitted mode = the previous behaviour exactly;
+  an unknown mode falls back to `default` and the report records
+  `mode.fallback: true` rather than throwing.
+- **Macrostructure detection** — rendered scans report which page shape a
+  snapshot resembles (bento grid, stat-led, manifesto, catalogue, workbench,
+  and the rest of the set) from structural signals. It is evidence, not a
+  violation; the shape is only slop when it was nobody's decision. Fourteen
+  shapes are recognised from section count, card-grid regularity, heading
+  density, media ratio and text per section; `classifyMacrostructure` and
+  `listMacrostructures` are exported, and `unknown` is returned with
+  confidence 0 when a snapshot is too sparse to read. The field contributes no
+  points and emits no match, and `scanRender`'s score is identical whether or
+  not a shape is recognised.
+- **`voice-preserved` eval family** — `bench/corpus/voice-preserved/` pairs
+  five topics twice: human prose that keeps a distinct voice and concrete
+  specifics while using the odd ordinary stock phrase (must stay clean) against
+  the same topic in flat machine register (must flag). The family is gated at
+  the same 5% false-positive contract as the strict negative corpus, so it
+  cannot quietly loosen the product gate; `bench/eval.js` prints its
+  clean-rate, flag-rate and family F1 next to the base table.
+
 ## v1.4.6 — 2026-11-25 (epoch-setting preamble soft tell)
 
 Patch, following the 1.4 line's convention. One additive advisory
