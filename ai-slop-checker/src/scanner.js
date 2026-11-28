@@ -87,8 +87,14 @@ const MIN_REASON_CHARS = 3;
 
 /** Split a directive tail into { ids, reason }. reason === "" means no reason. */
 function parseDirectiveTail(tail) {
-  const text = String(tail || "").trim();
+  let text = String(tail || "").trim();
   if (!text) return { ids: null, reason: "" };
+  // A directive legitimately lives inside a comment — `/* slop-ignore-next-line:
+  // <id> — <reason> */` in CSS, `<!-- … -->` in HTML. The comment terminator is
+  // part of the container, not part of the reason, so strip a trailing one
+  // before parsing. Without this the recorded reason reads `… emphasis */`,
+  // which is a correct suppression with a corrupted audit string.
+  text = text.replace(/\s*(?:\*\/|-->|#>|#\}|--}})\s*$/, "").trim();
   const parts = text.split(REASON_SEP_RE);
   const head = parts.length > 1 ? parts[0] : text;
   const reason = parts.length > 1 ? parts.slice(1).join(" ").trim() : "";
@@ -311,6 +317,11 @@ function scanText(text, opts = {}) {
   const suppressions =
     opts.suppress === false ? { directives: [], invalid: [] } : parseSuppressions(text);
   const lineStarts = suppressions.lineStarts || lineStartsOf(text);
+  // Lines that carry a directive are metadata; matches starting on them are
+  // skipped so a directive cannot fire the rule it names (see the loop below).
+  const directiveLines = new Set(
+    (suppressions.directives || []).map((d) => d.line),
+  );
 
   for (const pattern of textPatterns) {
     evaluated.push(pattern);
@@ -347,6 +358,12 @@ function scanText(text, opts = {}) {
         re.lastIndex += 1;
         continue;
       }
+      // A suppression directive is metadata, not prose. Its own text very often
+      // contains the word it suppresses ("... w-delve — quoting an example"),
+      // which would make the directive fire the very rule it silences and mint
+      // a phantom unsuppressed hit on its own line. Skip matches that begin on
+      // a directive line.
+      if (directiveLines.has(lineForOffset(lineStarts, index))) continue;
       matches.push({
         id: pattern.id,
         category: pattern.category,
