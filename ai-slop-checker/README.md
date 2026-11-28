@@ -409,8 +409,9 @@ ai-slop-checker/
 │   ├── design-review-guide.md # human review guide: modes, craft floor, 5 questions, refusal
 │   └── dogfood-report.md     # bench table + real finds fixed
 ├── assets/
-│   ├── lazynext-logo.jpg     # brand anchor (copied from the Lazynext brand kit)
-│   └── favicon.png           # 128px PNG derived from the logo
+│   ├── icon-192.png, icon-512.png, maskable-512.png   # brand icons
+│   ├── apple-touch-icon.png                           # iOS home screen
+│   └── og-1200x630.png, favicon.png, favicon.svg      # share card + tab icon
 ├── llms.txt                  # LLM discovery file
 ├── CHANGELOG.md
 ├── ROADMAP.md
