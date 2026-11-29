@@ -65,10 +65,43 @@ export class ListmonkStack extends Container {
   }
 }
 
+// Listmonk is an operator mailing tool (campaigns, subscriber admin) and must
+// never appear in search results. robots.txt cannot express that here: the
+// zone's Cloudflare Managed Content prepends its own `User-agent: * / Allow: /`
+// group ahead of the origin's appended group, and RFC 9309 resolves an
+// equal-length Allow/Disallow tie in favour of allow — and worse, the origin
+// group explicitly ALLOWS `/subscription/form`, so the one genuinely public
+// path is crawlable by design. The header is the durable signal and is applied
+// to every response (200s, redirects, errors) so no path leaks a crawlable
+// surface downstream of a soft 404 or a login redirect.
+//
+// Deliberate consequence: `/subscription/form` is a real public subscribe page
+// and still WORKS — this only tells crawlers not to rank it. An internal
+// tool's signup form has no business in an index.
+const NOINDEX = "noindex, nofollow";
+
+function noindex(res: Response): Response {
+  // Never touch a protocol upgrade — rebuilding the Response would drop the
+  // socket. (Listmonk has no websocket surface today; guard anyway.)
+  if (res.status === 101 || res.webSocket) return res;
+  const out = new Response(res.body, res);
+  out.headers.set("x-robots-tag", NOINDEX);
+  return out;
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const id = env.LISTMONK.idFromName("singleton");
     const stub = env.LISTMONK.get(id);
-    return stub.fetch(req);
+    return stub.fetch(req).then(noindex, (err) => {
+      // A container that never boots must not serve an indexable error page
+      // either; label the 502 the same way.
+      const out = new Response(`upstream unavailable: ${String(err)}`, {
+        status: 502,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+      });
+      out.headers.set("x-robots-tag", NOINDEX);
+      return out;
+    });
   },
 };
