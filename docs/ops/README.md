@@ -76,3 +76,33 @@ docs-only — no webhook POST, no KV write, no email, no `.env` change.
 - **Entra resolution is not licence proof.** The directory still resolves (`openid-configuration` 200; a bogus tenant returns AADSTS90002); that proves the directory exists, **not** licence or service status.
 - **Open and unproven.** Runbook §5 step 2 ("verify Teams dispatch still returns 202") has never been run — the newest teams audit row is id=teams `ok=true status=202` at **2026-10-30T17:30:29Z**, i.e. pre-lapse. Confirming it takes one real POST that posts an actual message to the Teams channel: founder decision, not given.
 - **Watch:** Power Automate Premium converts ~**2027-01-28**; cancelling it removes this anonymous trigger (a tenant Teams Webhook V2 cannot be anonymous).
+
+## 2026-11-30 — blog shell noindex: WordPress leftovers closed as a header, not a redirect
+
+`blog.lazynext.com` is a redirect shell (real posts live on the apex, the container has no durable
+storage), but several paths bypassed its REDIRECTS map and served **200 with no `x-robots-tag`**:
+`/sample-page/`, `/feed/`, `/wp-sitemap.xml` + children, `/comments/feed/`, `/sitemap.xml` — and
+`/wp-login.php` + `/category/uncategorized/`, which are functional and so cannot be redirected.
+
+Root cause (`7a20a1c`): the blog's robots.txt is **Cloudflare Managed Content** and carries an early
+`User-agent: * / Allow: /` followed by a later `User-agent: * / Disallow: /`. Under **RFC 9309** an
+equal-length Allow/Disallow conflict resolves **in favour of Allow**, so Googlebot was permitted to
+crawl the whole host. robots.txt could not be relied on, and it must not be "fixed" by editing it.
+
+Fix (`7d75d6d`): `x-robots-tag: noindex, nofollow` on **every container response** (not per-path),
+plus redirects for `/feed/`, `/comments/feed/`, `/sitemap.xml`, `/sample-page/` and the whole
+`/wp-sitemap` prefix family. Verified live: all probed paths carry the header; `/wp-login.php` and
+`/category/uncategorized/` are 200-with-header, the rest 301-with-header. Real content untouched:
+`lazynext.com/` 200, `lazynext.com/blog/three-times-our-own-metrics-lied-to-us/` 200,
+`checker.lazynext.com/` 200, `slop.lazynext.com/health` 200.
+
+Deploy notes: `wordpress-blog` silently reports "No changes to be made" on the container section
+while still uploading the script, and a plain `npx wrangler deploy` once reported no changes with an
+edited source file — deploy with `--outdir /tmp/wpbuild` to force a fresh bundle. Versions today:
+`d3ebf18b` then `75041b2c`. `blog.lazynext.com` is in `KEEP_WARM` only in `scripts/health_check.py`,
+never in the CHECKS set, so these redirects cannot raise health false-alarms.
+
+**Open, founder-gated:** `blog.lazynext.com/wp-sitemap.xml` is still a verified property in Google
+Search Console (submitted 2026-11-06). It now 301s, so Google keeps fetching a host it gets nothing
+useful from, and the entry keeps advertising blog-host URLs that redirect to the apex. Removing the
+sitemap property is a signed-in GSC action and is **not done**.
