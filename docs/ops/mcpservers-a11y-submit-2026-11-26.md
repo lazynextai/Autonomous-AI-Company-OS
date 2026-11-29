@@ -22,3 +22,8 @@
 - Approval email to support@lazynext.com
 - Search: https://mcpservers.org/search?query=Lazynext+Accessibility — do not resubmit while pending
 - Sibling Slop listing already LIVE: https://mcpservers.org/servers/slop-checker-lazynext-com
+
+## Re-verified 2026-11-30
+- `https://mcpservers.org/servers/slop-checker-lazynext-com` → **200**, title "Lazynext AI Slop Checker MCP Server", describes our product ("Catch AI-slop writing and design tells in text, HTML, or a project tree: a deterministic 0-100 slop score…"), hosted MCP `https://slop-checker.lazynext.com/mcp`.
+- `https://mcpservers.org/servers/checker-lazynext-com` → **200**, title "Lazynext Accessibility Checker MCP Server" — **the a11y listing above has since been APPROVED and is live**, not pending.
+- (Direct `curl` returns Cloudflare **403** to bare agents; both pages were confirmed 200 through a rendered fetch.)

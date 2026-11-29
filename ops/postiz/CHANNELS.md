@@ -1475,7 +1475,7 @@ need the same browser session on a residential IP or the user's own clicks.
 | Registry | Listing | Status |
 |---|---|---|
 | registry.modelcontextprotocol.io | `com.lazynext/accessibility-checker` v1.0.0 | **published + active** — DNS-authenticated (Ed25519). TXT `lazynext.com` = `v=MCPv1; k=ed25519; p=U9UX2wY40hHE3AjsMtSLJtQKYXVGR2uZqpiCeMIwGVw=` (record id `7b9626cfa213ab36b580987410a8ac5b`, apex — do NOT move under a selector). Privkey hex in `.env` `MCP_REGISTRY_DNS_KEY`, PEM at `ops/mcp-registry/dns-key.pem` (gitignored). Manifest: `ops/mcp-registry/server.json`; republish via `/tmp/mcp-publisher` or fresh release binary → `login dns --domain lazynext.com --private-key $MCP_REGISTRY_DNS_KEY` → `publish`. `CLOUDFLARE_DEPLOY_TOKEN`/`CLOUDFLARE_DNS_TOKEN` both lack DNS scope — zone edits need `X-Auth-Key`/`X-Auth-Email` global key auth. |
-| smithery.ai | `smithery.ai/servers/lazynext/accessibility-checker` | **published** — remote URL `https://api.lazynext.com/mcp`, deploy SUCCESS, all 4 tools discovered (`scan_url`/`scan_html`/`get_report`/`list_rules`). `resources/list`+`prompts/list` -32601 warnings are cosmetic (tools-only server). Publish flow: console → Publish → MCP → pick `lazynext` namespace (default `support-fly6` auto-namespace still exists — do not publish under it) → URL → skip params. |
+| smithery.ai | `smithery.ai/servers/lazynext/accessibility-checker` | **published** — remote URL `https://api.lazynext.com/mcp`, deploy SUCCESS, all 4 tools discovered (`scan_url`/`scan_html`/`get_report`/`list_rules`). `resources/list`+`prompts/list` -32601 warnings are cosmetic (tools-only server). Publish flow: console → Publish → MCP → pick `lazynext` namespace (default `support-fly6` auto-namespace still exists — do not publish under it) → URL → skip params. **RE-VERIFIED 2026-11-30 — the web URL above returns 404.** Smithery's real web shape *is* `/servers/<owner>/<slug>` (controls `upstash/context7-mcp` and `onesignal/onesignal` both 200), so the namespace/slug pair is right — but `lazynext` is not a resolvable owner there, and `smithery.ai/servers/lazynext.accessibility-checker`, `/server/…`, `/servers/lazynextai/…` and every single-slug variant also 404. What DOES exist is the **registry record**: `https://registry.smithery.ai/servers/lazynext/accessibility-checker` → 200 with all 4 tools. Its `deploymentUrl` `https://accessibility-checker--lazynext.run.tools` → **401**, and Smithery's own banner says "MCP Proxy and managed identity shut down on October 31" — so the hosted deployment is dead while the record persists. The "4 tools / 52-100" web-listing claims are therefore **unverifiable**; do not cite a Smithery public URL. |
 | glama.ai | submission pending | **submitted for review 2026-10-02** — hosted-endpoint tab (Name/Desc/MCP Endpoint URL `https://api.lazynext.com/mcp`) via `/mcp/servers` → "Add Server". Note: Glama's crawler already auto-indexed a "Lazynext MCP Server" under the STALE org `Lazynext-Platform` (pre-rename GitHub org name, grade F-license) — worth claiming/redirecting to `Lazynext-AI` once submission review tools are available. |
 | poe.com | `lazynext` (slug free) | support@ via Google OAuth (in-flight) | **user-gated (SMS)** — Google OAuth linked, then Poe demanded phone verification: "We use your phone for verification during each sign in" — code sent via SMS to `+91 9199366166`. Browser tab parked on the code-entry screen; needs the user to relay the SMS code, then set username `lazynext` in settings. |
 | odysee.com | **@lazynext** (`Lazynext`) | support@ direct (password in `.env` `ODYSEE_PASSWORD`) | **live 2026-10-02** — email-verified (link click + one reCAPTCHA checkbox auto-passed), channel `@lazynext` created at `odysee.com/@lazynext:8a626d86…` ("Confirming" = LBRY chain settle, normal). Title `Lazynext`, website `lazynext.com` set. |
@@ -2374,6 +2374,20 @@ blocked Microsoft surfaces. Every free surface pushed to its ceiling:
   `support@lazynext.com`, profile `Lazynext`. Full admin access
   (Listing/Badge/Test-profile/Publisher/Analytics). The glama.json file
   now doubles as the maintainers claim.
+  **RE-VERIFIED 2026-11-30 — STALE.** No Glama web URL resolves for this
+  connector: `glama.ai/mcp/servers/com.lazynext.api`, `…/com.lazynext`,
+  `…/@lazynext` all return 200 but are **empty search pages** (the path is
+  treated as a query; parsed `results: []`, 0 records). Qualified shapes
+  `com.lazynext.api/lazynext-accessibility-checker`,
+  `com.lazynext/lazynext-accessibility-checker` and
+  `lazynextai/accessibility-checker` are 404; site search for
+  `lazynext` / `lazynext accessibility` / `ai-slop-checker` returns no
+  Lazynext record. The only Lazynext page Glama exposes is
+  `glama.ai/mcp/servers/lazynextai/Lazynext` — a **GitHub video-editor repo
+  scrape** (an `ai-slop-checker` upstream dependency), NOT our product.
+  Glama's `/api/mcp/v1/servers` needs an API key (401), so the
+  "marked responding" state cannot be confirmed: **treat as UNVERIFIED,
+  not live.**
 - **Partner Center vetting — ROOT CAUSE CORRECTED**: the vetting
   detail page (`/dashboard/v2/account-settings/organization/legalinfo/
   vetting/developer?sellerId=96466040`) shows step 4/4: Verification
@@ -2424,6 +2438,10 @@ blocked Microsoft surfaces. Every free surface pushed to its ceiling:
   publication needed. Smithery search shows no Lazynext listing; their
   hosted/stdio model doesn't fit a remote Streamable HTTP server, so
   skipped deliberately.
+  **CORRECTED 2026-11-30:** the earlier "published to Smithery" row was
+  wrong — the registry record exists but no public web listing does, and
+  Smithery's proxy shut down 2026-10-31. See the corrected Smithery row in
+  the 2026-10-02 publish table.
 
 ## 2026-10-07 (continued) — Azure Step 3 reached + inbox re-audit
 
