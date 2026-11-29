@@ -13,6 +13,21 @@ function isPublicStatic(pathname: string): boolean {
   return ROOT_STATIC_EXT.test(rest);
 }
 
+// This host is an authenticated admin surface — nothing on it may be indexed.
+// robots.txt cannot carry that guarantee: the zone's Cloudflare Managed Content
+// preamble opens with an `Allow: /` group for `User-agent: *`, and under
+// RFC 9309 §2.2.2 an equal-length Allow/Disallow conflict resolves in favour of
+// Allow, which voids any Disallow group appended after it. The response header
+// is authoritative for every crawler that honours it, and it must ride the 307
+// to /login as well as the 200 login page — hence it is set here, on every
+// response this proxy returns, rather than only on rendered pages.
+const ROBOTS_VALUE = "noindex, nofollow";
+
+function nonIndexable<T extends NextResponse>(res: T): T {
+  res.headers.set("X-Robots-Tag", ROBOTS_VALUE);
+  return res;
+}
+
 // Session gate: everything except public auth pages, their APIs, and real
 // static assets requires the lazynext_session cookie (set by /api/login with the
 // owner passphrase stored in the DASHBOARD_PASSPHRASE secret).
@@ -31,7 +46,7 @@ export async function proxy(req: NextRequest) {
     pathname === "/api/auth" ||
     isPublicStatic(pathname)
   ) {
-    return NextResponse.next();
+    return nonIndexable(NextResponse.next());
   }
   const owner = req.cookies.get("lazynext_session")?.value === process.env.DASHBOARD_SESSION_TOKEN;
   const member = await verifySession(
@@ -40,13 +55,13 @@ export async function proxy(req: NextRequest) {
   );
   if (pathname.startsWith("/api/")) {
     // /api/logout only clears the caller's own cookies — members allowed.
-    if (owner || (pathname === "/api/logout" && member)) return NextResponse.next();
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    if (owner || (pathname === "/api/logout" && member)) return nonIndexable(NextResponse.next());
+    return nonIndexable(NextResponse.json({ error: "unauthorized" }, { status: 401 }));
   }
-  if (owner || member) return NextResponse.next();
+  if (owner || member) return nonIndexable(NextResponse.next());
   const url = req.nextUrl.clone();
   url.pathname = "/login";
-  return NextResponse.redirect(url);
+  return nonIndexable(NextResponse.redirect(url));
 }
 
 export const config = {

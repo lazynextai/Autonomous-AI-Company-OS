@@ -6,6 +6,16 @@ const nextConfig = {
         source: "/:path*",
         headers: [
           {
+            // This host is an authenticated admin surface — never index it.
+            // robots.txt cannot enforce that here: the zone's Cloudflare
+            // Managed Content preamble opens with `User-agent: * / Allow: /`,
+            // and RFC 9309 §2.2.2 resolves an equal-length Allow/Disallow
+            // conflict in favour of Allow, voiding any appended Disallow group.
+            // Set in proxy.ts as well, which is what carries it onto the 307.
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow",
+          },
+          {
             key: "Strict-Transport-Security",
             value: "max-age=31536000; includeSubDomains",
           },
