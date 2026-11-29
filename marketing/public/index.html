@@ -50,6 +50,7 @@ section{padding:80px 0}
 h2{font-size:36px;font-weight:800;text-align:center;margin-bottom:12px}
 .sub2{text-align:center;color:var(--muted);font-size:16px;margin-bottom:56px}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.proofgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
 .feat{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:28px;transition:border-color .15s}
 .feat:hover{border-color:var(--accent)}
 .feat .ic{width:44px;height:44px;border-radius:10px;background:var(--accentBg);display:flex;align-items:center;justify-content:center;font-size:20px;margin-bottom:18px}
@@ -83,7 +84,7 @@ footer .badge-link{display:block;margin:20px auto 0;padding:0;min-height:0;width
 #cookie a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:12px 14px;margin:0 4px;box-sizing:border-box;border-radius:8px}
 #cookie button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:12px 18px;font-size:14px;box-sizing:border-box}
 .agentready{display:inline-block;margin-top:6px;color:var(--accentSoft);font-size:12px}
-@media(max-width:860px){h1{font-size:34px}.grid3,.tiers,.how{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.navlinks a:not(.btn){display:none}.fgrid{flex-direction:column}}
+@media(max-width:860px){h1{font-size:34px}.grid3,.proofgrid,.tiers,.how{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.navlinks a:not(.btn){display:none}.fgrid{flex-direction:column}}
 .skip{position:absolute;left:-9999px;top:0;background:#0468F8;color:#fff;padding:10px 18px;border-radius:0 0 10px 0;font-size:13px;font-weight:700;z-index:999}.skip:focus{left:0}
 </style>
 <script type="text/javascript">
@@ -156,8 +157,8 @@ footer .badge-link{display:block;margin:20px auto 0;padding:0;min-height:0;width
 <section>
 <div class="wrap">
   <h2>Proof, not promises</h2>
-  <p class="sub2">This company's agents built and shipped a real product. Live, billing-enabled, running today.</p>
-  <div class="grid3">
+  <p class="sub2">This company's agents built and shipped real products. Live, billing-enabled, running today.</p>
+  <div class="proofgrid">
     <div class="feat"><div class="ic" aria-hidden="true">◉</div><h3>Accessibility Checker</h3><p>74 WCAG criteria plus best-practice checks. Whole-site crawls, daily monitoring, and a 14-day Pro trial. The agents planned, coded, shipped, and marketed it, and its own UI scores 100/100.</p>
       <!-- slop-ignore-next-line: d-decorative-strike :: underline is the non-colour affordance for the card's only link (WCAG 1.4.1), not decorative emphasis -->
       <a class="featlink" href="https://checker.lazynext.com/">Scan a site free</a></div>
