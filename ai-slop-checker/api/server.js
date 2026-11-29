@@ -49,7 +49,7 @@ function json(res, code, body) {
 }
 
 function notFound(res) {
-  json(res, 404, { error: "not found", endpoints: ["/", "/health", "/rules", "/scan", "/judge", "/scan-project", "/render-scan", "/mcp", "/a2a", "/.well-known/agent.json", "/widget.js", "/openapi.json", "/llms.txt"] });
+  json(res, 404, { error: "not found", endpoints: ["/", "/health", "/rules", "/scan", "/judge", "/scan-project", "/render-scan", "/mcp", "/a2a", "/.well-known/agent.json", "/widget.js", "/openapi.json", "/llms.txt", "/robots.txt", "/sitemap.xml"] });
 }
 
 function readBody(req) {
@@ -204,6 +204,8 @@ function serviceDescriptor() {
       widget: { method: "GET", path: "/widget.js", note: "shadow-DOM embeddable widget (in-browser engine)" },
       openapi: { method: "GET", path: "/openapi.json" },
       llms: { method: "GET", path: "/llms.txt" },
+      robots: { method: "GET", path: "/robots.txt" },
+      sitemap: { method: "GET", path: "/sitemap.xml" },
     },
     scoring: {
       range: "0 (clean) to 100 (maximal slop)",
@@ -460,7 +462,7 @@ function serveFile(res, absFile) {
   fs.readFile(absFile, (err, data) => {
     if (err) return notFound(res);
     const ext = path.extname(absFile).toLowerCase();
-    const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml" };
+    const types = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".xml": "application/xml; charset=utf-8", ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".svg": "image/svg+xml" };
     res.writeHead(200, { "Content-Type": types[ext] || "application/octet-stream" });
     res.end(data);
   });
@@ -601,6 +603,16 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && pathname === "/llms.txt") {
       const abs = path.join(PRODUCT_ROOT, "llms.txt");
+      if (fs.existsSync(abs)) return serveFile(res, abs);
+      return notFound(res);
+    }
+    if (req.method === "GET" && pathname === "/robots.txt") {
+      const abs = path.join(PRODUCT_ROOT, "robots.txt");
+      if (fs.existsSync(abs)) return serveFile(res, abs);
+      return notFound(res);
+    }
+    if (req.method === "GET" && pathname === "/sitemap.xml") {
+      const abs = path.join(PRODUCT_ROOT, "sitemap.xml");
       if (fs.existsSync(abs)) return serveFile(res, abs);
       return notFound(res);
     }

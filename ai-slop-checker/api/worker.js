@@ -44,7 +44,7 @@ const { rewriteText } = require("../src/rewriter.js");
 const { loadRules } = require("../src/rules-loader.js");
 const corpus = require("../data/slop-patterns.js");
 const agentSurfaces = require("./agent-surfaces.js");
-const { LLMS_TXT, OPENAPI_JSON } = require("./embedded-assets.js");
+const { LLMS_TXT, OPENAPI_JSON, ROBOTS_TXT, SITEMAP_XML } = require("./embedded-assets.js");
 
 const version = corpus.version;
 const MAX_BODY_BYTES = 1_000_000;
@@ -102,6 +102,8 @@ function serviceDescriptor() {
       widget: { method: "GET", path: "/widget.js" },
       openapi: { method: "GET", path: "/openapi.json" },
       llms: { method: "GET", path: "/llms.txt" },
+      robots: { method: "GET", path: "/robots.txt" },
+      sitemap: { method: "GET", path: "/sitemap.xml" },
     },
   };
 }
@@ -620,6 +622,21 @@ module.exports = {
       if (fromAssets) return fromAssets;
       return new Response(OPENAPI_JSON, { headers: { "Content-Type": "application/json; charset=utf-8" } });
     }
+    if (readOnly(req) && pathname === "/robots.txt") {
+      // Crawler directives come from THIS worker, not the Cloudflare edge —
+      // the zone-level managed content (AI-bot Disallow block) is prepended
+      // by Cloudflare in front of whatever we answer, so both blocks coexist
+      // (same arrangement as checker.lazynext.com). Assets first (byte-exact
+      // file), embedded constant otherwise.
+      const fromAssets = serveAsset(req, env, "/robots.txt");
+      if (fromAssets) return fromAssets;
+      return new Response(ROBOTS_TXT, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+    if (readOnly(req) && pathname === "/sitemap.xml") {
+      const fromAssets = serveAsset(req, env, "/sitemap.xml");
+      if (fromAssets) return fromAssets;
+      return new Response(SITEMAP_XML, { headers: { "Content-Type": "application/xml; charset=utf-8" } });
+    }
 
     // ── Web surface: curated static map (gate before the 404) ─────────────
     // GET/HEAD only; the worker decides which asset paths are served even
@@ -632,7 +649,7 @@ module.exports = {
       }
     }
 
-    return json({ error: "not found", endpoints: ["/", "/health", "/rules", "/scan", "/judge", "/scan-project", "/render-scan", "/mcp", "/a2a", "/.well-known/agent.json", "/widget.js", "/openapi.json", "/llms.txt"] }, 404);
+    return json({ error: "not found", endpoints: ["/", "/health", "/rules", "/scan", "/judge", "/scan-project", "/render-scan", "/mcp", "/a2a", "/.well-known/agent.json", "/widget.js", "/openapi.json", "/llms.txt", "/robots.txt", "/sitemap.xml"] }, 404);
   },
   isBlockedHost,
 };

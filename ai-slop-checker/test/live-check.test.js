@@ -47,6 +47,8 @@ const REQUIRED_CHECKS = [
   ["GET", "/openapi.json", "openapi-json"],
   ["POST", "/mcp", "mcp-init"],
   ["GET", "/llms.txt", "text-nonempty"],
+  ["GET", "/robots.txt", "robots-sitemap"],
+  ["GET", "/sitemap.xml", "sitemap-xml"],
   ["GET", "/.well-known/agent.json", "json-200"],
   ["GET", "/web/index.html", "html-boilerplate"],
   ["GET", "/data/slop-patterns.js", "asset-200"],

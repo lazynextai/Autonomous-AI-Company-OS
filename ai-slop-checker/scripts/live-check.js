@@ -13,8 +13,8 @@
  *
  * Checks (CHECK_SPEC below, 17 fixed + one per --hosts entry):
  *   service surface  GET /health /rules /openapi.json /.well-known/agent.json
- *                    /llms.txt / /web/index.html /data/slop-patterns.js and
- *                    HEAD /health (HEAD parity)
+ *                    /llms.txt /robots.txt /sitemap.xml / /web/index.html
+ *                    /data/slop-patterns.js and HEAD /health (HEAD parity)
  *   scan contract    POST /scan {"text": "We must leverage this robust solution."}
  *                    -> 200, score > 0, w-leverage fired
  *   MCP handshake    POST /mcp initialize -> 200, jsonrpc 2.0
@@ -168,6 +168,43 @@ const CHECK_SPEC = [
       if (status !== 200) return fail(`expected 200, got ${status}`);
       if (typeof body !== "string" || body.trim().length === 0) return fail("expected non-empty text");
       return ok(`${body.trim().split("\n").length} lines`);
+    },
+  },
+  {
+    id: "robots",
+    method: "GET",
+    path: "/robots.txt",
+    kind: "robots-sitemap",
+    expected: "200 Sitemap: https://slop.lazynext.com/sitemap.xml",
+    verify: ({ status, body }) => {
+      if (status !== 200) return fail(`expected 200, got ${status}`);
+      if (typeof body !== "string") return fail("expected text/plain");
+      // The zone-level Cloudflare managed block is prepended in front of our
+      // body — only require that our own directives are present.
+      const sitemapLine = "Sitemap: https://slop.lazynext.com/sitemap.xml";
+      if (!body.includes(sitemapLine)) return fail(`missing "${sitemapLine}"`);
+      if (!/^User-agent: \*$/m.test(body)) return fail('missing "User-agent: *"');
+      if (!/^Allow: \/$/m.test(body)) return fail('missing "Allow: /"');
+      return ok("sitemap declared");
+    },
+  },
+  {
+    id: "sitemap",
+    method: "GET",
+    path: "/sitemap.xml",
+    kind: "sitemap-xml",
+    expected: "200 <urlset> with >=1 <loc>",
+    verify: ({ status, body }) => {
+      if (status !== 200) return fail(`expected 200, got ${status}`);
+      if (typeof body !== "string") return fail("expected XML text");
+      if (!/<urlset\b[^>]*sitemaps\.org\/schemas\/sitemap\/0\.9/.test(body)) {
+        return fail("expected a sitemaps.org <urlset>");
+      }
+      const locs = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
+      if (locs.length === 0) return fail("expected at least one <loc>");
+      const offHost = locs.filter((l) => !l.startsWith("https://slop.lazynext.com/"));
+      if (offHost.length) return fail(`off-host <loc>: ${offHost.join(", ")}`);
+      return ok(`${locs.length} <loc>`);
     },
   },
   {

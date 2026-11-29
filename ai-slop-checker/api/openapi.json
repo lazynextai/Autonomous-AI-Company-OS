@@ -279,6 +279,24 @@
           "200": { "description": "text/plain llms.txt", "content": { "text/plain": { "schema": { "type": "string" } } } }
         }
       }
+    },
+    "/robots.txt": {
+      "get": {
+        "summary": "Crawler directives",
+        "description": "Plain-text robots.txt: allows every crawler and declares the canonical sitemap. The Cloudflare edge appends the zone-level managed AI-bot block in front of this response.",
+        "responses": {
+          "200": { "description": "text/plain robots.txt", "content": { "text/plain": { "schema": { "type": "string" } } } }
+        }
+      }
+    },
+    "/sitemap.xml": {
+      "get": {
+        "summary": "XML sitemap",
+        "description": "Sitemap listing the public pages of the hosted web checker (currently the product page at /).",
+        "responses": {
+          "200": { "description": "application/xml sitemap", "content": { "application/xml": { "schema": { "type": "string" } } } }
+        }
+      }
     }
   },
   "components": {

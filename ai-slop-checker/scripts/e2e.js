@@ -64,7 +64,7 @@ async function run() {
   const fail = (route, method, status, note = "") => rows.push({ route, method, status, ok: false, note });
 
   // ── GET surfaces ────────────────────────────────────────────────────────
-  for (const route of ["/", "/health", "/rules", "/openapi.json", "/.well-known/agent.json", "/llms.txt", "/widget.js"]) {
+  for (const route of ["/", "/health", "/rules", "/openapi.json", "/.well-known/agent.json", "/llms.txt", "/robots.txt", "/sitemap.xml", "/widget.js"]) {
     const { status, contentType } = await req("GET", route);
     if (status === 200) pass(route, "GET", status, contentType.split(";")[0]);
     else fail(route, "GET", status, `expected 200, got ${status}`);
