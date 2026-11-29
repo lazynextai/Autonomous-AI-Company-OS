@@ -12,96 +12,96 @@ import {
 } from "lucide-react";
 
 const INTEGRATIONS = [
-  { name: "GitHub", desc: "Lazynext-AI org — repos + CI", icon: GitBranch, ok: true },
-  { name: "Brevo", desc: "Transactional + campaign email — briefings, alerts", icon: Mail, ok: true },
-  { name: "Workers AI", desc: "LLM brain — Llama-3.3-70b, free", icon: Cpu, ok: true },
+  { name: "GitHub", desc: "Lazynext-AI org: repos + CI", icon: GitBranch, ok: true },
+  { name: "Brevo", desc: "Transactional and campaign email: briefings, alerts", icon: Mail, ok: true },
+  { name: "Workers AI", desc: "LLM brain: Llama-3.3-70b, free", icon: Cpu, ok: true },
   { name: "Cloudflare", desc: "Workers + D1 + KV + Vectorize + Browser + Containers", icon: Globe, ok: true },
-  { name: "Penpot", desc: "Design system — penpot.lazynext.com", icon: Palette, ok: true },
-  { name: "Scraping", desc: "Cloudflare Browser Rendering — headless Chromium", icon: Database, ok: true },
-  { name: "Web Search", desc: "Serper (Google results) — market research", icon: Globe, ok: true },
-  { name: "Dodo Payments", desc: "Billing — merchant of record ($29/mo plan live)", icon: CreditCard, ok: true },
+  { name: "Penpot", desc: "Design system at penpot.lazynext.com", icon: Palette, ok: true },
+  { name: "Scraping", desc: "Cloudflare Browser Rendering (headless Chromium)", icon: Database, ok: true },
+  { name: "Web Search", desc: "Serper (Google results) for market research", icon: Globe, ok: true },
+  { name: "Dodo Payments", desc: "Billing and merchant of record ($29/mo plan live)", icon: CreditCard, ok: true },
 ];
 
-// Connector library — only genuinely-external services remain. CRM, support,
-// scheduling, commerce, and email marketing are all native on D1 now.
+// Connector library: services that run outside Cloudflare. CRM, support,
+// scheduling, commerce, and email marketing are native on D1 now.
 // What's left are destination networks Cloudflare can't reach, Brevo for
 // email delivery, plus SignWell for legal-grade e-signatures.
-const CONNECTORS: { group: string; icon: typeof Share2; items: { id: string; name: string; hint: string; oauth?: boolean }[] }[] = [
+const CONNECTORS: { group: string; icon: typeof Share2; items: { id: string; name: string; credFormat: string; oauth?: boolean }[] }[] = [
   {
     group: "Social posting", icon: Share2,
     items: [
-      { id: "x", name: "X / Twitter", hint: "OAuth2 bearer — agents post marketing tweets", oauth: true },
-      { id: "linkedin", name: "LinkedIn", hint: "access_token[:urn] — agents post B2B content", oauth: true },
-      { id: "meta", name: "Meta Ads", hint: "access_token:ad_account_id — run paid campaigns", oauth: true },
-      { id: "facebook", name: "Facebook Page", hint: "page_access_token:page_id — organic page posts", oauth: true },
-      { id: "instagram", name: "Instagram", hint: "access_token:ig_user_id — image+caption posts", oauth: true },
-      { id: "threads", name: "Threads", hint: "access_token:threads_user_id — Meta text posts", oauth: true },
-      { id: "bluesky", name: "Bluesky", hint: "handle:app_password — bsky.app → Settings → App passwords" },
-      { id: "mastodon", name: "Mastodon", hint: "instance_host:access_token — any fediverse instance" },
-      { id: "reddit", name: "Reddit", hint: "client_id:secret:user:pass:sub — script app OAuth" },
-      { id: "pinterest", name: "Pinterest", hint: "access_token:board_id — image pins (image_url required)", oauth: true },
-      { id: "vk", name: "VK", hint: "access_token:owner_id — vk.com/dev app; negative owner = community wall" },
-      { id: "youtube", name: "YouTube", hint: "OAuth — video uploads only (media_url); no text posts via API", oauth: true },
-      { id: "tiktok", name: "TikTok", hint: "OAuth — video via pull-from-url; media domain must be verified, unaudited apps post private", oauth: true },
-      { id: "gmb", name: "Google Business", hint: "OAuth — local posts on the Maps/Search listing", oauth: true },
+      { id: "x", name: "X / Twitter", credFormat: "OAuth2 bearer. Agents post marketing tweets.", oauth: true },
+      { id: "linkedin", name: "LinkedIn", credFormat: "access_token[:urn]. Agents post B2B content.", oauth: true },
+      { id: "meta", name: "Meta Ads", credFormat: "access_token:ad_account_id. Run paid campaigns.", oauth: true },
+      { id: "facebook", name: "Facebook Page", credFormat: "page_access_token:page_id. Organic page posts.", oauth: true },
+      { id: "instagram", name: "Instagram", credFormat: "access_token:ig_user_id. Image plus caption posts.", oauth: true },
+      { id: "threads", name: "Threads", credFormat: "access_token:threads_user_id. Meta text posts.", oauth: true },
+      { id: "bluesky", name: "Bluesky", credFormat: "handle:app_password (bsky.app → Settings → App passwords)" },
+      { id: "mastodon", name: "Mastodon", credFormat: "instance_host:access_token for any fediverse instance" },
+      { id: "reddit", name: "Reddit", credFormat: "client_id:secret:user:pass:sub (script app OAuth)" },
+      { id: "pinterest", name: "Pinterest", credFormat: "access_token:board_id. Image pins, image_url required.", oauth: true },
+      { id: "vk", name: "VK", credFormat: "access_token:owner_id from a vk.com/dev app; negative owner posts to the community wall" },
+      { id: "youtube", name: "YouTube", credFormat: "OAuth. Video uploads only (media_url); the API has no text posts.", oauth: true },
+      { id: "tiktok", name: "TikTok", credFormat: "OAuth. Video via pull-from-url; the media domain must be verified, and unaudited apps post private.", oauth: true },
+      { id: "gmb", name: "Google Business", credFormat: "OAuth. Local posts on the Maps/Search listing.", oauth: true },
     ],
   },
   {
     group: "Chat / messaging", icon: MessageCircle,
     items: [
-      { id: "discord", name: "Discord", hint: "channel webhook URL — server announcements" },
-      { id: "slack", name: "Slack", hint: "incoming-webhook URL — workspace updates" },
-      { id: "telegram", name: "Telegram", hint: "bot_token:chat_id — channel/group messages" },
-      { id: "matrix", name: "Matrix", hint: "homeserver|room_id|access_token — Element etc." },
-      { id: "teams", name: "MS Teams", hint: "Power Automate webhook URL — channel → Workflows (O365 connectors retired May-2026)" },
-      { id: "mattermost", name: "Mattermost", hint: "incoming-webhook URL — Integrations → Incoming Webhooks" },
-      { id: "zulip", name: "Zulip", hint: "base_url|bot_email|api_key — Settings → Bots → zuliprc" },
-      { id: "viber", name: "Viber", hint: "auth_token — partners.viber.com bot; payload.to or broadcast_list" },
-      { id: "line", name: "LINE", hint: "channel_access_token — Messaging API; broadcasts to all friends" },
+      { id: "discord", name: "Discord", credFormat: "channel webhook URL for server announcements" },
+      { id: "slack", name: "Slack", credFormat: "incoming-webhook URL for workspace updates" },
+      { id: "telegram", name: "Telegram", credFormat: "bot_token:chat_id for channel or group messages" },
+      { id: "matrix", name: "Matrix", credFormat: "homeserver|room_id|access_token (Element and others)" },
+      { id: "teams", name: "MS Teams", credFormat: "Power Automate webhook URL for a channel's Workflows (O365 connectors retired May 2026)" },
+      { id: "mattermost", name: "Mattermost", credFormat: "incoming-webhook URL from Integrations, Incoming Webhooks" },
+      { id: "zulip", name: "Zulip", credFormat: "base_url|bot_email|api_key from Settings, Bots" },
+      { id: "viber", name: "Viber", credFormat: "auth_token from partners.viber.com; payload.to or broadcast_list" },
+      { id: "line", name: "LINE", credFormat: "channel_access_token for the Messaging API; broadcasts to all friends" },
     ],
   },
   {
     group: "Dev publishing", icon: BookOpen,
     items: [
-      { id: "devto", name: "Dev.to", hint: "api_key — dev.to → Settings → Extensions → API keys" },
-      { id: "hashnode", name: "Hashnode", hint: "token:publication_id — Account → Developer settings" },
-      { id: "medium", name: "Medium", hint: "integration_token — API officially unsupported; tokens still work (best-effort)" },
-      { id: "wordpress", name: "WordPress", hint: "site_base|user|app_password — WP ≥5.6 app passwords" },
-      { id: "github", name: "GitHub", hint: "pat — posts public gists; PAT already powers repo ops" },
-      { id: "gitlab", name: "GitLab", hint: "pat or host:pat — 'api' scope, posts public snippets" },
-      { id: "tumblr", name: "Tumblr", hint: "access_token:blog_name — tumblr.com/oauth app" },
-      { id: "ghost", name: "Ghost", hint: "site_base|key_id:key_secret — custom integration admin key" },
-      { id: "beehiiv", name: "beehiiv", hint: "api_key:publication_id — Max/Enterprise plan only" },
-      { id: "lemmy", name: "Lemmy", hint: "instance|user|pass — fediverse; 'to' = community_id" },
-      { id: "listmonk", name: "Listmonk", hint: "base|user|pass|list_id — self-hosted newsletter campaigns" },
+      { id: "devto", name: "Dev.to", credFormat: "api_key from dev.to, Settings, Extensions, API keys" },
+      { id: "hashnode", name: "Hashnode", credFormat: "token:publication_id from Account, Developer settings" },
+      { id: "medium", name: "Medium", credFormat: "integration_token. The API is officially unsupported; tokens still work (best-effort)." },
+      { id: "wordpress", name: "WordPress", credFormat: "site_base|user|app_password (WP 5.6 and later app passwords)" },
+      { id: "github", name: "GitHub", credFormat: "pat. Posts public gists; the same PAT powers repo ops." },
+      { id: "gitlab", name: "GitLab", credFormat: "pat or host:pat with the 'api' scope; posts public snippets" },
+      { id: "tumblr", name: "Tumblr", credFormat: "access_token:blog_name from a tumblr.com/oauth app" },
+      { id: "ghost", name: "Ghost", credFormat: "site_base|key_id:key_secret from a custom integration admin key" },
+      { id: "beehiiv", name: "beehiiv", credFormat: "api_key:publication_id (Max or Enterprise plan)" },
+      { id: "lemmy", name: "Lemmy", credFormat: "instance|user|pass for the fediverse; 'to' is the community_id" },
+      { id: "listmonk", name: "Listmonk", credFormat: "base|user|pass|list_id for self-hosted newsletter campaigns" },
     ],
   },
   {
     group: "Bridges", icon: Webhook,
     items: [
-      { id: "webhook", name: "Webhook", hint: "https:// url (|bearer) — Zapier/Make/n8n/IFTTT fan-out" },
-      { id: "ayrshare", name: "Ayrshare", hint: "api_key — one call posts to TikTok/YouTube/Snapchat/GMB +10" },
-      { id: "postiz", name: "Postiz", hint: "api_key|integration_id[|base_url] — open-source, 27 platforms" },
-      { id: "buffer", name: "Buffer", hint: "api_key:channel_id — Settings → API key; queues to the channel" },
+      { id: "webhook", name: "Webhook", credFormat: "https:// url with optional (|bearer) for Zapier/Make/n8n/IFTTT fan-out" },
+      { id: "ayrshare", name: "Ayrshare", credFormat: "api_key. One call posts to TikTok, YouTube, Snapchat, GMB and 10 more." },
+      { id: "postiz", name: "Postiz", credFormat: "api_key|integration_id[|base_url] for the open-source client, 27 platforms" },
+      { id: "buffer", name: "Buffer", credFormat: "api_key:channel_id from Settings, API key; queues to the channel" },
     ],
   },
   {
     group: "Phone / SMS", icon: Phone,
     items: [
-      { id: "twilio", name: "Twilio", hint: "Account SID + auth token + number — SMS/voice" },
-      { id: "whatsapp", name: "WhatsApp Business", hint: "API token + phone id — chat notifications" },
+      { id: "twilio", name: "Twilio", credFormat: "Account SID, auth token and number for SMS and voice" },
+      { id: "whatsapp", name: "WhatsApp Business", credFormat: "API token and phone id for chat notifications" },
     ],
   },
   {
     group: "Email", icon: Mail,
     items: [
-      { id: "brevo", name: "Brevo", hint: "api_key — or sender@domain.com:api_key (brevo.com → SMTP & API)" },
+      { id: "brevo", name: "Brevo", credFormat: "api_key, or sender@domain.com:api_key from brevo.com, SMTP & API" },
     ],
   },
   {
     group: "Legal signing", icon: FileCheck2,
     items: [
-      { id: "signwell", name: "SignWell", hint: "api_key — free legal e-sign API, 25 docs/mo (signwell.com → Settings → API)" },
+      { id: "signwell", name: "SignWell", credFormat: "api_key for the free legal e-sign API, 25 docs/mo (signwell.com, Settings, API)" },
     ],
   },
 ];
@@ -148,7 +148,7 @@ function ChatHook({ platform }: { platform: string }) {
   );
 }
 
-function ConnectorHook({ id, name, hint, oauth }: { id: string; name: string; hint: string; oauth?: boolean }) {
+function ConnectorHook({ id, name, credFormat, oauth }: { id: string; name: string; credFormat: string; oauth?: boolean }) {
   const [val, setVal] = useState("");
   const [appVal, setAppVal] = useState("");
   const [saved, setSaved] = useState(false);
@@ -169,13 +169,13 @@ function ConnectorHook({ id, name, hint, oauth }: { id: string; name: string; hi
           {saved ? "connected" : "not set"}
         </span>
       </div>
-      <div className="text-xs text-muted mb-2">{hint}</div>
+      <div className="text-xs text-muted mb-2">{credFormat}</div>
       <div className="flex gap-2">
         <input
           type="password"
           value={val}
           onChange={(e) => setVal(e.target.value)}
-          placeholder={saved ? "••••••• (saved — replace)" : "API key / token / URL"}
+          placeholder={saved ? "(saved; paste a new value)" : "API key / token / URL"}
           className="flex-1 bg-input border border-border rounded-lg px-3 py-2 text-xs text-fg outline-none focus:border-accent transition"
         />
         <button
@@ -197,7 +197,7 @@ function ConnectorHook({ id, name, hint, oauth }: { id: string; name: string; hi
           <a
             href={`/api/connect/${id}`}
             className="text-xs bg-input hover:bg-border text-fg font-semibold px-3.5 py-2 rounded-lg transition shrink-0"
-            title="OAuth connect — stores conn:{id} automatically (set app creds below first)"
+            title="OAuth connect; stores conn:{id} automatically (set app creds below first)"
           >
             OAuth ↗
           </a>
@@ -209,7 +209,7 @@ function ConnectorHook({ id, name, hint, oauth }: { id: string; name: string; hi
             type="password"
             value={appVal}
             onChange={(e) => setAppVal(e.target.value)}
-            placeholder="conn:app — client_id:client_secret (dev app)"
+            placeholder="conn:app: client_id:client_secret (dev app)"
             className="flex-1 bg-input border border-border rounded-lg px-3 py-1.5 text-[11px] text-fg outline-none focus:border-accent transition"
           />
           <button
@@ -258,7 +258,7 @@ export default function SettingsPage() {
 
   // Density is a browser preference: read it after hydration, never during
   // render (reading it in the useState initializer made the client's first
-  // paint differ from the server HTML — the React #418 hydration mismatch).
+  // paint differ from the server HTML (the React #418 hydration mismatch).
   useEffect(() => {
     const stored = localStorage.getItem("lz_density") as "comfortable" | "compact" | null;
     if (stored) setDensity(stored);
@@ -321,7 +321,7 @@ export default function SettingsPage() {
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setIntegration(null)}>
             <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
               <h2 className="text-lg font-bold text-fg mb-1">{integration} config</h2>
-              <p className="text-xs text-muted mb-5">Set via environment variables in `.env` — stored server-side.</p>
+              <p className="text-xs text-muted mb-5">Set via environment variables in `.env`, stored server-side.</p>
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted">Status</span>
@@ -342,7 +342,7 @@ export default function SettingsPage() {
                 </div>
                 <p className="text-xs text-muted pt-2 border-t border-border">
                   {integration === "Workers AI"
-                    ? "Runs on Cloudflare Workers AI — free, no key needed."
+                    ? "Runs on Cloudflare Workers AI. Free, no key needed."
                     : `Rotate by updating ${integration.toUpperCase().replace(" ", "_")} env vars, then redeploy.`}
                 </p>
               </div>
@@ -358,7 +358,7 @@ export default function SettingsPage() {
           <div className="space-y-3 text-sm">
             <div>
               <div className="text-xs text-muted">Platform</div>
-              <div className="text-fg">Lazynext — The Autonomous AI Company OS</div>
+              <div className="text-fg">Lazynext, the Autonomous AI Company OS</div>
             </div>
             <div>
               <div className="text-xs text-muted">Domains</div>
@@ -416,7 +416,7 @@ export default function SettingsPage() {
             </div>
           ))}
           <p className="px-5 py-3 text-xs text-muted">
-            Stored in Cloudflare KV — agents read these at runtime via kv_get.
+            Stored in Cloudflare KV. Agents read them at runtime via kv_get.
           </p>
         </Card>
 
@@ -439,7 +439,7 @@ export default function SettingsPage() {
                       body: JSON.stringify({ action: "disable", code }),
                     });
                     if (r.ok) { setFlags((f) => ({ ...f, "flag:two_factor": false })); toast("2FA disabled"); }
-                    else toast("Invalid code — 2FA still on");
+                    else toast("Invalid code; 2FA is still on");
                   } else {
                     setTotpSetup(true);
                   }
@@ -497,7 +497,7 @@ export default function SettingsPage() {
           <h2 className="text-sm font-semibold mb-3">Chat integrations</h2>
           <p className="text-xs text-muted mb-4">
             Company events post to Slack, Discord, Telegram, Microsoft Teams or Google Chat.
-            Paste a webhook URL — Lazynext formats the message for each platform automatically.
+            Paste a webhook URL. Lazynext formats the message for each platform automatically.
           </p>
           <div className="space-y-3">
             {(["slack", "discord", "telegram", "teams", "google chat"] as const).map((platform) => (
@@ -512,7 +512,7 @@ export default function SettingsPage() {
             <div className="text-sm font-semibold">Connector library</div>
           </div>
           <p className="px-5 pt-3 pb-1 text-xs text-muted">
-            Situational services — add a credential and agents can call them. Stored in KV as
+            Situational services. Add a credential and agents can call them. Stored in KV as
             <code className="mx-1 text-accentSoft">conn:*</code>; nothing activates until you connect it.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-0 px-5 py-4">
@@ -524,7 +524,7 @@ export default function SettingsPage() {
                 </div>
                 <div className="space-y-4">
                   {g.items.map((c) => (
-                    <ConnectorHook key={c.id} id={c.id} name={c.name} hint={c.hint} oauth={c.oauth} />
+                    <ConnectorHook key={c.id} id={c.id} name={c.name} credFormat={c.credFormat} oauth={c.oauth} />
                   ))}
                 </div>
               </div>
@@ -535,7 +535,7 @@ export default function SettingsPage() {
         <Card className="border-badDim">
           <h2 className="text-sm font-semibold mb-1 text-bad">Danger zone</h2>
           <p className="text-xs text-muted mb-4">
-            Seeded demo rows (agents, tasks, product, messages) — clear before going live.
+            Seeded demo rows (agents, tasks, product, messages). Clear them before going live.
           </p>
           <button
             onClick={async () => {
@@ -644,7 +644,7 @@ export default function SettingsPage() {
                     if (r.ok) {
                       setFlags((f) => ({ ...f, "flag:two_factor": true }));
                       setTotpSetup(false); setTotpUri(""); setTotpCode("");
-                      toast("2FA enabled — code required at sign-in");
+                      toast("2FA enabled. Code required at sign-in.");
                     } else toast("Invalid code");
                   }}
                   disabled={totpCode.length !== 6}

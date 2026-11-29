@@ -93,9 +93,9 @@ export default function TaskDetailPage() {
     ["Status", task.status.replace(/_/g, " ")],
     ["Attempts", String(task.attempts)],
     ["Created", timeAgo(task.created_at)],
-    ["Started", task.started_at ? timeAgo(task.started_at) : "—"],
-    ["Completed", task.completed_at ? timeAgo(task.completed_at) : "—"],
-    ["Score", task.performance_score != null ? task.performance_score.toFixed(0) : "—"],
+    ["Started", task.started_at ? timeAgo(task.started_at) : "n/a"],
+    ["Completed", task.completed_at ? timeAgo(task.completed_at) : "n/a"],
+    ["Score", task.performance_score != null ? task.performance_score.toFixed(0) : "n/a"],
   ];
 
   return (

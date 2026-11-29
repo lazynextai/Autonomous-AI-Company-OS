@@ -21,7 +21,7 @@ export default function CampaignsPage() {
   const load = async () => {
     try {
       setContacts(await queryApi<Contact>("SELECT * FROM email_contacts ORDER BY id DESC LIMIT 200"));
-      // Engagement roll-up — email_events rows are written by the Brevo
+      // Engagement roll-up. email_events rows are written by the Brevo
       // webhook; sends carry tag 'campaign:<id>' so unique opens/clicks join
       // straight onto the campaign row.
       setCampaigns(await queryApi<Campaign>(
@@ -60,7 +60,7 @@ export default function CampaignsPage() {
       /missing approval/i.test(String(d.error || d.reason || ""))
     ) {
       toast(
-        `Blocked by decision gate${d.reason ? ` — ${d.reason}` : ""} — approve campaign:${id} under Approvals / Governance first`,
+        `Blocked by decision gate${d.reason ? `: ${d.reason}` : ""}. Approve campaign:${id} under Approvals / Governance first.`,
       );
     } else {
       toast(d.error || "Send failed");
@@ -72,7 +72,7 @@ export default function CampaignsPage() {
 
   return (
     <>
-      <PageHeader title="Marketing" subtitle={`Native email campaigns — ${sub} subscribed contacts, sends via Brevo.`}>
+      <PageHeader title="Marketing" subtitle={`Native email campaigns. ${sub} subscribed contacts, sends via Brevo.`}>
         <div className="flex gap-2">
           <button onClick={() => setModal("contact")} className="inline-flex items-center gap-2 border border-border hover:border-accent text-fg text-sm font-semibold px-4 py-2.5 rounded-lg transition">
             <Users className="w-4 h-4" /> Add contact
@@ -85,7 +85,7 @@ export default function CampaignsPage() {
 
       <h3 className="text-sm font-semibold text-fg mb-3">Campaigns</h3>
       {campaigns.length === 0 && !loading ? (
-        <Empty title="No campaigns" hint="Create a campaign — it sends to all subscribed contacts via Brevo." />
+        <Empty title="No campaigns" hint="Create a campaign and it sends to all subscribed contacts via Brevo." />
       ) : (
         <div className="space-y-3 max-w-3xl mb-8">
           {campaigns.map((c) => (

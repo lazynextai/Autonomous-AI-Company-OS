@@ -79,7 +79,7 @@ export default function WebhooksPage() {
 
   return (
     <>
-      <PageHeader title="Webhooks" subtitle="Signed outbound events — bus → your endpoints.">
+      <PageHeader title="Webhooks" subtitle="Signed outbound events from the bus to your endpoints.">
         <button
           onClick={() => { setModal(true); setNewSecret(null); setUrl(""); }}
           className="inline-flex items-center gap-2 bg-accent hover:bg-accentSoft text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition"
@@ -89,7 +89,7 @@ export default function WebhooksPage() {
       </PageHeader>
 
       {endpoints.length === 0 && !loading ? (
-        <Empty title="No endpoints" hint="Add one above — events sign + deliver when the bus moves." />
+        <Empty title="No endpoints" hint="Add one above; events sign and deliver when the bus moves." />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <Card className="p-0 overflow-hidden">
@@ -110,7 +110,7 @@ export default function WebhooksPage() {
                             channel: e.channels.split(",")[0].trim(),
                             payload: { type: "webhook_test", by: "founder", at: new Date().toISOString() },
                           });
-                          toast(r.ok ? "Test fired — check deliveries" : "Test failed");
+                          toast(r.ok ? "Test fired; check deliveries" : "Test failed");
                         }}
                         className="text-xs text-accentSoft hover:underline ml-2"
                       >
@@ -161,7 +161,7 @@ export default function WebhooksPage() {
             {newSecret ? (
               <>
                 <h2 className="text-lg font-bold text-fg mb-1">Endpoint added</h2>
-                <p className="text-xs text-muted mb-4">Signing secret — copy now, shown once.</p>
+                <p className="text-xs text-muted mb-4">Signing secret; copy now, shown once.</p>
                 <div className="flex items-center gap-2 bg-input border border-border rounded-lg px-3.5 py-3">
                   <code className="flex-1 text-xs text-accentSoft font-mono break-all">{newSecret}</code>
                   <button

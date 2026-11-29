@@ -41,7 +41,7 @@ export default function BrainPage() {
 
   return (
     <>
-      <PageHeader title="Brain" subtitle="The company's memory — mission, stack, shipped, blockers." />
+      <PageHeader title="Brain" subtitle="The company's memory: mission, stack, shipped work and blockers." />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card>
@@ -50,7 +50,7 @@ export default function BrainPage() {
             {[["Name", brain?.product_name], ["Mission", brain?.mission], ["Description", brain?.product_description]].map(([k, v]) => (
               <div key={k}>
                 <div className="text-xs text-muted">{k}</div>
-                <div className="text-fg mt-0.5">{v || "—"}</div>
+                <div className="text-fg mt-0.5">{v || "n/a"}</div>
               </div>
             ))}
           </div>
@@ -124,7 +124,7 @@ export default function BrainPage() {
           <h2 className="text-sm font-semibold mb-4">Blockers ({blockers.length})</h2>
           <div className="space-y-2 max-h-56 overflow-y-auto">
             {blockers.length === 0 ? (
-              <p className="text-sm text-muted">Clear — nothing blocking.</p>
+              <p className="text-sm text-muted">Clear. Nothing blocking.</p>
             ) : (
               blockers.map((b: any, i: number) => (
                 <div key={i} className="bg-warnBg rounded-lg px-3 py-2 text-xs text-fg">

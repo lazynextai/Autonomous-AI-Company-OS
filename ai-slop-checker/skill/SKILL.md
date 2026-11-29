@@ -1,9 +1,9 @@
 ---
 name: lazynext-slop-guard
 description: >-
-  Scan drafts, product copy, and UI for AI slop — the predictable writing and
-  design tells of generated content — and fix them while preserving the
-  writer's voice. Use when the user asks to de-slop text, remove AI tells,
+  Scan drafts, product copy, and UI for AI slop: the predictable writing and
+  design tells of generated content. Fix them while preserving the writer's
+  voice. Use when the user asks to de-slop text, remove AI tells,
   make copy sound human, check a landing page for the AI look, or review a
   project the way impeccable-style reviewers do.
 metadata:
@@ -36,8 +36,8 @@ For a full report, use `node api/cli.js --json <text>`.
 
 **Audit (default when asked to check/review).** Name each tell you find,
 quote the exact line, and give a fix in a few words. Do not rewrite the
-whole piece, do not invent a score, do not guess whether an AI wrote it —
-named patterns are evidence the writer can act on.
+whole piece, do not invent a score, do not guess whether an AI wrote it.
+Named patterns are evidence the writer can act on.
 
 **Edit (default when given a draft to polish).** Apply the fixes below with
 the minimum effective edit. Preserve the writer's voice: their vocabulary,
@@ -48,7 +48,7 @@ has a voice, your edit must leave the reader unable to tell it was touched.
 
 ### 1. Cut the banned vocabulary
 
-These words and phrases carry almost no information — they exist because a
+These words and phrases carry almost no information; they exist because a
 model reaching for "important" or "useful" picks them. Replace or delete:
 
 `delve`, `foster`, `leverage`, `utilize`, `facilitate`, `empower`,
@@ -75,8 +75,8 @@ These burn words to announce a point instead of making it:
 - `it turns out`, `navigate the complexities of`
 
 Fix: delete them. If the sentence survives without the phrase, the phrase
-was dead weight. Keep one only when it carries the writer's real spoken
-rhythm — that is the exception, not the rule.
+was dead weight. Keep one when it carries the writer's real spoken rhythm;
+that is the exception, not the rule.
 
 ### 3. Kill the throat-clearing and faux-insight
 
@@ -163,7 +163,7 @@ Name the specific stake, implication, consequence, or structure.
 
 ### 9. Cut false agency and passive voice
 
-Inanimate things doing human verbs — AI's way of hiding the actor:
+Inanimate things doing human verbs, which is AI's way of hiding the actor:
 
 - `the decision emerges`, `the data tells us`, `the market rewards`,
   `the culture shifts`, `the conversation moves toward`,
@@ -179,7 +179,7 @@ Find the actor and make them the subject: "The team fixed it that week" beats
 ## The design tells (visual slop)
 
 These are the machine-default moves of generated UI. Every one of them is a
-*default nobody chose* — the same element, chosen and defended, is fine.
+*default nobody chose*.
 
 ### Colour tells
 
@@ -189,17 +189,17 @@ These are the machine-default moves of generated UI. Every one of them is a
 - **Gradient headline text** (`bg-clip-text text-transparent`). Solid
   colour; hierarchy from size and weight.
 - **Colored glow shadows** (`box-shadow: 0 0 40px #a855f7`). Colourless,
-  restrained elevation only.
-- **Warm "cozy" wash** — amber/stone/orange -50s everywhere, soft-beige
+  restrained elevation, nothing else.
+- **Warm "cozy" wash**: amber/stone/orange -50s everywhere, soft-beige
   hexes (`#fff7ed`, `#fdf6ec`). Neutral base plus one restrained accent;
   warmth comes from words.
-- **The default semantic rainbow** — info=blue-50, tip=amber-50, success=
+- **The default semantic rainbow**: info=blue-50, tip=amber-50, success=
   green-50, error=red-50, each with its -600 text. Grow states from one
-  palette; colour only real differences.
-- **The one-hue status box** — border, text, and a `/10` background all one
+  palette; colour the real differences.
+- **The one-hue status box**: border, text, and a `/10` background all one
   hue (`border-red-500 text-red-500 bg-red-500/10`). State in words and
   weight first.
-- **Glow halos and rainbow ramps** — blurred orbs/aurora/mesh blobs behind
+- **Glow halos and rainbow ramps**: blurred orbs/aurora/mesh blobs behind
   text, zero-offset coloured glows, three-stop rainbow gradients. Depth from
   lightness and offset shadows, not atmosphere.
 
@@ -210,16 +210,16 @@ These are the machine-default moves of generated UI. Every one of them is a
 - **Display serif** (Playfair/Lora/Cormorant) as UI or body face.
 - **A kicker above every heading** (`uppercase tracking-widest`). Delete
   kickers that restate their heading.
-- **Flat hierarchy** — headings barely bigger than body (`text-lg` on an
+- **Flat hierarchy**: headings barely bigger than body (`text-lg` on an
   h1). A scale with real contrast (1.25× and up).
-- **The full-sentence display headline** — a whole pitch at `text-6xl
+- **The full-sentence display headline**: a whole pitch at `text-6xl
   font-extrabold tracking-tight`, wrapping three or four lines. Compress to
   a few words at display size.
-- **Crushed tracking** — `letter-spacing: -0.06em` once letters start
+- **Crushed tracking**: `letter-spacing: -0.06em` once letters start
   colliding. Tighten no further than the typeface was drawn to allow.
-- **Decorative strikes** — `line-through`, `<s>`, `<mark>`, underline used
+- **Decorative strikes**: `line-through`, `<s>`, `<mark>`, underline used
   for emphasis, not for edits/links/annotation.
-- **The editorial dashboard** — a serif "Good morning" greeting, serif
+- **The editorial dashboard**: a serif "Good morning" greeting, serif
   numerals, cream paper, tracked-caps kickers on a scanned console. Type
   follows the job: sans + tabular numerals for surfaces you scan all day.
 - **Inter/Space Grotesk by default.** Fine faces, but the stock pairing
@@ -230,40 +230,40 @@ These are the machine-default moves of generated UI. Every one of them is a
 - **Glowing status dot** (`animate-ping`, green halo). A small flat dot and
   a word.
 - **Colored left-border callouts** on every list item. Callouts are scarce.
-- **Rounded-square icon tiles** in a grid. An icon must carry meaning or go
-  — including a giant decorative line icon (`w-24 h-24`, `<svg>` at 96px+)
+- **Rounded-square icon tiles** in a grid. An icon must carry meaning or go,
+  including a giant decorative line icon (`w-24 h-24`, `<svg>` at 96px+)
   parked in a card as filler.
 - **Glassmorphism** (`backdrop-blur`) as the default surface. One radius,
   real surfaces.
-- **Badge/pill spam** — `✨ New`, `β Beta`, `🔥 Popular`. Real status only.
+- **Badge/pill spam**: `✨ New`, `β Beta`, `🔥 Popular`. Show real status.
 - **Icon in a tint of itself** (`bg-blue-50` behind a blue icon).
 - **The "powered by AI" badge.** Say what the feature does for the user.
 - **Oversized drop shadows** (huge blur, tiny offset). Tight, colourless
   elevation. The **ghost card** variant (hairline border *and* a wide soft
-  shadow) commits to nothing — pick the edge or the elevation.
+  shadow) commits to nothing. Pick the edge or the elevation.
 - **Hard offset shadows** (`box-shadow: 4px 4px 0 #000`) outside a world
   that is actually neobrutalist. A costume, not a depth system.
-- **AI-drawn icon art** — a blob-with-dot-eyes, a mascot SVG, a primitive
+- **AI-drawn icon art**: a blob-with-dot-eyes, a mascot SVG, a primitive
   shape-assembled mark. Get real, crisp, on-brand artwork.
-- **The tasteful terminal** — mono everywhere, near-black, one warm accent,
+- **The tasteful terminal**: mono everywhere, near-black, one warm accent,
   `╔═╗` ASCII art. "An AI that read one Vercel blog post." Mono is for code.
 
 ### Motion tells
 
-- **Springy hover** (`hover:scale-105 transition-all`). Transition only the
-  properties that carry the state change, 120–200 ms.
-- **The wobbling spinner** — a rotate keyframe clobbering a translate centre.
+- **Springy hover** (`hover:scale-105 transition-all`). Transition the
+  properties that carry the state change, 120–200 ms, and nothing else.
+- **The wobbling spinner**: a rotate keyframe clobbering a translate centre.
   Centre the artwork; keep centring out of the animated transform.
-- **Marquees/tickers** — `animation: marquee`, `ticker` strips. Static
+- **Marquees/tickers**: `animation: marquee`, `ticker` strips. Static
   content or a real feed; let the reader scroll.
-- **Content hidden at rest** — a `.reveal`/`.animate` class setting
+- **Content hidden at rest**: a `.reveal`/`.animate` class setting
   `opacity: 0` with no `.js` gate turns into a blank page the moment the
   script fails to run. Ship it visible, and scope the hidden state under
   a class JavaScript adds itself.
 
 ### Layout tells
 
-- **Invented stat rows** — `10k+ users`, `99.9% uptime` with nothing
+- **Invented stat rows**: `10k+ users`, `99.9% uptime` with nothing
   measured. Real figures, sourced, or none.
 - **01 / 02 / 03 section markers** on unordered sections. Numbering is a
   claim of order.
@@ -271,27 +271,27 @@ These are the machine-default moves of generated UI. Every one of them is a
   hairlines.
 - **One gap everywhere** (`gap-4` ×N). Space by relationship: tight inside,
   generous between.
-- **The all-caps card grid** — labels doing the work hierarchy should do.
-- **Equal-weight card grids** (`grid-cols-3 items-stretch` everywhere) —
+- **The all-caps card grid**: labels doing the work hierarchy should do.
+- **Equal-weight card grids** (`grid-cols-3 items-stretch` everywhere):
   every item boxed the same, nothing leading.
-- **The codex grid** — a 1px hairline background grid (`linear-gradient...
+- **The codex grid**: a 1px hairline background grid (`linear-gradient...
   1px`) behind content with nothing under it. A costume.
-- **The border that dies at the corner** — `rounded-xl overflow-hidden` on a
+- **The border that dies at the corner**: `rounded-xl overflow-hidden` on a
   wrapper whose child owns the border. Put border + radius on the same box.
-- **Built-for boilerplate** — "Built for the modern team", "In today's
+- **Built-for boilerplate**: "Built for the modern team", "In today's
   digital age", "The future of X is…". Say what the product does.
-- **Middle-dot meta strings and glued arrows** — "A · B · C", "Learn more →".
+- **Middle-dot meta strings and glued arrows**: "A · B · C", "Learn more →".
   Line breaks and verbs; one dot in a byline at most.
 
 ## Before you ship
 
 1. **Lead with the point** when the setup adds nothing.
-2. **Be specific** — names, numbers, dates, mechanisms, consequences beat
+2. **Be specific**: names, numbers, dates, mechanisms, consequences beat
    abstractions. Run the portability test: could this sentence move to any
    other product unchanged? Then it is probably filler.
 3. **Active voice with human subjects.** The team shipped it Tuesday beats
    the decision emerged.
-4. **Show, don't tell.** No "this highlights our commitment to" — show the
+4. **Show, don't tell.** Drop "this highlights our commitment to"; show the
    fact and let the reader judge.
 5. **Format slop:** emoji in headings, decorative bold, bullets where two
    sentences of prose belong, headers over two-sentence sections. Clean.
@@ -304,7 +304,7 @@ These are the machine-default moves of generated UI. Every one of them is a
 4. For an edit: apply minimum effective changes, then re-read for robotic
    symmetry and lost voice.
 5. Read the result aloud. If it sounds like it was written by a committee of
-   models — remove the bit you just noticed.
+   models, remove the bit you just noticed.
 
 ## Review stances (judge modes)
 
@@ -317,7 +317,7 @@ node api/cli.js --judge --mode audit --file page.html
 node api/cli.js --judge --mode critique --file draft.md
 ```
 
-What a stance does — and does not do:
+What a stance does, and does not do:
 
 - **Does:** pick which checklist section leads (`audit`, `craft-floor` and
   `harden` open on the floor; the rest open on the 5 questions, ordered
@@ -328,7 +328,7 @@ What a stance does — and does not do:
   machine floor flags are identical in every stance. A REFUSE is never
   stance-dependent: if a checkable floor item fails, it fails.
 
-So when you report a stance result, say which stance produced it — "fails
+So when you report a stance result, say which stance produced it. "Fails
 the floor under audit; would pass the copy bar under polish" is honest and
 useful, while "the score changed" would be a lie. If you pass a stance name
 the product does not know, it falls back to the default and the report says
@@ -336,7 +336,7 @@ so; do not invent stance names.
 
 ## Page shapes (macrostructure)
 
-A rendered scan also names the shape the page resembles — bento grid,
+A rendered scan also names the shape the page resembles: bento grid,
 stat-led, manifesto, long document, letter, catalogue, index-first,
 split-studio, feature-stack, quote-led, workbench, conversational FAQ,
 marquee hero, or narrative workflow. This is **evidence, not a finding**: it
@@ -345,13 +345,13 @@ a bento grid" is never the critique; "this is a bento grid, and the nine
 tiles are not equally important" is.
 
 When the shape comes back `unknown`, the page was too sparse to read. Do not
-guess a shape to sound confident — say the structure is too thin to name,
+guess a shape to sound confident. Say the structure is too thin to name,
 and review the copy instead.
 
 ## Whole-project scans (project-scan mode)
 
 When the user asks to "de-slop this project", "remove the AI look from the
-codebase", or "check the site source", do not eyeball it file by file — run
+codebase", or "check the site source", do not eyeball it file by file. Run
 the scanner over the tree:
 
 ```sh
@@ -370,22 +370,22 @@ Then follow the kill-ai-slop style **scan → triage → report → fix → veri
 loop:
 
 1. **Scan** and read the grouped summary.
-2. **Triage** — this is the step that separates the skill from a lint rule.
+2. **Triage**: this is the step that separates the skill from a lint rule.
    A gradient, serif, or emoji may be a choice someone can defend: a brand
-   token, a logo, a commissioned illustration. Report only habits that no one
-   appears to have selected on purpose.
+   token, a logo, a commissioned illustration. Report habits that no one
+   appears to have selected on purpose, and leave the rest.
 3. **Report** the grouped findings before changing anything: each tell, the
    `file:line` hits you confirmed, one sentence on why, the proposed fix.
-   Then let the user choose which groups to act on — or ask to do the lot.
+   Then let the user choose which groups to act on, or ask to do the lot.
 4. **Fix** with the smallest change that removes the tell while preserving
    intent. Reach for a shared token or component before editing every call
    site; invent no new brand colours; leave the copy's meaning intact.
-5. **Verify** — re-run `node api/cli.js --dir src` and confirm the count
+5. **Verify**: re-run `node api/cli.js --dir src` and confirm the count
    dropped. List the hits you chose to leave, each with its reason.
 
-Guardrails: respect authorship — ask before stripping a file you do not
+Guardrails: respect authorship. Ask before stripping a file you do not
 understand; keep diffs small enough to review; never `git add -A`; add no
-dependencies; and when a dev server exists, look at the page — a clean scan
+dependencies; and when a dev server exists, look at the page. A clean scan
 is not proof the page got better.
 
 ## Principles
@@ -395,9 +395,9 @@ is not proof the page got better.
 - **Subtract first.** Removing things is the quickest way out of ugly.
 - **Specific beats punchy** in copy.
 - **One accent, one voice.**
-- **A tell is slop only when nobody chose it.** Gradient, serif, emoji: any
+- **A tell is slop when nobody chose it.** Gradient, serif, emoji: any
   of these is fine once someone can say why. Whatever the user clearly picked
-  on purpose — brand tokens, a logo, a commissioned illustration — survives
+  on purpose (brand tokens, a logo, a commissioned illustration) survives
   the edit.
 
 ## License

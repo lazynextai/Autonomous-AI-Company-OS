@@ -1,7 +1,7 @@
 # Lazynext AI Slop Checker
 
-A deterministic scanner for **AI slop** — the predictable writing and design
-tells of generated content — with a branded web checker, a dependency-light
+A deterministic scanner for **AI slop**: the predictable writing and design
+tells of generated content. It ships a branded web checker, a dependency-light
 API, a conservative auto-rewriter, and an agent skill. Built by Lazynext
 (UNITED GLOBAL VENTURES PRIVATE LIMITED), merging the ideas behind five
 open-source anti-slop projects into one original codebase.
@@ -11,7 +11,7 @@ open-source anti-slop projects into one original codebase.
 > in [`ATTRIBUTIONS.md`](ATTRIBUTIONS.md). Short factual words/phrases are
 > listed as the classification corpus; all descriptions, fixes, docs, and code
 > were written by Lazynext. The MIT license here applies to our original work
-> only — review the attribution file and each source project's license before
+> alone; review the attribution file and each source project's license before
 > redistributing.
 
 ## What it does
@@ -30,21 +30,21 @@ open-source anti-slop projects into one original codebase.
   type hierarchies, display-size headlines, glassmorphism, glowing status
   dots, border-left callouts, badge/pill spam, invented stat rows, 01/02/03
   section markers, springy hovers, ghost cards, "Powered by AI" badges,
-  tasteful-terminal and editorial-dashboard costumes, marquees, and more —
+  tasteful-terminal and editorial-dashboard costumes, marquees, and more,
   as heuristics over markup and CSS.
 - **Scans whole projects** (`--dir`): walks a directory tree, infers each
   file's lens (prose → text tells; markup → HTML; styles/code → design
   tells), and rolls per-file reports into one pooled summary with top
-  offending files and a category breakdown. This is the scan→triage→
-  report→fix workflow for an entire codebase.
-- **Scores 0–100** deterministically (same input, same score — no LLM, no
+  offending files and a category breakdown. This is the scan, triage,
+  report and fix workflow for an entire codebase.
+- **Scores 0–100** deterministically (same input, same score; no LLM, no
   network, no randomness), with per-category breakdowns, per-match
   before/after fix suggestions, and a `clean` verdict for low scores.
 - **Suggests conservative rewrites** that never invent new sentences:
-  whole-word synonym swaps and safe phrase deletions only.
+  whole-word synonym swaps and safe phrase deletions, nothing else.
 - **Extends with your own rules** (`--rules` / `rules_url`): deep-merge a
-  custom corpus file — new categories are appended, existing ones merged,
-  duplicate pattern ids rejected — and the merged corpus drives both scan
+  custom corpus file. New categories are appended, existing ones merged,
+  duplicate pattern ids rejected, and the merged corpus drives both scan
   and rewrite. The same mechanism is the i18n path (see `data/rules.ru.js`,
   an original Russian slop-tell sample).
 - **Talks to agents**: MCP (`POST /mcp`) and a lightweight A2A surface
@@ -76,8 +76,8 @@ npm run eval:json  # = node bench/eval.js --json
 # End-to-end API contract matrix (spawns api/server.js on port 8793)
 npm run e2e        # asserts every route (GET/POST/MCP/A2A), prints a table, exits non-zero on failure
 
-# Live verification — validates the DEPLOYED Worker over real HTTP (read-only
-# probes + the service's own POSTs; exits non-zero on any failure)
+# Live verification: validates the DEPLOYED Worker over real HTTP (read-only
+# probes plus the service's own POSTs; exits non-zero on any failure)
 npm run live       # https://slop-checker.lazynext.com + sibling hosts (default)
 npm run live:all   # explicit full host matrix (same as the default)
 
@@ -124,7 +124,7 @@ curl -s -X POST localhost:8787/render-scan -H 'content-type: application/json' \
 # "Scan a folder" mode (File System Access API, file-input fallback) that
 # scans chosen website assets entirely in the browser, a
 # "Design reviews" panel that runs the rendered-tier checks over a pasted
-# snapshot JSON — also entirely in the browser — and, since v1.4.3, a
+# snapshot JSON, also entirely in the browser, and, since v1.4.3, a
 # "Review" tab that runs the judgement checklist (--judge) fully in the
 # browser via src/judge-browser.js: the 5-question review, craft-floor gate
 # with machine-verified items and human-step checkboxes, refusal scaffolds,
@@ -143,11 +143,11 @@ curl -s -X POST localhost:8787/render-scan -H 'content-type: application/json' \
 The web checker keeps an explicit scan lifecycle (shipped in v1.4.1 after
 a real-browser smoke test caught the flaw): pressing **Scan for slop** on
 any tab first **clears the previous results area**, so a new scan never
-shows a stale report. If a scan fails — for example a URL that refuses
-cross-origin reads (CORS) — the results area renders a **distinct error
-state** (the verdict area shows `Scan failed` + the message, plus a
-**Try again** button) instead of leaving the previous report on screen
-with only an error line below the buttons. The inline error line under
+shows a stale report. If a scan fails (for example, a URL that refuses
+cross-origin reads, CORS), the results area renders a **distinct error
+state**: the verdict area shows `Scan failed` plus the message and a
+**Try again** button, instead of leaving the previous report on screen
+with nothing but an error line below the buttons. The inline error line under
 the buttons stays (the URL tab's CORS-aware tip is preserved). The pure
 state transitions behind this (`SlopAppState` on `window`) are unit-tested
 in `test/app.test.js` with no browser and no DOM library.
@@ -158,11 +158,11 @@ categories are appended, custom patterns in existing categories fold in,
 and duplicate pattern ids are rejected with a clear error. The merged corpus
 wins the report's `version`. `data/rules.ru.js`, `data/rules.hi.js`,
 `data/rules.es.js`, `data/rules.fr.js` and `data/rules.de.js` are shipped
-samples — original Russian, Hindi, Spanish, French and German AI-slop-tell
-corpora demonstrating the general i18n path (279 + 36 + 33 + 34 + 32 + 32
+samples: original Russian, Hindi, Spanish, French and German AI-slop-tell
+corpora that demonstrate the general i18n path (279 + 36 + 33 + 34 + 32 + 32
 patterns when merged; zero duplication).
 
-Project scans infer each file's lens — `.md`/`.txt` are prose-scanned,
+Project scans infer each file's lens: `.md`/`.txt` are prose-scanned,
 `.html`/`.jsx`/`.tsx`/`.vue`/`.svelte`/`.astro` are HTML-scanned, and
 `.css`/`.scss`/`.js`/`.ts`/`.json`/`.py` and friends get a design-only pass
 over the raw source (class strings and style attrs), so a `flex justify-center
@@ -186,7 +186,7 @@ lockfiles, and binaries are skipped.
       id: "w-delve", category: "word-ban", severity: 2, kind: "word",
       index: 41, snippet: "delve",
       context: "…teams to delve into a seamless journey…",
-      fix: "Use 'explore', 'examine', or simply 'look into' — or state what you actually did.",
+      fix: "Use 'explore', 'examine', or 'look into', or state what you did.",
       rewrite: "explore"
     }
     // ...
@@ -224,11 +224,11 @@ const { text, changes } = rewriteText("We should utilize this tool and leverage 
 
 // Judgement checklist over any supported input (deterministic, no LLM):
 const judge = judgeReport({ text: "We must leverage this robust solution." });
-// judge.summary.verdict ∈ { "PASS", "REVIEW", "REFUSE" } — computed ONLY
+// judge.summary.verdict ∈ { "PASS", "REVIEW", "REFUSE" }. It is computed
 // from machine-verifiable parts; the 5-question review + human-checkbox
 // floor items stay human steps (see docs/usage.md "Judge report shape").
 
-// Review stances: a lens over the SAME evidence — it reorders the checklist
+// Review stances: a lens over the SAME evidence. A stance reorders the checklist
 // and reweights objections, never the detection (judge.scan is identical):
 const critique = judgeReport({ text: "…", }, { mode: "critique" });
 // modes: audit · critique · craft-floor · polish · harden · distill
@@ -260,27 +260,26 @@ const hiEsMerged = loadRules("data/rules.hi.js,data/rules.es.js"); // Hindi + Sp
 
 | Route | Method | Body | Purpose |
 |---|---|---|---|
-| `/` | GET | — | JSON service descriptor (or the web checker when `web/` exists) |
-| `/index.html` | GET | — | web checker page (alias of `/`) |
-| `/health` | GET | — | liveness probe |
-| `/rules` | GET | — | full pattern corpus manifest (279 rules, list-rules style) |
+| `/` | GET | none | JSON service descriptor (or the web checker when `web/` exists) |
+| `/index.html` | GET | none | web checker page (alias of `/`) |
+| `/health` | GET | none | liveness probe |
+| `/rules` | GET | none | full pattern corpus manifest (279 rules, list-rules style) |
 | `/scan` | POST | `{text}` · `{html}` · `{url}` · `{rules_url?}` · `{profile?}` | scan report; `{rewrite:true}` for text adds safe rewrites; `rules_url` (http(s) JSON, 10s timeout) deep-merges external rules; `profile` (`"default"|"strict"|"lenient"`) selects the severity threshold |
 | `/judge` | POST | `{text}` · `{html}` · `{project}` | judgement checklist: 5-question review (with machine signals), craft-floor gate, refusal scaffolds, machine `PASS`\|`REVIEW`\|`REFUSE` verdict (`project` = local directory path; not on Workers) |
-| `/scan-project` | POST | `{dir}` · `{topFiles?}` · `{profile?}` | scan a directory tree; pooled report (local filesystem only) |
+| `/scan-project` | POST | `{dir}` · `{topFiles?}` · `{profile?}` | scan a directory tree; pooled report (needs a local filesystem) |
 | `/render-scan` | POST | `{snapshot}` · `{url}` · `{profile?}` | rendered-tier r-* checks over a computed snapshot (pure, no browser); `{url}` collects first and needs the optional playwright collector (501 when absent) |
-| `/mcp` | POST | JSON-RPC 2.0 | MCP: `initialize`/`ping`/`tools/list`/`tools/call` — tools `list_rules`, `scan_text`, `scan_html`, `scan_project`, `scan_render`, `rewrite_text`, `judge`; GET is 405 (no SSE) |
+| `/mcp` | POST | JSON-RPC 2.0 | MCP: `initialize`/`ping`/`tools/list`/`tools/call`, with tools `list_rules`, `scan_text`, `scan_html`, `scan_project`, `scan_render`, `rewrite_text`, `judge`; GET is 405 (no SSE) |
 | `/a2a` | POST | JSON-RPC 2.0 | lightweight A2A: `message/send`, `tasks/send`, `tasks/get`; task id == request id |
-| `/a2a/tasks/{id}` | GET | — | replay a completed A2A task (Durable Object room when `A2A_TASKS` is bound, else KV when `RECENT` is bound, else the in-memory store, 30-min TTL) |
-| `/.well-known/agent.json` | GET | — | agent discovery card |
-| `/widget.js` | GET | — | embeddable shadow-DOM widget (runs the engine in-browser) |
-| `/openapi.json` | GET | — | OpenAPI 3.1 contract for every route |
-| `/llms.txt` | GET | — | LLM discovery file |
+| `/a2a/tasks/{id}` | GET | none | replay a completed A2A task (Durable Object room when `A2A_TASKS` is bound, else KV when `RECENT` is bound, else the in-memory store, 30-min TTL) |
+| `/.well-known/agent.json` | GET | none | agent discovery card |
+| `/widget.js` | GET | none | embeddable shadow-DOM widget (runs the engine in-browser) |
+| `/openapi.json` | GET | none | OpenAPI 3.1 contract for every route |
+| `/llms.txt` | GET | none | LLM discovery file |
 
 `{url}` scans fetch the target with a 10-second timeout (AbortSignal) and a
 branded User-Agent; unreachable/unsupported targets return a clear `502`.
-`rules_url` accepts **JSON only** over the network (arbitrary remote JS
-execution is deliberately not offered; local `--rules` supports `.js`
-modules).
+`rules_url` accepts **JSON** over the network; arbitrary remote JS execution
+is deliberately not offered. Local `--rules` also loads `.js` modules.
 
 ### MCP
 
@@ -310,8 +309,8 @@ browser. No external dependencies.
 `web/index.html` has a "Scan a folder" tab: it uses the File System Access
 API (`showDirectoryPicker`) when available and falls back to a multiple
 `<input type=file>` picker, then runs the browser-safe project scanner
-(`src/project-scanner-browser.js`) — the same prose/markup/styles/code lens
-classification and pooled scoring as `--dir` — entirely in the browser.
+(`src/project-scanner-browser.js`), which uses the same prose/markup/styles/code
+lens classification and pooled scoring as `--dir`, entirely in the browser.
 Nothing is uploaded.
 
 ### Cloudflare Workers / Docker
@@ -344,17 +343,17 @@ ai-slop-checker/
 ├── data/
 │   ├── slop-patterns.js      # 279-rule corpus, 27 categories (UMD: Node + browser)
 │   ├── profiles.js           # severity profiles: default / strict / lenient (UMD)
-│   ├── rules.ru.js           # original Russian sample corpus — external-rules/i18n demo
+│   ├── rules.ru.js           # original Russian sample corpus (external-rules/i18n demo)
 │   ├── rules.hi.js           # original Hindi sample corpus (loanwords, epochs, hedges)
 │   ├── rules.es.js           # original Spanish sample corpus (anglicisms, superlatives)
 │   ├── rules.fr.js           # original French sample corpus (epochs, anglicisms, superlatives)
 │   └── rules.de.js           # original German sample corpus (calques, consulting soup)
 ├── src/
 │   ├── scanner.js            # scanText / scanHtml / scanDesign / extractText (UMD)
-│   ├── project-scanner.js    # scanProject — whole-directory scan (--dir)
+│   ├── project-scanner.js    # scanProject, whole-directory scan (--dir)
 │   ├── project-scanner-browser.js  # browser-safe project scan (folder pick)
-│   ├── rules-loader.js       # loadRules — deep-merge external corpora
-│   ├── render-checks.js      # rendered-tier r-* checks — PURE functions over snapshots (UMD)
+│   ├── rules-loader.js       # loadRules, deep-merge external corpora
+│   ├── render-checks.js      # rendered-tier r-* checks, PURE functions over snapshots (UMD)
 │   ├── collect-render.js     # OPTIONAL playwright collector (never loaded by the engine)
 │   ├── judge.js              # judgement checklist: 5 questions, craft floor, refusal scaffolds, PASS|REVIEW|REFUSE
 │   └── rewriter.js           # conservative before/after rewrites (UMD; createRewriter)
@@ -431,7 +430,7 @@ ai-slop-checker/
   text for non-design patterns, raw HTML for design patterns, and raw source
   (`.css`/`.js`/`.ts` class strings) via `scanDesign` for the project
   scanner's styles/code lens. Dedupes naturally (html text-tells are detected
-  on extracted visible text only), and builds a deterministic report. Em-dash
+  on extracted visible text alone), and builds a deterministic report. Em-dash
   clusters aggregate to one match; the pattern-level scoring cap prevents
   single-pattern saturation.
 - **Project scanner** (`src/project-scanner.js`) walks a directory tree,
@@ -439,7 +438,7 @@ ai-slop-checker/
   `node_modules`, `.git`, `dist`, lockfiles, and binaries, and pools every
   file's point-capped matches into one project-level score and category
   breakdown. Zero dependencies, never edits files.
-- **Corpus** (`data/slop-patterns.js`) is plain data — every rule has an id,
+- **Corpus** (`data/slop-patterns.js`) is plain data: every rule has an id,
   category, severity, match, a human description and a fix. `GET /rules`
   serializes it directly, so the API can never drift from the engine.
 - **External rules** (`src/rules-loader.js`) deep-merge custom corpora into
@@ -447,28 +446,28 @@ ai-slop-checker/
   duplicate ids rejected. `scanner.createEngine(merged)` and
   `rewriter.createRewriter(merged, engine)` rebuild the scan + rewrite
   halves over the merged corpus, so custom rules drive both consistently.
-- **Rewriter** (`src/rewriter.js`) only acts on patterns with a safe
-  substitution or a curated deletion, processes matches end-to-front so
-  indices stay valid, and never re-scans/invents. When in doubt, it offers
+- **Rewriter** (`src/rewriter.js`) acts on patterns with a safe
+  substitution or a curated deletion, and nothing else. It processes matches
+  end-to-front so indices stay valid, and never re-scans or invents. When in doubt, it offers
   the match's human fix instead.
-- **Agent surfaces** (`api/agent-surfaces.js`) — MCP (JSON-RPC 2.0 over
+- **Agent surfaces** (`api/agent-surfaces.js`): MCP (JSON-RPC 2.0 over
   `POST /mcp`), lightweight A2A (`POST /a2a`, per-isolate memory, optional KV, and one shared Durable Object room when `A2A_TASKS` is bound), the
-  agent card, and the embeddable widget — are shared by the Node server and
+  agent card, and the embeddable widget, are shared by the Node server and
   the Workers entry, so the two deployments can't drift.
-- **Browser** — the engine files are UMD modules (IIFE-wrapped) so the
+- **Browser**: the engine files are UMD modules (IIFE-wrapped), so the
   same code runs in Node and in the page as classic `<script>` tags with
   zero build step. `src/project-scanner-browser.js` reuses the same lenses
   over in-memory files picked via the File System Access API (or a file
   input), so the web checker's folder scan matches `--dir`.
 - **Rendered tier** (`src/render-checks.js` + optional
-  `src/collect-render.js`) — 11 `r-*` checks are PURE functions over a
+  `src/collect-render.js`): 11 `r-*` checks are PURE functions over a
   computed snapshot (`{elements: [...]}` with serialized computed styles),
   so they run in Node, in the browser ("Design reviews" panel), on the
-  Workers entry, and over hand-crafted fixtures with no browser. The only
+  Workers entry, and over hand-crafted fixtures with no browser. The sole
   browser part is the OPTIONAL collector (`collectRender(url)`), lazily
   loaded and never required by the engine; without `npm i -D playwright`
   it throws the documented opt-in message.
-- **Severity profiles** (`data/profiles.js`) — `default` / `strict` /
+- **Severity profiles** (`data/profiles.js`): `default` / `strict` /
   `lenient` select the score threshold + included severities; applied as a
   non-mutating re-score over the same decay curve, so the corpus never
   changes between profiles.
@@ -496,18 +495,18 @@ with `test/corpus-validate.test.js` pinning the same rules in the suite.
 
 ## PERFORMANCE
 
-Measured on macOS Apple Silicon (arm64) with Node v25.9.0 — real wall-clock
+Measured on macOS Apple Silicon (arm64) with Node v25.9.0, as real wall-clock
 `ms` from `node bench/perf.js`, inputs synthesized from the demo fixtures:
 
 | bench | ms | input | KB/ms | verdict |
 |---|---|---|---|---|
 | `scanText` ~100 KB prose mix | 8.4 | 100.0 KB | 11.93 | heavy |
 | `scanHtml` ~200 KB HTML | 27.0 | 200.8 KB | 7.45 | light |
-| `scanProject` demo/fixture-project/ | 9.2 | — | — | heavy |
-| `rewriteText` ~100 KB prose mix | 16.7 | 100.0 KB | 6.01 | — |
+| `scanProject` demo/fixture-project/ | 9.2 | none | none | heavy |
+| `rewriteText` ~100 KB prose mix | 16.7 | 100.0 KB | 6.01 | none |
 
 A 100 KB realistic prose document scans in ~8 ms. Re-run anytime with
-`node bench/perf.js` (or `--json`) — numbers vary by machine, so record
+`node bench/perf.js` (or `--json`). Numbers vary by machine, so record
 your own.
 
 ## CI
@@ -519,9 +518,9 @@ live-check of the deployed worker.
 - **Per-PR quality gate:** `npm run check` (corpus integrity → `node --test`
   → e2e 26/26), `node bench/eval.js` (GATE PASS, FP ≤ 5%), and the explicit
   5-i18n-corpus integrity check (`data/rules.{ru,hi,es,fr,de}.js`, merged
-  446/32) — each a separate `run:` step so a failure names the step.
+  446/32), each a separate `run:` step so a failure names the step.
 - **Daily live-check (04:00 UTC, plus `workflow_dispatch`):** `npm run live`
-  — read-only probes of `https://slop-checker.lazynext.com` (surface
+  (read-only probes of `https://slop-checker.lazynext.com`: surface
   GET/HEAD, `/scan` text contract, MCP handshake, two intentionally-blocked
   SSRF `url` scans, asset gating, sibling hosts). The live job depends on
   the quality job, so it never runs on a red tree; a site-down failure
@@ -536,7 +535,7 @@ rendered-tier checks stay covered without a browser.
 
 ## Roadmap
 
-See [`ROADMAP.md`](ROADMAP.md) for what is genuinely left (a theme catalog
+See [`ROADMAP.md`](ROADMAP.md) for what is still left (a theme catalog
 as a human guide, non-English built-ins as content, plugin packaging) and
 why each item is deferred.
 Phase 5 (v1.4.0) shipped fuzz robustness, corpus quality gates, the perf
@@ -544,10 +543,10 @@ bench, the e2e contract matrix, and packaging validation. Phase 6 (v1.4.1)
 shipped the judgement checklist (`--judge`/`POST /judge`/MCP `judge`), the
 `npm run check` quality gate, the web-checker stale-results UX fix
 (regression-locked in `test/app.test.js`), the corpus quality benchmark
-(`bench/eval.js` — per-family precision/recall/F1 against original labelled
+(`bench/eval.js`: per-family precision/recall/F1 against original labelled
 samples with a ≤5% negative-corpus FP gate), and the French + German i18n
 corpora (`data/rules.fr.js` / `data/rules.de.js`). The CI quality gate
-shipped 2026-11-19 — see [## CI](#ci). The local render farm and the
+shipped 2026-11-19; see [## CI](#ci). The local render farm and the
 advisory soft-tell score shipped later; see [`ROADMAP.md`](ROADMAP.md).
 
 Deferred from this deliverable, consciously: the GitHub-hosted browser
@@ -560,7 +559,7 @@ deployment of the worker, API, or container (run books in
 
 ## License & attribution
 
-MIT — see [`LICENSE`](LICENSE). Original work by Lazynext; the five source
+MIT; see [`LICENSE`](LICENSE). Original work by Lazynext; the five source
 projects are credited in [`ATTRIBUTIONS.md`](ATTRIBUTIONS.md). **Flag for
 founder review:** the MIT header/naming policy for a Lazynext-authored open
-product has not been confirmed by the founder — see the note in ATTRIBUTIONS.
+product has not been confirmed by the founder; see the note in ATTRIBUTIONS.

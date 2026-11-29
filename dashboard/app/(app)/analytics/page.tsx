@@ -55,7 +55,7 @@ export default function AnalyticsPage() {
 
   return (
     <>
-      <PageHeader title="Analytics" subtitle="How the company is actually performing." />
+      <PageHeader title="Analytics" subtitle="How the company is performing." />
 
       {tasks.length === 0 && !loading ? (
         <Empty title="No data yet" hint="Charts appear once agents complete tasks." />

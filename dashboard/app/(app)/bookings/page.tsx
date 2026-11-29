@@ -65,11 +65,11 @@ export default function BookingsPage() {
     else toast("Update failed");
   };
 
-  const fmt = (s?: string) => (s ? new Date(s).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
+  const fmt = (s?: string) => (s ? new Date(s).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "n/a");
 
   return (
     <>
-      <PageHeader title="Bookings" subtitle="Native scheduling — built-in on D1, no Calendly needed.">
+      <PageHeader title="Bookings" subtitle="Native scheduling built on D1. No Calendly needed.">
         <button
           onClick={() => setModal(true)}
           className="inline-flex items-center gap-2 bg-accent hover:bg-accentSoft text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition"
@@ -90,7 +90,7 @@ export default function BookingsPage() {
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-semibold text-fg truncate">{b.title}</div>
                 <div className="text-xs text-muted">
-                  {b.guest_name || b.guest_email || "—"} · {fmt(b.starts_at)}{b.ends_at ? ` → ${fmt(b.ends_at)}` : ""}
+                  {b.guest_name || b.guest_email || "n/a"} · {fmt(b.starts_at)}{b.ends_at ? ` → ${fmt(b.ends_at)}` : ""}
                 </div>
               </div>
               <select

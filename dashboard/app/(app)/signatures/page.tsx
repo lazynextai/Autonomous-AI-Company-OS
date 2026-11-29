@@ -67,7 +67,7 @@ export default function SignaturesPage() {
       title: nf.title, signer_name: nf.signer_name, signer_email: nf.signer_email, doc_text: nf.doc_text,
     });
     if (d.public_id) {
-      toast(d.emailed ? "Signature request sent — signer emailed a signing link" : "Created, but the signer email failed");
+      toast(d.emailed ? "Signature request sent; signer emailed a signing link" : "Created, but the signer email failed");
       setNativeModal(false); setNf({ title: "", signer_name: "", signer_email: "", doc_text: "" }); load();
     } else toast(d.error || "Send failed");
     setBusy(false);
@@ -80,7 +80,7 @@ export default function SignaturesPage() {
 
   return (
     <>
-      <PageHeader title="Signatures" subtitle="Native e-sign on Cloudflare (default) + SignWell connector for template flows — both with audit trail.">
+      <PageHeader title="Signatures" subtitle="Native e-sign on Cloudflare by default, plus the SignWell connector for template flows. Both keep an audit trail.">
         <div className="flex gap-2">
           <button onClick={() => setNativeModal(true)} className="inline-flex items-center gap-2 bg-accent hover:bg-accentSoft text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition">
             <Plus className="w-4 h-4" /> Native request
@@ -95,7 +95,7 @@ export default function SignaturesPage() {
         <Card className="max-w-3xl">
           <div className="text-sm font-semibold text-fg mb-1">SignWell not connected</div>
           <p className="text-xs text-muted mb-3">
-            Add your API key in Settings (free plan includes the production API — 25 docs/month free;
+            Add your API key in Settings (the free plan includes the production API, 25 docs/month;
             prefix <code className="text-accentSoft">test:</code> for unlimited test sends).{" "}
             Get the key at signwell.com/app → Settings → API.
           </p>
@@ -104,7 +104,7 @@ export default function SignaturesPage() {
           </Link>
         </Card>
       ) : docs.length === 0 && connected ? (
-        <Empty title="No signature requests" hint="Send a template for signing — recipients sign in SignWell and you get the audit trail." />
+        <Empty title="No signature requests" hint="Send a template for signing; recipients sign in SignWell and you get the audit trail." />
       ) : (
         <div className="space-y-3 max-w-3xl">
           {docs.map((d) => (
@@ -134,13 +134,13 @@ export default function SignaturesPage() {
       )}
 
       <p className="text-xs text-muted mt-5 max-w-3xl">
-        Templates are created once in the SignWell webapp (signwell.com/app) — the template&apos;s
+        Templates are created once in the SignWell webapp (signwell.com/app); the template&apos;s
         recipient id maps to the signer fields above. Signed documents carry the SignWell audit trail.
       </p>
 
       <div className="text-xs font-semibold text-muted mt-8 mb-2">Native e-sign requests</div>
       {native.length === 0 ? (
-        <Empty title="No native requests" hint="Send a native request — the signer gets a token-gated link, signs with a typed signature, and a frozen certificate is stored." />
+        <Empty title="No native requests" hint="Send a native request; the signer gets a token-gated link, signs with a typed signature, and a frozen certificate is stored." />
       ) : (
         <div className="space-y-3 max-w-3xl">
           {native.map((r) => (
@@ -152,7 +152,7 @@ export default function SignaturesPage() {
                 <div className="text-sm font-semibold text-fg truncate">{r.title}</div>
                 <div className="text-xs text-muted truncate">
                   {r.signer_name ? `${r.signer_name} · ` : ""}{r.signer_email}
-                  {r.signed_name ? ` — signed by ${r.signed_name}` : ""}
+                  {r.signed_name ? `, signed by ${r.signed_name}` : ""}
                 </div>
                 <div className="text-[10px] text-muted mt-0.5">
                   <span className={r.status === "completed" ? "text-ok" : r.status === "declined" || r.status === "voided" ? "text-bad" : "text-warn"}>
@@ -222,7 +222,7 @@ export default function SignaturesPage() {
               <input required value={nf.title} onChange={(e) => setNf({ ...nf, title: e.target.value })} placeholder="Document title" className="w-full bg-input border border-border rounded-lg px-3 py-2 text-sm text-fg outline-none" />
               <input required value={nf.signer_name} onChange={(e) => setNf({ ...nf, signer_name: e.target.value })} placeholder="Signer name" className="w-full bg-input border border-border rounded-lg px-3 py-2 text-sm text-fg outline-none" />
               <input required type="email" value={nf.signer_email} onChange={(e) => setNf({ ...nf, signer_email: e.target.value })} placeholder="Signer email" className="w-full bg-input border border-border rounded-lg px-3 py-2 text-sm text-fg outline-none" />
-              <textarea required value={nf.doc_text} onChange={(e) => setNf({ ...nf, doc_text: e.target.value })} placeholder="Document text — frozen as the signing snapshot" className="w-full bg-input border border-border rounded-lg px-3 py-2 text-sm text-fg outline-none min-h-32" />
+              <textarea required value={nf.doc_text} onChange={(e) => setNf({ ...nf, doc_text: e.target.value })} placeholder="Document text; frozen as the signing snapshot" className="w-full bg-input border border-border rounded-lg px-3 py-2 text-sm text-fg outline-none min-h-32" />
               <button disabled={busy} className="w-full bg-accent hover:bg-accentSoft disabled:opacity-50 text-white text-sm font-semibold py-2.5 rounded-lg transition">
                 {busy ? "Sending…" : "Send signature request"}
               </button>

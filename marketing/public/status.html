@@ -96,7 +96,7 @@ footer a{display:inline-block;min-height:24px;padding:9px 6px;margin:-9px -2px;t
 const overall=document.getElementById('overall');
 const overallText=document.getElementById('overall-text');
 overallText.textContent='Checking live status';
-// Live checks — CORS first (detects real errors); fall back to no-cors
+// Live checks: CORS first (detects real errors), then fall back to no-cors
 // reachability. The summary stays "checking" until every row has settled,
 // and it never claims operational before that.
 const checks=[...document.querySelectorAll('[data-check]')];
@@ -121,7 +121,7 @@ Promise.all(checks.map(async el=>{
  overall.classList.add(bad?'warn':'ok');
  overallText.textContent=bad?'Some services need attention':'All systems operational';
 });
-// status history — real recent platform changes from the public repo
+// status history: real recent platform changes from the public repo
 fetch("https://api.github.com/repos/lazynextai/Autonomous-AI-Company-OS/commits?per_page=5")
  .then(r=>r.json()).then(cs=>{
   const h=document.getElementById('history');

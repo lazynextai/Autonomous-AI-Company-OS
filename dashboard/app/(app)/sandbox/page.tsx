@@ -33,7 +33,7 @@ export default function SandboxPage() {
     <>
       <PageHeader
         title="Sandbox"
-        subtitle="Cloudflare exec container — agents run untrusted Python here."
+        subtitle="Cloudflare exec container where agents run untrusted Python."
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-6xl">
@@ -67,7 +67,7 @@ export default function SandboxPage() {
             <span className="text-xs text-muted ml-auto">stdout / stderr</span>
           </div>
           <div className="flex-1 min-h-72 bg-black/90 font-mono text-xs p-4 overflow-y-auto space-y-3">
-            {log.length === 0 && <div className="text-muted">Run code — output appears here.</div>}
+            {log.length === 0 && <div className="text-muted">Run code and the output appears here.</div>}
             {log.map((l, i) => (
               <pre key={i} className={`whitespace-pre-wrap ${l.ok ? "text-green-400" : "text-bad"}`}>
                 {l.text}
@@ -78,7 +78,7 @@ export default function SandboxPage() {
       </div>
 
       <p className="text-xs text-muted mt-5 max-w-4xl">
-        This is the same Cloudflare container agents use for code execution — a sandboxed Python
+        This is the same Cloudflare container agents use for code execution: a sandboxed Python
         subprocess with a 60s timeout and no internet. Runs are stateless; each request is fresh.
       </p>
     </>

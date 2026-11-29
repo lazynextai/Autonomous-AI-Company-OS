@@ -7,7 +7,7 @@ import { CreditCard, Activity, Key, Rocket, BookOpen, TrendingUp } from "lucide-
 import { toast } from "@/components/Toast";
 
 const PLANS = [
-  { name: "Founder", price: "$0", desc: "Self-hosted on your own credentials — current." },
+  { name: "Founder", price: "$0", desc: "Self-hosted on your own credentials. Current plan." },
   { name: "Team", price: "$49/mo", desc: "Multi-seat access, shared agents, priority support." },
   { name: "Scale", price: "$199/mo", desc: "Multi-company fleets, SLA, dedicated infra." },
 ];
@@ -78,7 +78,7 @@ export default function BillingPage() {
     if (r.ok && d.checkout_url) {
       window.location.href = d.checkout_url; // real Dodo checkout
     } else {
-      toast(d.error ?? "Billing not configured — set DODO_API_KEY + product IDs");
+      toast(d.error ?? "Billing not configured: set DODO_API_KEY and the product IDs");
     }
   };
 
@@ -92,7 +92,7 @@ export default function BillingPage() {
 
   return (
     <>
-      <PageHeader title="Billing" subtitle="Plan and usage — the company runs on your infra credits." />
+      <PageHeader title="Billing" subtitle="Plan and usage. The company runs on your infrastructure credits." />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 max-w-4xl">
         <Card>
@@ -102,7 +102,7 @@ export default function BillingPage() {
             <span className="text-xs font-semibold text-accentSoft bg-accentBg px-2 py-1 rounded-md">current</span>
           </div>
           <p className="text-xs text-muted mt-2">
-            Self-hosted runtime on your own credentials — Cloudflare (brain + infra),
+            Self-hosted runtime on your own credentials: Cloudflare (brain and infrastructure),
             Cloudflare containers (sandboxes), Brevo (email). Costs are your provider usage.
           </p>
           <button
@@ -120,7 +120,7 @@ export default function BillingPage() {
               <div key={u.label} className="flex items-center gap-2.5">
                 <u.icon className="w-3.5 h-3.5 text-muted" />
                 <span className="text-xs text-muted flex-1">{u.label}</span>
-                <span className="text-sm font-semibold text-fg">{loading ? "—" : u.value}</span>
+                <span className="text-sm font-semibold text-fg">{loading ? "…" : u.value}</span>
               </div>
             ))}
           </div>
@@ -134,12 +134,12 @@ export default function BillingPage() {
             <div className="space-y-2.5">
               {subs.map((s: any) => (
                 <div key={s.subscription_id} className="flex items-center gap-3 text-xs">
-                  <span className="font-semibold text-fg flex-1 truncate">{s.customer?.email ?? "—"}</span>
+                  <span className="font-semibold text-fg flex-1 truncate">{s.customer?.email ?? "n/a"}</span>
                   <span className="text-muted">{s.product_name ?? s.product_id}</span>
                   {s.trial_period_days > 0 && (
                     <span className="text-accentSoft bg-accentBg px-1.5 py-0.5 rounded">{s.trial_period_days}d trial</span>
                   )}
-                  <span className="text-muted">renews {s.next_billing_date ? new Date(s.next_billing_date).toLocaleDateString() : "—"}</span>
+                  <span className="text-muted">renews {s.next_billing_date ? new Date(s.next_billing_date).toLocaleDateString() : "n/a"}</span>
                   <span className="text-accentSoft font-semibold">{s.status}</span>
                 </div>
               ))}
@@ -193,7 +193,7 @@ export default function BillingPage() {
                 <span>Monitors: <b className="text-fg">{funnel.monitors ?? 0}</b></span>
               </div>
               <p className="text-[10px] text-muted mt-2">
-                Current-state counts — KV records decay by TTL, so scans cover the stored-report window (30d).
+                Current-state counts. KV records expire by TTL, so scans cover the stored-report window (30d).
               </p>
             </>
           )}
@@ -223,7 +223,7 @@ export default function BillingPage() {
                 </button>
               ))}
             </div>
-            <p className="text-[10px] text-muted mt-4">Paid plans check out via <b>Dodo Payments</b> — merchant of record, tax handled.</p>
+            <p className="text-[10px] text-muted mt-4">Paid plans check out via <b>Dodo Payments</b>, the merchant of record, which handles tax.</p>
           </div>
         </div>
       )}

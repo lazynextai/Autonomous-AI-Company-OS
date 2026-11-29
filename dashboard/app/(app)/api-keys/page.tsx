@@ -80,7 +80,7 @@ export default function ApiKeysPage() {
       </PageHeader>
 
       {keys.length === 0 && !loading ? (
-        <Empty title="No API keys" hint="Create one above — it shows once, then stores as a hash." />
+        <Empty title="No API keys" hint="Create one above; it shows once, then stores as a hash." />
       ) : (
         <Card className="p-0 overflow-x-auto max-w-4xl">
           <div className="min-w-[720px]">
@@ -132,7 +132,7 @@ export default function ApiKeysPage() {
             {newKey ? (
               <>
                 <h2 className="text-lg font-bold text-fg mb-1">Key created</h2>
-                <p className="text-xs text-muted mb-4">Copy it now — it won&apos;t be shown again.</p>
+                <p className="text-xs text-muted mb-4">Copy it now; it won&apos;t be shown again.</p>
                 <div className="flex items-center gap-2 bg-input border border-border rounded-lg px-3.5 py-3">
                   <code className="flex-1 text-xs text-accentSoft font-mono break-all">{newKey}</code>
                   <button
@@ -153,7 +153,7 @@ export default function ApiKeysPage() {
             ) : (
               <form onSubmit={create}>
                 <h2 className="text-lg font-bold text-fg mb-1">Create API key</h2>
-                <p className="text-xs text-muted mb-5">Hashed storage — shown once.</p>
+                <p className="text-xs text-muted mb-5">Hashed storage; shown once.</p>
                 <label className="text-xs text-muted">Name</label>
                 <input
                   value={name}

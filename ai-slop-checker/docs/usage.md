@@ -1,4 +1,4 @@
-# Lazynext AI Slop Checker — usage reference
+# Lazynext AI Slop Checker: usage reference
 
 Complete command-line, API, MCP, and error-code reference for v1.5.0. The
 engine is deterministic and zero-dependency: same input always gives the
@@ -12,30 +12,30 @@ same score.
 
 | Flag | Argument | Default | Purpose |
 |---|---|---|---|
-| `--help`, `-h` | — | — | Print the usage text and exit 0 |
-| `<text>…` | positionals | — | Scan the joined text arguments (plain text) |
-| `--file <path>` | path | — | Scan a text file |
-| `--url <url>` | http(s) URL | — | Fetch + scan an HTML page (10s timeout, branded UA) |
-| `--dir <path>` | directory | — | Project scan (prose/markup/styles/code lenses) |
+| `--help`, `-h` | none | none | Print the usage text and exit 0 |
+| `<text>…` | positionals | none | Scan the joined text arguments (plain text) |
+| `--file <path>` | path | none | Scan a text file |
+| `--url <url>` | http(s) URL | none | Fetch + scan an HTML page (10s timeout, branded UA) |
+| `--dir <path>` | directory | none | Project scan (prose/markup/styles/code lenses) |
 | `--top <n>` | int | `10` | Project scan: report the top N worst files |
 | `--profile <p>` | `default`\|`strict`\|`lenient` | `default` | Severity profile for this scan |
-| `--snapshot <file.json>` | path | — | Rendered-tier checks over a computed snapshot (pure, no browser) |
-| `--render <url>` | http(s) URL | — | Collect a snapshot (needs optional playwright) then run rendered checks |
-| `--judge` | — | — | Run the judgement checklist (5-question review, craft-floor gate, refusal scaffolds, machine PASS/REVIEW/REFUSE verdict). Combines with `--file`, `--url`, `--dir`, or a positional text |
-| `--mode <stance>` | `audit`\|`critique`\|`craft-floor`\|`polish`\|`harden`\|`distill` | — | With `--judge`: the review stance. Re-orders the checklist and re-weights objections; never changes the detection. Unknown values fall back to `default` and the report says so |
-| `--json` | — | — | Print the machine-readable report (JSON) instead of the table |
-| `--rewrite <text>` | — | — | Also apply conservative safe rewrites to the text |
-| `--rules` | — | — | Dump the corpus shorthand (id/category/severity) and exit 0 |
-| `--rules <spec>` | path \| glob \| csv list | — | Deep-merge external rules (`.js`/`.json`) for this scan |
+| `--snapshot <file.json>` | path | none | Rendered-tier checks over a computed snapshot (pure, no browser) |
+| `--render <url>` | http(s) URL | none | Collect a snapshot (needs optional playwright) then run rendered checks |
+| `--judge` | none | none | Run the judgement checklist (5-question review, craft-floor gate, refusal scaffolds, machine PASS/REVIEW/REFUSE verdict). Combines with `--file`, `--url`, `--dir`, or a positional text |
+| `--mode <stance>` | `audit`\|`critique`\|`craft-floor`\|`polish`\|`harden`\|`distill` | none | With `--judge`: the review stance. Re-orders the checklist and re-weights objections; never changes the detection. Unknown values fall back to `default` and the report says so |
+| `--json` | none | none | Print the machine-readable report (JSON) instead of the table |
+| `--rewrite <text>` | none | none | Also apply conservative safe rewrites to the text |
+| `--rules` | none | none | Dump the corpus shorthand (id/category/severity) and exit 0 |
+| `--rules <spec>` | path \| glob \| csv list | none | Deep-merge external rules (`.js`/`.json`) for this scan |
 
 ### CLI exit codes
 
 | Code | Meaning |
 |---|---|
-| `0` | Scan ran; report is `clean` (score ≤ threshold) — or `--help`/`--json`/`--rules` dump. For `--judge`: verdict is **PASS** |
+| `0` | Scan ran; report is `clean` (score ≤ threshold), or the `--help`/`--json`/`--rules` dump ran. For `--judge`: verdict is **PASS** |
 | `1` | Usage/IO error (bad flag value, unreadable file/dir, broken rules file, parse error) |
 | `2` | Scan ran; report is **NOT clean** (findings above the threshold). For `--judge`: verdict is **REVIEW** |
-| `3` | `--judge` only: verdict is **REFUSE** (a machine-checked craft-floor item failed) |
+| `3` | With `--judge`: verdict is **REFUSE** (a machine-checked craft-floor item failed) |
 
 ### Examples
 
@@ -64,10 +64,10 @@ review (purpose / audience / decision / variety / defaults) ships *hints*
 + *verdictHint* per question plus machine-flagged signals where scan
 evidence bears on them; the craft-floor gate (contrast / alignment /
 text-hierarchy / spacing / no-fake-data / no-decorative-effects) maps
-whichever items have real machine evidence and emits the genuinely
+whichever items have real machine evidence and emits the
 non-machineable ones (contrast, alignment) as human checkboxes with
-guidance — never a fake machine verdict. Refusal scaffolds follow, then a
-summary verdict computed **only** from the machine-verifiable parts
+guidance, never a fake machine verdict. Refusal scaffolds follow, then a
+summary verdict computed from the machine-verifiable parts alone
 (PASS = no objections and floor met, REVIEW = copy/design objections,
 REFUSE = a machine-checked floor item failed). The checklist itself is
 labelled as human steps.
@@ -84,10 +84,10 @@ web checker; otherwise it returns the JSON service descriptor.
 
 | Route | Method | Request body | Response |
 |---|---|---|---|
-| `/` | GET | — | Service descriptor (JSON) or the web checker page (HTML) |
-| `/index.html` | GET | — | Web checker page (alias of `/`) |
-| `/health` | GET | — | `{"ok":true,"engine":"lazynext-ai-slop-checker","version":"1.5.0"}` |
-| `/rules` | GET | — | Corpus manifest: `{engine, version, count, categories[], rules[]}` |
+| `/` | GET | none | Service descriptor (JSON) or the web checker page (HTML) |
+| `/index.html` | GET | none | Web checker page (alias of `/`) |
+| `/health` | GET | none | `{"ok":true,"engine":"lazynext-ai-slop-checker","version":"1.5.0"}` |
+| `/rules` | GET | none | Corpus manifest: `{engine, version, count, categories[], rules[]}` |
 | `/scan` | POST | `{text}` · `{html}` | Scan report `{engine, version, input, score, verdict, clean, totalPoints, matches[], categories[]}` |
 | `/scan` | POST | `{url}` | Fetch (10s timeout) + scan; `source` includes fetched `url`/`html`/`text` |
 | `/scan` | POST | `{…, rules_url}` | Deep-merge an http(s) JSON rules file before scanning (JSON only) |
@@ -98,11 +98,11 @@ web checker; otherwise it returns the JSON service descriptor.
 | `/render-scan` | POST | `{snapshot}` · `{url}` | Rendered-tier r-* checks over a computed snapshot (pure) or a collected URL (needs playwright) |
 | `/mcp` | POST | JSON-RPC 2.0 | MCP: `initialize`, `ping`, `tools/list`, `tools/call` (tools below); GET is 405 (no SSE) |
 | `/a2a` | POST | JSON-RPC 2.0 | A2A: `message/send`, `tasks/send`, `tasks/get`; task id == request id |
-| `/a2a/tasks/{id}` | GET | — | Replay a completed A2A task result (in-memory, 30-min TTL) |
-| `/.well-known/agent.json` | GET | — | Agent discovery card |
-| `/widget.js` | GET | — | Embeddable shadow-DOM widget (in-browser engine) |
-| `/openapi.json` | GET | — | OpenAPI 3.1 contract for every route |
-| `/llms.txt` | GET | — | LLM discovery file |
+| `/a2a/tasks/{id}` | GET | none | Replay a completed A2A task result (in-memory, 30-min TTL) |
+| `/.well-known/agent.json` | GET | none | Agent discovery card |
+| `/widget.js` | GET | none | Embeddable shadow-DOM widget (in-browser engine) |
+| `/openapi.json` | GET | none | OpenAPI 3.1 contract for every route |
+| `/llms.txt` | GET | none | LLM discovery file |
 
 ### Scan report shape
 
@@ -146,16 +146,16 @@ web checker; otherwise it returns the JSON service descriptor.
 }
 ```
 
-Verdict rules (machine-only boundary):
-- **REFUSE** — any *machine-checked* craft-floor item carries `machine:"flag"` (e.g. `d-stat-row` → no-fake-data). A stance can never suppress this: the floor is a measurement.
-- **REVIEW** — floor passes and the mode-weighted objection points reach that stance's threshold (`machineChecked.weightedObjections >= threshold`). The default stance weights every objection 1 and any objection reaches REVIEW, exactly as before 1.5.0.
-- **PASS** — no floor violation and the objections weigh less than the stance's threshold (or there are none). Below-threshold tells are still listed, and the reason names the arithmetic. The 5-question review and any `humanCheckbox` floor items remain human steps — a human objection flips a machine PASS to REVIEW; `contrast` and `alignment` NEVER carry a machine verdict.
+Verdict rules (the machine-checked boundary):
+- **REFUSE**: any *machine-checked* craft-floor item carries `machine:"flag"` (e.g. `d-stat-row` → no-fake-data). A stance can never suppress this: the floor is a measurement.
+- **REVIEW**: floor passes and the mode-weighted objection points reach that stance's threshold (`machineChecked.weightedObjections >= threshold`). The default stance weights every objection 1 and any objection reaches REVIEW, exactly as before 1.5.0.
+- **PASS**: no floor violation and the objections weigh less than the stance's threshold (or there are none). Below-threshold tells are still listed, and the reason names the arithmetic. The 5-question review and any `humanCheckbox` floor items remain human steps: a human objection flips a machine PASS to REVIEW, and `contrast` and `alignment` NEVER carry a machine verdict.
 
 ### Judge modes (review stances)
 
-`judgeReport(input, { mode })` — also `POST /judge {mode}` and MCP `judge {mode}`.
+`judgeReport(input, { mode })` also backs `POST /judge {mode}` and MCP `judge {mode}`.
 A stance is a **lens**: it re-orders the checklist and re-weights objections.
-It never changes the detection — `scan` (score, verdict, matches) and the
+It never changes the detection: `scan` (score, verdict, matches) and the
 floor's machine flags are byte-identical in every stance.
 
 | Stance | Leads with | Severity weights (1/2/3) | REVIEW threshold |
@@ -209,12 +209,12 @@ macrostructure: {
 ```
 
 `macrostructure` is **descriptive evidence, never a violation**. It is read
-from structure only — section count, card-grid regularity, heading density,
-media ratio, text per section — and contributes no points, no match and no
+from structure alone (section count, card-grid regularity, heading density,
+media ratio, text per section) and contributes no points, no match and no
 verdict movement: the score with and without a recognised shape is identical.
-The shape is only slop when it was nobody's decision, and that judgement stays
-human. `shape: "unknown"` with `confidence: 0` means the page was too sparse
-to read — the classifier refuses to guess.
+The shape is slop when nobody decided it, and that judgement stays human.
+`shape: "unknown"` with `confidence: 0` means the page was too sparse to read,
+and the classifier refuses to guess.
 
 ---
 
@@ -225,10 +225,10 @@ Methods: `initialize` (protocol `2025-03-26`), `ping`, `tools/list`,
 
 | Tool | Input | Returns |
 |---|---|---|
-| `list_rules` | — | Full corpus (categories + every rule with id/severity/kind/match/fix) |
+| `list_rules` | none | Full corpus (categories + every rule with id/severity/kind/match/fix) |
 | `scan_text` | `{text, rewrite?, profile?}` | Text scan report |
 | `scan_html` | `{html, profile?}` | HTML scan report (text + design tells) |
-| `scan_project` | `{dir, topFiles?, profile?}` | Pooled project report (local filesystem only) |
+| `scan_project` | `{dir, topFiles?, profile?}` | Pooled project report (needs a local filesystem) |
 | `scan_render` | `{snapshot}` · `{url, profile?}` | Rendered-tier report (pure over a snapshot; URL needs the optional collector) |
 | `rewrite_text` | `{text}` | Conservative safe rewrites `{text, changed, changes[]}` |
 | `judge` | `{text}` · `{html}` · `{dir}` · `{mode?}` | Judge checklist (5-question review + machine signals, craft-floor gate, refusal scaffolds, `PASS`\|`REVIEW`\|`REFUSE` verdict; `dir` needs local filesystem access; `mode` = a review stance) |
@@ -264,9 +264,9 @@ curl -s -X POST localhost:8787/a2a -H 'content-type: application/json' \
 
 | Code | Meaning |
 |---|---|
-| `400` | Validation error — body explains it (`invalid JSON body`, `provide one of: text, html, url`, `rules_url must be an http(s) URL…`, `snapshot must be an object with an elements array`, …) |
-| `404` | Unknown route — body lists the known endpoints |
-| `405` | Wrong method — `GET /mcp` and `GET /a2a` return 405 with `Allow: POST` |
+| `400` | Validation error; the body explains it (`invalid JSON body`, `provide one of: text, html, url`, `rules_url must be an http(s) URL…`, `snapshot must be an object with an elements array`, …) |
+| `404` | Unknown route; the body lists the known endpoints |
+| `405` | Wrong method; `GET /mcp` and `GET /a2a` return 405 with `Allow: POST` |
 | `413` | Body over the 1 MB limit |
 | `500` | Internal scan failure |
 | `501` | `/render-scan {url}` without the optional playwright collector |

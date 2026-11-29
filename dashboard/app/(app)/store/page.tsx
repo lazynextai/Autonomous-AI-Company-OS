@@ -73,7 +73,7 @@ export default function StorePage() {
 
   return (
     <>
-      <PageHeader title="Store" subtitle="Native storefront catalog — D1 products, checkout via Dodo.">
+      <PageHeader title="Store" subtitle="Native storefront catalog with D1 products and Dodo checkout.">
         <button
           onClick={() => setModal(true)}
           className="inline-flex items-center gap-2 bg-accent hover:bg-accentSoft text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition"
@@ -83,7 +83,7 @@ export default function StorePage() {
       </PageHeader>
 
       {rows.length === 0 && !loading ? (
-        <Empty title="No products" hint="Add a product — checkout runs through Dodo Payments." />
+        <Empty title="No products" hint="Add a product; checkout runs through Dodo Payments." />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {rows.map((p) => (
@@ -127,7 +127,7 @@ export default function StorePage() {
               <input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Name" className="w-full bg-input border border-border rounded-lg px-3 py-2 text-sm text-fg outline-none" />
               <textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="Description" className="w-full bg-input border border-border rounded-lg px-3 py-2 text-sm text-fg outline-none min-h-16" />
               <input required type="number" step="0.01" min="0" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} placeholder="Price (USD)" className="w-full bg-input border border-border rounded-lg px-3 py-2 text-sm text-fg outline-none" />
-              <input value={f.dodo_product_id} onChange={(e) => setF({ ...f, dodo_product_id: e.target.value })} placeholder="Dodo product id (optional — links checkout)" className="w-full bg-input border border-border rounded-lg px-3 py-2 text-sm text-fg outline-none" />
+              <input value={f.dodo_product_id} onChange={(e) => setF({ ...f, dodo_product_id: e.target.value })} placeholder="Dodo product id (optional, links checkout)" className="w-full bg-input border border-border rounded-lg px-3 py-2 text-sm text-fg outline-none" />
               <button disabled={busy} className="w-full bg-accent hover:bg-accentSoft disabled:opacity-50 text-white text-sm font-semibold py-2.5 rounded-lg transition">
                 {busy ? "Adding…" : "Add product"}
               </button>

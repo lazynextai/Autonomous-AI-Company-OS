@@ -63,7 +63,7 @@ export default function AgentsPage() {
 
   return (
     <>
-      <PageHeader title="Agents" subtitle="Your crew — status, scores, current work.">
+      <PageHeader title="Agents" subtitle="Status, scores and current work for every agent.">
         <button
           onClick={tick}
           disabled={ticking}
@@ -76,7 +76,7 @@ export default function AgentsPage() {
       {agents.length === 0 && !loading ? (
         <Empty
           title="No agents yet"
-          hint="Run make dev locally — agents register on first boot."
+          hint="Run make dev locally; agents register on first boot."
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -117,7 +117,7 @@ export default function AgentsPage() {
                   </div>
                 </div>
                 <div className="flex justify-between text-xs text-muted pt-3 border-t border-border">
-                  <span>score {a.performance_score?.toFixed(0) ?? "—"}</span>
+                  <span>score {a.performance_score?.toFixed(0) ?? "n/a"}</span>
                   <span>{timeAgo(a.last_active)}</span>
                 </div>
                 {s.current_task && (

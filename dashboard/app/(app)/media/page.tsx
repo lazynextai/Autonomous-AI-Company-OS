@@ -17,7 +17,7 @@ interface MediaItem {
 
 // Provenance badges. `unknown` is the honest default (every asset uploaded
 // before this field existed), so it is rendered in amber rather than hidden.
-// This is metadata only — nothing here changes whether a post can dispatch.
+// This is metadata only; nothing here changes whether a post can dispatch.
 const RIGHTS_OPTIONS = ["unknown", "own", "generated", "licensed"] as const;
 
 function RightsBadge({ basis }: { basis?: string }) {
@@ -25,7 +25,7 @@ function RightsBadge({ basis }: { basis?: string }) {
   const known = value === "own" || value === "generated" || value === "licensed";
   return (
     <span
-      title="Media rights provenance — recorded, never guessed"
+      title="Media rights provenance, recorded rather than guessed"
       className={`inline-block mt-1 text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded ${
         known ? "bg-okBg text-ok" : "bg-warnBg text-warn"
       }`}
@@ -37,7 +37,7 @@ function RightsBadge({ basis }: { basis?: string }) {
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const fmtSize = (n?: number) =>
-  !n ? "—" : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+  !n ? "n/a" : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 
 export default function MediaPage() {
   const [items, setItems] = useState<MediaItem[]>([]);
@@ -59,8 +59,8 @@ export default function MediaPage() {
   }, []);
 
   const upload = async (file: File) => {
-    if (file.size > MAX_BYTES) return toast("File too large — 5MB max");
-    if (!/^image\/(png|jpe?g|webp|gif|avif)$/i.test(file.type)) return toast("Images only — png, jpeg, webp, gif or avif");
+    if (file.size > MAX_BYTES) return toast("File too large; 5MB max");
+    if (!/^image\/(png|jpe?g|webp|gif|avif)$/i.test(file.type)) return toast("Images only: png, jpeg, webp, gif or avif");
     setBusy(true);
     try {
       const buf = await file.arrayBuffer();
@@ -75,7 +75,7 @@ export default function MediaPage() {
       });
       const d = await r.json().catch(() => ({}));
       if (r.ok) {
-        toast("Uploaded — use the URL as image_url in scheduled posts");
+        toast("Uploaded. Use the URL as image_url in scheduled posts.");
         load();
       } else toast(`Upload failed: ${d.error ?? r.status}`);
     } catch {
@@ -97,7 +97,7 @@ export default function MediaPage() {
 
   return (
     <>
-      <PageHeader title="Media library" subtitle="Native asset store (KV) — public URLs feed image_url on scheduled social posts.">
+      <PageHeader title="Media library" subtitle="Native asset store (KV). Public URLs feed image_url on scheduled social posts.">
         <select
           value={basis}
           onChange={(e) => setBasis(e.target.value)}
@@ -127,7 +127,7 @@ export default function MediaPage() {
       </PageHeader>
 
       {items.length === 0 && !loading ? (
-        <Empty title="No media yet" hint="Upload an image — its public URL can be attached to scheduled posts (Instagram and Pinterest require one)." />
+        <Empty title="No media yet" hint="Upload an image; its public URL can be attached to scheduled posts (Instagram and Pinterest require one)." />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-w-6xl">
           {items.map((m) => (
