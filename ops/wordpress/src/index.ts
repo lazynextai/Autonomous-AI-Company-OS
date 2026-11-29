@@ -93,8 +93,27 @@ export default {
       "/hello-world/": "https://lazynext.com/",
       "/three-times-our-own-metrics-lied-to-us/":
         "https://lazynext.com/blog/three-times-our-own-metrics-lied-to-us/",
+      // WordPress leftovers that are reachable past the front-page redirect.
+      // The root redirects, but these generated paths were still served by
+      // the container with a bare 200 and no x-robots-tag, and
+      // /wp-sitemap.xml advertised them (found 2026-11-30). They are not
+      // content — /sample-page/ is the default WordPress placeholder and the
+      // blog has never had a real post (every path already redirects), so
+      // there is nothing to serve here and no subscriber for the feed.
+      "/sample-page/": "https://lazynext.com/",
+      "/feed/": "https://lazynext.com/",
+      "/wp-sitemap": "https://lazynext.com/",
+      "/wp-sitemap.xml": "https://lazynext.com/",
     };
-    const target = REDIRECTS[url.pathname];
+
+    // WordPress also emits sitemap children (wp-sitemap-posts-post-1.xml,
+    // wp-sitemap-taxonomies-*, wp-sitemap-users-*). Listing them here by exact
+    // path would rot the moment WordPress adds one, so the whole family is
+    // matched by prefix below.
+    const WP_SITEMAP_PREFIX = "/wp-sitemap";
+    const target =
+      REDIRECTS[url.pathname] ??
+      (url.pathname.startsWith(WP_SITEMAP_PREFIX) ? "https://lazynext.com/" : undefined);
     if (target && (req.method === "GET" || req.method === "HEAD")) {
       // A human/browser gets the redirect; a crawler gets the same 301 plus an
       // explicit noindex so this host leaves the index cleanly.
