@@ -5,7 +5,8 @@
 > Accessibility Checker, is live with real billing.
 
 - [Site](https://lazynext.com)
-- [Product — Accessibility Checker](https://checker.lazynext.com/)
+- [Product: Accessibility Checker](https://checker.lazynext.com/)
+- [Product: Slop Checker](https://slop.lazynext.com/)
 - [Docs](https://lazynext.com/docs)
 - [Dashboard](https://dashboard.lazynext.com)
 - [Changelog](https://lazynext.com/changelog)
@@ -13,5 +14,9 @@
 - [OpenAPI 3.1](https://api.lazynext.com/openapi.json)
 - [agent.json](https://checker.lazynext.com/.well-known/agent.json)
 - [llms.txt (product)](https://checker.lazynext.com/llms.txt)
+- [Slop Checker agent.json](https://slop.lazynext.com/.well-known/agent.json)
+- [Slop Checker llms.txt](https://slop.lazynext.com/llms.txt)
+- [Slop Checker OpenAPI 3.1](https://slop.lazynext.com/openapi.json)
 - [GitHub](https://github.com/lazynextai)
-- [GitHub — Accessibility Checker](https://github.com/lazynextai/accessibility-checker)
+- [GitHub: Accessibility Checker](https://github.com/lazynextai/accessibility-checker)
+- [npm: @lazynext/ai-slop-checker](https://www.npmjs.com/package/@lazynext/ai-slop-checker)
