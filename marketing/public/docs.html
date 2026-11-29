@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Docs — Lazynext</title>
-<meta name="description" content="Documentation for the Lazynext platform — API reference, quickstart, MCP, A2A, agent.json, OpenAPI 3.1 and llms.txt surfaces."/>
+<title>Lazynext Documentation</title>
+<meta name="description" content="Documentation for the Lazynext platform: API reference, quickstart, MCP, A2A, agent.json, OpenAPI 3.1 and llms.txt surfaces."/>
 <link rel="canonical" href="https://lazynext.com/docs"/>
-<meta property="og:title" content="Docs — Lazynext"/>
-<meta property="og:description" content="Everything about the Lazynext platform — API, agents, integrations. MCP, A2A, OpenAPI 3.1, llms.txt — all live."/>
+<meta property="og:title" content="Lazynext Documentation"/>
+<meta property="og:description" content="Everything about the Lazynext platform: API, agents, integrations. MCP, A2A, OpenAPI 3.1 and llms.txt are all live."/>
 <meta property="og:url" content="https://lazynext.com/docs"/>
 <meta property="og:type" content="website"/>
 <meta property="og:image" content="https://lazynext.com/og.png"/>
@@ -25,15 +25,11 @@ nav a.btn{padding:9px 18px;border-radius:10px;border:1.5px solid #6B7280;font-si
 header{padding:48px 0 32px}
 h1{font-size:34px;font-weight:800;margin-bottom:10px}
 .sub{color:var(--muted);font-size:15px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:24px 0 48px}
-.card{position:relative;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:24px;transition:border-color .15s}
-.card .cardlink{color:inherit;text-decoration:none}
-.card .cardlink::after{content:"";position:absolute;inset:0;border-radius:14px}
-.card .cardlink:hover{text-decoration:underline}
-.card:hover{border-color:var(--accent)}
-.card .ic{width:40px;height:40px;border-radius:10px;background:var(--accentBg);display:flex;align-items:center;justify-content:center;font-size:18px;margin-bottom:14px}
-.card h2{font-size:16px;font-weight:700;margin-bottom:6px}
-.card p{font-size:13px;color:var(--muted);line-height:1.6}
+.tiles{list-style:none;margin:8px 0 48px;border-top:1px solid var(--border)}
+.tiles li{padding:16px 0;border-bottom:1px solid var(--border)}
+.tiles a{color:var(--accentSoft);font-size:16px;font-weight:700}
+.tiles a:hover{color:var(--text)}
+.tiles p{font-size:13px;color:var(--muted);line-height:1.6;margin-top:4px}
 code,pre{background:var(--input);border:1px solid var(--border);border-radius:8px;font-family:ui-monospace,monospace;font-size:13px}
 pre{padding:16px;margin:12px 0;overflow-x:auto;color:var(--accentSoft)}
 code{padding:2px 6px;color:var(--accentSoft);overflow-wrap:anywhere}
@@ -41,11 +37,10 @@ section{padding:8px 0 32px}
 h2{font-size:20px;font-weight:800;margin-bottom:12px}
 p.body{font-size:14px;color:var(--muted);line-height:1.8}
 table{width:100%;border-collapse:collapse;font-size:13px;margin:12px 0}
-th{text-align:left;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:8px 0;border-bottom:1px solid var(--border)}
+th{text-align:left;color:var(--muted);font-size:12px;font-weight:700;padding:8px 0;border-bottom:1px solid var(--border)}
 td{padding:8px 0;border-bottom:1px solid var(--border);color:var(--text)}
 footer{border-top:1px solid var(--border);padding:28px 0;color:var(--muted);font-size:12px;text-align:center}
 footer a{display:inline-block;min-height:24px;padding:9px 6px;margin:-9px -2px;text-underline-offset:3px}
-@media(max-width:700px){.grid{grid-template-columns:1fr}}
 .skip{position:absolute;left:-9999px;top:0;background:#0468F8;color:#fff;padding:10px 18px;border-radius:0 0 10px 0;font-size:13px;font-weight:700;z-index:999}.skip:focus{left:0}
 .tablewrap{overflow-x:auto;margin:12px 0}.tablewrap table{margin:0}
 </style>
@@ -68,16 +63,16 @@ footer a{display:inline-block;min-height:24px;padding:9px 6px;margin:-9px -2px;t
 <main id="main">
 <header>
   <h1>Documentation</h1>
-  <p class="sub">Everything about the Lazynext platform — API, agents, integrations.</p>
+  <p class="sub">Everything about the Lazynext platform: API, agents, integrations.</p>
 </header>
 
-<div class="grid">
-  <div class="card"><div class="ic">⚡</div><h2><a class="cardlink" href="https://ai-company.lazynext.com/api/v1/docs">API reference</a></h2><p>REST endpoints, scopes, rate limits — interactive Swagger docs.</p></div>
-  <div class="card"><div class="ic">▶</div><h2><a class="cardlink" href="#quickstart">Quickstart</a></h2><p>Clone, configure, make dev — your company starts running.</p></div>
-  <div class="card"><div class="ic">◐</div><h2><a class="cardlink" href="https://penpot.lazynext.com">Design system</a></h2><p>132 boards + tokens.json — the full product blueprint.</p></div>
-  <div class="card"><div class="ic">◆</div><h2><a class="cardlink" href="https://github.com/lazynextai">GitHub</a></h2><p>The whole platform, open on GitHub.</p></div>
-  <div class="card"><div class="ic">◉</div><h2><a class="cardlink" href="#agent-surfaces">Agent surfaces</a></h2><p>MCP, A2A, agent.json, llms.txt — callable today, verified live.</p></div>
-</div>
+<ul class="tiles">
+  <li><a href="https://ai-company.lazynext.com/api/v1/docs">API reference</a><p>REST endpoints, scopes, rate limits. Interactive Swagger docs.</p></li>
+  <li><a href="#quickstart">Quickstart</a><p>Clone, configure, make dev. Your company starts running.</p></li>
+  <li><a href="https://penpot.lazynext.com">Design system</a><p>132 boards plus tokens.json, the full product blueprint.</p></li>
+  <li><a href="https://github.com/lazynextai">GitHub</a><p>The whole platform, open on GitHub.</p></li>
+  <li><a href="#agent-surfaces">Agent surfaces</a><p>MCP, A2A, agent.json and llms.txt. Callable today, verified live.</p></li>
+</ul>
 
 <section id="quickstart">
 <h2>Quickstart</h2>
@@ -89,11 +84,11 @@ make dev</pre>
 
 <section>
 <h2>API</h2>
-<p class="body">Base URL <code>https://ai-company.lazynext.com/api/v1</code> · auth <code>Authorization: Bearer lzk_*</code> · rate limit per key.</p>
+<p class="body">Base URL <code>https://ai-company.lazynext.com/api/v1</code>; auth <code>Authorization: Bearer lzk_*</code>; rate limit per key.</p>
 <table>
 <tr><th>Endpoint</th><th>Method</th><th>Scope</th></tr>
-<tr><td><code>/api/v1/health</code></td><td>GET</td><td>—</td></tr>
-<tr><td><code>/api/v1/waitlist</code></td><td>POST</td><td>—</td></tr>
+<tr><td><code>/api/v1/health</code></td><td>GET</td><td>none</td></tr>
+<tr><td><code>/api/v1/waitlist</code></td><td>POST</td><td>none</td></tr>
 <tr><td><code>/api/v1/status</code></td><td>GET</td><td>read</td></tr>
 <tr><td><code>/api/v1/briefings</code></td><td>GET</td><td>read</td></tr>
 <tr><td><code>/api/v1/tasks</code></td><td>GET/POST</td><td>read/write</td></tr>
@@ -107,8 +102,8 @@ make dev</pre>
 
 <section id="agent-surfaces">
 <h2>Agent surfaces</h2>
-<p class="body">These belong to the product — <a href="https://checker.lazynext.com/" style="color:var(--accentSoft)">Accessibility Checker</a>, not the platform API above. They answer without a key, and scans share the free-tier quota of 3 rendered scans per day per IP; Pro is $9/mo.</p>
-<p class="body"><strong>Agent-ready — verified live, not on a roadmap:</strong></p>
+<p class="body">These belong to the product, <a href="https://checker.lazynext.com/" style="color:var(--accentSoft)">Accessibility Checker</a>, not the platform API above. They answer without a key, and scans share the free-tier quota of 3 rendered scans per day per IP; Pro is $9/mo.</p>
+<p class="body"><strong>Agent-ready, verified live, not on a roadmap:</strong></p>
 <div class="tablewrap">
 <table>
 <tr><th>Surface</th><th>Where</th><th>What it gives you</th></tr>
@@ -121,11 +116,11 @@ make dev</pre>
 <tr><td><strong>GitHub Action</strong></td><td><a href="https://github.com/lazynextai/accessibility-checker/blob/main/action.yml" style="color:var(--accentSoft)"><code>uses: lazynextai/accessibility-checker@v1</code></a></td><td>Fail the build below a score threshold</td></tr>
 </table>
 </div>
-<p class="body">No demo call. Scan a page now, or call the API — free tier included, $9/mo Pro, cancel any time.</p>
+<p class="body">No demo call. Scan a page now, or call the API. Free tier included, $9/mo Pro, cancel any time.</p>
 </section>
 
 </main>
-<footer>◆ Lazynext · Docs · lazynext.com · <a href="/sitemap.xml" style="color:var(--muted)">Sitemap</a> · <a href="/accessibility" style="color:var(--muted)">Accessibility</a> · <a href="/blog/three-times-our-own-metrics-lied-to-us/" style="color:var(--muted)">Blog</a><a href="https://www.directree.io" target="_blank" rel="noopener"><img src="https://www.directree.io/badge/directree-badge-lightmode.svg" alt="Verified on directree" width="200" height="37" style="display:block;margin:14px auto 0;opacity:.9" /></a> </footer>
+<footer>◆ Lazynext / Docs / lazynext.com / <a href="/sitemap.xml" style="color:var(--muted)">Sitemap</a> / <a href="/accessibility" style="color:var(--muted)">Accessibility</a> / <a href="/blog/three-times-our-own-metrics-lied-to-us/" style="color:var(--muted)">Blog</a><a href="https://www.directree.io" target="_blank" rel="noopener"><img src="https://www.directree.io/badge/directree-badge-lightmode.svg" alt="Verified on directree" width="200" height="37" style="display:block;margin:14px auto 0;opacity:.9" /></a> </footer>
 </div>
 </body>
 </html>

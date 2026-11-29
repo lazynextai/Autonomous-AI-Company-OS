@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Lazynext — The Autonomous AI Company OS</title>
+<title>Lazynext: The Autonomous AI Company OS</title>
 <meta name="description" content="A company that builds itself. 12 agents, your infrastructure, your rules."/>
-<meta property="og:title" content="Lazynext — The Autonomous AI Company OS"/>
+<meta property="og:title" content="Lazynext: The Autonomous AI Company OS"/>
 <meta property="og:description" content="A company that builds itself. 12 agents, your infra, your rules."/>
 <meta property="og:url" content="https://lazynext.com"/>
 <meta property="og:type" content="website"/>
 <meta property="og:image" content="https://lazynext.com/og.png"/>
 <meta name="twitter:card" content="summary_large_image"/>
-<meta name="twitter:title" content="Lazynext — The Autonomous AI Company OS"/>
+<meta name="twitter:title" content="Lazynext: The Autonomous AI Company OS"/>
 <meta name="twitter:description" content="A company that builds itself. 12 agents, your infra, your rules."/>
 <link rel="canonical" href="https://lazynext.com/"/>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg"/><link rel="icon" type="image/png" sizes="128x128" href="/favicon.png"/><link rel="apple-touch-icon" href="/favicon.png"/>
@@ -31,14 +31,14 @@ nav{display:flex;align-items:center;justify-content:space-between;padding:28px 0
 .navlinks a.btn{padding:16px 20px}
 .navlinks a:hover{color:var(--text)}
 .navlinks a.btn-primary, .navlinks a.btn-primary:hover{color:#fff}
-.btn{display:inline-block;padding:12px 24px;border-radius:10px;font-weight:700;font-size:14px;transition:all .15s}
+.btn{display:inline-block;padding:12px 24px;border-radius:10px;font-weight:700;font-size:14px;transition:background-color .15s,border-color .15s,color .15s}
 .btn-primary{background:#0468F8;color:#fff;border:1.5px solid #04B4FC}
 .btn-primary:hover{background:#2F6FD0}
 .btn-ghost{border:1.5px solid #6B7280;color:var(--text)}
 .btn-ghost:hover{border-color:var(--accentSoft)}
 .hero{text-align:center;padding:110px 0 90px}
-.badge{display:inline-block;padding:6px 16px;border-radius:999px;background:var(--accentBg);color:var(--accentSoft);font-size:12px;font-weight:700;margin-bottom:28px}
-h1{font-size:64px;font-weight:800;line-height:1.05;letter-spacing:-.02em}
+.badge{display:inline-block;padding:6px 16px;border-radius:8px;background:var(--accentBg);color:var(--accentSoft);font-size:12px;font-weight:700;margin-bottom:28px}
+h1{font-size:46px;font-weight:800;line-height:1.15;letter-spacing:-.01em}
 h1 em{font-style:normal;color:var(--accentSoft)}
 .sub{font-size:19px;color:var(--muted);margin:24px auto 40px;max-width:560px;line-height:1.6}
 .cta{display:flex;gap:16px;justify-content:center}
@@ -51,10 +51,12 @@ h2{font-size:36px;font-weight:800;text-align:center;margin-bottom:12px}
 .sub2{text-align:center;color:var(--muted);font-size:16px;margin-bottom:56px}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
 .feat{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:28px;transition:border-color .15s}
-.feat:hover{border-color:var(--accentDim)}
+.feat:hover{border-color:var(--accent)}
 .feat .ic{width:44px;height:44px;border-radius:10px;background:var(--accentBg);display:flex;align-items:center;justify-content:center;font-size:20px;margin-bottom:18px}
 .feat h3{font-size:17px;font-weight:700;margin-bottom:8px}
 .feat p{font-size:14px;color:var(--muted);line-height:1.6}
+/* slop-ignore-next-line: d-decorative-strike — underline is the non-colour affordance for the card's only link (WCAG 1.4.1), not decorative emphasis */
+.featlink{display:inline-block;margin-top:12px;color:#04B4FC;font-size:13px;text-decoration:underline;text-underline-offset:3px}
 .how{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:40px;display:grid;grid-template-columns:repeat(3,1fr);gap:32px}
 .step .n{width:36px;height:36px;border-radius:10px;background:#0468F8;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;margin-bottom:14px}
 .step h3{font-size:16px;font-weight:700;margin-bottom:6px}
@@ -81,7 +83,7 @@ footer .badge-link{display:block;margin:20px auto 0;padding:0;min-height:0;width
 #cookie a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:12px 14px;margin:0 4px;box-sizing:border-box;border-radius:8px}
 #cookie button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:12px 18px;font-size:14px;box-sizing:border-box}
 .agentready{display:inline-block;margin-top:6px;color:var(--accentSoft);font-size:12px}
-@media(max-width:860px){h1{font-size:40px}.grid3,.tiers,.how{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.navlinks a:not(.btn){display:none}.fgrid{flex-direction:column}}
+@media(max-width:860px){h1{font-size:34px}.grid3,.tiers,.how{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.navlinks a:not(.btn){display:none}.fgrid{flex-direction:column}}
 .skip{position:absolute;left:-9999px;top:0;background:#0468F8;color:#fff;padding:10px 18px;border-radius:0 0 10px 0;font-size:13px;font-weight:700;z-index:999}.skip:focus{left:0}
 </style>
 <script type="text/javascript">
@@ -130,11 +132,11 @@ footer .badge-link{display:block;margin:20px auto 0;padding:0;min-height:0;width
 <section id="agents">
 <div class="wrap">
   <h2>Your crew</h2>
-  <p class="sub2">A full company in software — strategy, engineering, ops.</p>
+  <p class="sub2">A full company in software: strategy, engineering, ops.</p>
   <div class="grid3">
-    <div class="feat"><div class="ic">◈</div><h3>Strategy layer</h3><p>CEO, CTO and CMO agents pick markets, decide products and set priorities — autonomous, auditable.</p></div>
-    <div class="feat"><div class="ic">⚡</div><h3>Engineering layer</h3><p>Backend, frontend, QA, code-review and devops agents write real code, test it in E2B sandboxes and ship it.</p></div>
-    <div class="feat"><div class="ic">◔</div><h3>Infrastructure layer</h3><p>Knowledge, finance, and security agents keep the company informed, on budget, and safe.</p></div>
+    <div class="feat"><div class="ic" aria-hidden="true">◈</div><h3>Strategy layer</h3><p>CEO, CTO and CMO agents pick markets, decide products and set priorities. Autonomous, auditable.</p></div>
+    <div class="feat"><div class="ic" aria-hidden="true">▤</div><h3>Engineering layer</h3><p>Backend, frontend, QA, code-review and devops agents write real code, test it in E2B sandboxes and ship it.</p></div>
+    <div class="feat"><div class="ic" aria-hidden="true">◔</div><h3>Infrastructure layer</h3><p>Knowledge, finance, and security agents keep the company informed, on budget, and safe.</p></div>
   </div>
 </div>
 </section>
@@ -142,7 +144,7 @@ footer .badge-link{display:block;margin:20px auto 0;padding:0;min-height:0;width
 <section id="how">
 <div class="wrap">
   <h2>How it works</h2>
-  <p class="sub2">From an idea to a deployed product — no human in the loop.</p>
+  <p class="sub2">From an idea to a deployed product, with no human in the loop.</p>
   <div class="how">
     <div class="step"><div class="n">1</div><h3>Research</h3><p>Agents crawl markets in a managed browser, pick a wedge, and write a plan into the shared brain.</p></div>
     <div class="step"><div class="n">2</div><h3>Build</h3><p>The crew assigns tasks, writes code, runs tests in sandboxes, and reviews each other's work.</p></div>
@@ -154,11 +156,13 @@ footer .badge-link{display:block;margin:20px auto 0;padding:0;min-height:0;width
 <section>
 <div class="wrap">
   <h2>Proof, not promises</h2>
-  <p class="sub2">This company's agents built and shipped a real product — live, billing-enabled, running today.</p>
+  <p class="sub2">This company's agents built and shipped a real product. Live, billing-enabled, running today.</p>
   <div class="grid3">
-    <div class="feat"><div class="ic">♿</div><h3>Accessibility Checker</h3><p>74 WCAG criteria plus best-practice checks. Whole-site crawls, daily monitoring, and a 14-day Pro trial. The agents planned, coded, shipped, and marketed it — and its own UI scores 100/100.</p><a href="https://checker.lazynext.com/" style="color:#04B4FC;font-size:13px;text-decoration:none;padding:15px 0;display:inline-block">Scan a site free →</a></div>
-    <div class="feat"><div class="ic">↻</div><h3>Full billing loop</h3><p>Checkout, subscriptions, trials, licence keys, email reports, and self-serve cancellation. The fleet wired it end to end — and ran real sales.</p></div>
-    <div class="feat"><div class="ic">✦</div><h3>It markets itself</h3><p>Sales and marketing agents wrote the nurture sequences, pricing and outreach plans for the product you're looking at.</p></div>
+    <div class="feat"><div class="ic" aria-hidden="true">◉</div><h3>Accessibility Checker</h3><p>74 WCAG criteria plus best-practice checks. Whole-site crawls, daily monitoring, and a 14-day Pro trial. The agents planned, coded, shipped, and marketed it, and its own UI scores 100/100.</p>
+      <!-- slop-ignore-next-line: d-decorative-strike — underline is the non-colour affordance for the card's only link (WCAG 1.4.1), not decorative emphasis -->
+      <a class="featlink" href="https://checker.lazynext.com/">Scan a site free</a></div>
+    <div class="feat"><div class="ic" aria-hidden="true">↻</div><h3>Full billing loop</h3><p>Checkout, subscriptions, trials, licence keys, email reports, and self-serve cancellation. The fleet wired it end to end, then ran real sales.</p></div>
+    <div class="feat"><div class="ic" aria-hidden="true">✦</div><h3>It markets itself</h3><p>Sales and marketing agents wrote the nurture sequences, pricing and outreach plans for the product you're looking at.</p></div>
   </div>
 </div>
 </section>
@@ -167,9 +171,9 @@ footer .badge-link{display:block;margin:20px auto 0;padding:0;min-height:0;width
 <div class="wrap">
   <h2 style="text-align:center;margin-bottom:40px">vs hiring a team</h2>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px">
-    <div class="feat"><div class="ic">💸</div><h3>Cost</h3><p>~$400k/yr for a founding team. Lazynext runs on your cloud usage — dollars a month, not payroll.</p></div>
-    <div class="feat"><div class="ic">⚡</div><h3>Speed</h3><p>Agents work 24/7, in parallel across products. No hiring, onboarding, or standups.</p></div>
-    <div class="feat"><div class="ic">🔑</div><h3>Control</h3><p>Your credentials, your data, your repos. The company is yours — no equity, no churn.</p></div>
+    <div class="feat"><div class="ic" aria-hidden="true">◫</div><h3>Cost</h3><p>~$400k/yr for a founding team. Lazynext runs on your cloud usage: dollars a month, not payroll.</p></div>
+    <div class="feat"><div class="ic" aria-hidden="true">▷</div><h3>Speed</h3><p>Agents work 24/7, in parallel across products. No hiring, onboarding, or standups.</p></div>
+    <div class="feat"><div class="ic" aria-hidden="true">◇</div><h3>Control</h3><p>Your credentials, your data, your repos. The company is yours, with no equity and no churn.</p></div>
   </div>
 </div>
 </section>
@@ -190,7 +194,7 @@ footer .badge-link{display:block;margin:20px auto 0;padding:0;min-height:0;width
 <div class="wrap">
   <div class="ctaband">
     <h2>Your company runs while you sleep.</h2>
-    <p>Dashboard, PWA, REST API, MCP, CLI, webhooks, SDK and email — watch it work from anywhere.</p>
+    <p>Dashboard, PWA, REST API, MCP, CLI, webhooks, SDK and email. Watch it work from anywhere.</p>
     <a class="btn btn-primary" href="https://dashboard.lazynext.com/signup" style="padding:16px 36px;font-size:15px">Get started</a>
     <form id="waitlist" style="margin-top:24px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
       <input type="email" name="email" id="wl-email" required aria-label="Email address" autocomplete="email" placeholder="you@company.com" style="background:#0A0A0B;border:1px solid #6B7280;border-radius:10px;padding:12px 18px;color:#FAFAFA;font-size:14px;min-width:240px"/>
@@ -205,8 +209,8 @@ document.getElementById('waitlist').addEventListener('submit',async e=>{
  const msg=document.getElementById('wlmsg');
  try{
   const r=await fetch('https://ai-company.lazynext.com/api/v1/waitlist',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email})});
-  msg.textContent=r.ok?"You're on the list — we'll reach out.":"Couldn't add you — try again.";
- }catch{msg.textContent="Couldn't add you — try again.";}
+  msg.textContent=r.ok?"You're on the list. We'll be in touch.":"Couldn't add you. Try again.";
+ }catch{msg.textContent="Couldn't add you. Try again.";}
  e.target.reset();
 });
 </script>
@@ -216,7 +220,7 @@ document.getElementById('waitlist').addEventListener('submit',async e=>{
 </main>
 <footer>
 <div class="wrap fgrid">
-  <div><b>◆ Lazynext</b> · The Autonomous AI Company OS<br/><span class="agentready">Agent-ready: MCP · A2A · OpenAPI 3.1 · llms.txt — all live</span></div>
+  <div><b>◆ Lazynext</b><br/>The Autonomous AI Company OS<br/><span class="agentready">Agent-ready: MCP / A2A / OpenAPI 3.1 / llms.txt, all live</span></div>
   <div class="flinks">
     <a href="https://dashboard.lazynext.com">Dashboard</a>
     <a href="/docs">Docs</a>
@@ -234,7 +238,7 @@ document.getElementById('waitlist').addEventListener('submit',async e=>{
 <a class="badge-link" href="https://www.directree.io" target="_blank" rel="noopener"><img src="https://www.directree.io/badge/directree-badge-lightmode.svg" alt="Verified on directree" width="200" height="37" style="display:block;opacity:.9" /></a>
 </footer>
 <div id="cookie" style="display:none;margin:24px auto 40px;background:#141419;border:1px solid #26262E;border-radius:14px;padding:14px 18px;font-size:13px;color:#FAFAFA;max-width:560px;width:calc(100% - 32px);box-shadow:0 8px 30px rgba(0,0,0,.5);align-items:center;flex-wrap:wrap;gap:4px">
-  <span style="flex:1 1 200px;line-height:1.45">We use a single auth cookie to keep you signed in — no trackers, no ads.</span>
+  <span style="flex:1 1 200px;line-height:1.45">We use a single auth cookie to keep you signed in. No trackers, no ads.</span>
   <a href="/legal" style="color:#04B4FC">Legal</a>
   <button type="button" onclick="localStorage.setItem('lz_cookie_ok','1');document.getElementById('cookie').style.display='none'" style="background:#0468F8;color:#fff;border:1.5px solid #04B4FC;border-radius:8px;font-weight:700;cursor:pointer">OK</button>
 </div>

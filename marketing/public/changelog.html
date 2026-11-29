@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Changelog — Lazynext</title>
-<meta name="description" content="Everything new in the Lazynext platform — releases, fixes and milestones, live from the repository."/>
+<title>Lazynext Changelog</title>
+<meta name="description" content="Everything new in the Lazynext platform: releases, fixes and milestones, live from the repository."/>
 <link rel="canonical" href="https://lazynext.com/changelog"/>
-<meta property="og:title" content="Changelog — Lazynext"/>
-<meta property="og:description" content="Everything new in the Lazynext platform — live from the repo."/>
+<meta property="og:title" content="Lazynext Changelog"/>
+<meta property="og:description" content="Everything new in the Lazynext platform, live from the repo."/>
 <meta property="og:url" content="https://lazynext.com/changelog"/>
 <meta property="og:type" content="website"/>
 <meta property="og:image" content="https://lazynext.com/og.png"/>
@@ -28,7 +28,7 @@ h1{font-size:34px;font-weight:800;margin-bottom:10px}
 .entry{display:flex;gap:24px;padding:28px 0;border-bottom:1px solid var(--border)}
 .date{font-family:ui-monospace,monospace;font-size:12px;color:var(--muted);width:100px;flex-shrink:0;padding-top:3px}
 .body h2{font-size:16px;font-weight:700;margin-bottom:8px}
-.tag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;margin-right:8px}
+.tag{display:inline-block;padding:3px 10px;border-radius:6px;font-size:11px;font-weight:700;margin-right:8px}
 .tag.new{background:var(--accentBg);color:var(--accentSoft)}
 .tag.fix{background:#0E2A1E;color:var(--ok)}
 .body p{font-size:14px;color:var(--muted);line-height:1.7}
@@ -55,19 +55,19 @@ footer a{display:inline-block;min-height:24px;padding:9px 6px;margin:-9px -2px;t
 <main id="main">
 <header>
   <h1>Changelog</h1>
-  <p class="sub">Everything new in the platform — live from the repo.</p>
+  <p class="sub">Everything new in the platform, live from the repo.</p>
 </header>
 
 <div id="live"></div>
 
 <div class="entry"><div class="date">2026-09-21</div><div class="body">
   <span class="tag new">New</span><h2>Public launch surface</h2>
-  <p>Marketing site live at lazynext.com — landing, docs, status. Dashboard rebuilt to the full design system with 9-section sidebar, login gate and custom 404.</p>
+  <p>Marketing site live at lazynext.com: landing, docs, status. Dashboard rebuilt to the full design system with 9-section sidebar, login gate and custom 404.</p>
 </div></div>
 
 <div class="entry"><div class="date">2026-09-21</div><div class="body">
   <span class="tag new">New</span><h2>Design system v1</h2>
-  <p>132-board Penpot blueprint — every screen, modal, email, breakpoint and component, wired into a 367-interaction clickable prototype. Machine-readable tokens.json ships with the repo.</p>
+  <p>132-board Penpot blueprint: every screen, modal, email, breakpoint and component, wired into a 367-interaction clickable prototype. Machine-readable tokens.json ships with the repo.</p>
 </div></div>
 
 <div class="entry"><div class="date">2026-09-20</div><div class="body">
@@ -81,10 +81,10 @@ footer a{display:inline-block;min-height:24px;padding:9px 6px;margin:-9px -2px;t
 </div></div>
 
 </main>
-<footer>◆ Lazynext · Changelog · lazynext.com · <a href="/sitemap.xml" style="color:var(--muted)">Sitemap</a> · <a href="/blog/three-times-our-own-metrics-lied-to-us/" style="color:var(--muted)">Blog</a><a href="https://www.directree.io" target="_blank" rel="noopener"><img src="https://www.directree.io/badge/directree-badge-lightmode.svg" alt="Verified on directree" width="200" height="37" style="display:block;margin:14px auto 0;opacity:.9" /></a> </footer>
+<footer>◆ Lazynext / Changelog / lazynext.com / <a href="/sitemap.xml" style="color:var(--muted)">Sitemap</a> / <a href="/blog/three-times-our-own-metrics-lied-to-us/" style="color:var(--muted)">Blog</a><a href="https://www.directree.io" target="_blank" rel="noopener"><img src="https://www.directree.io/badge/directree-badge-lightmode.svg" alt="Verified on directree" width="200" height="37" style="display:block;margin:14px auto 0;opacity:.9" /></a> </footer>
 </div>
 <script>
-// Live commits from the public repo — newest first, deduped against the
+// Live commits from the public repo, newest first, deduped against the
 // static milestones below.
 fetch("https://api.github.com/repos/lazynextai/Autonomous-AI-Company-OS/commits?per_page=15")
   .then(r => r.json())
@@ -100,7 +100,7 @@ fetch("https://api.github.com/repos/lazynextai/Autonomous-AI-Company-OS/commits?
       el.innerHTML =
         `<div class="date">${date}</div><div class="body">` +
         `${tag}<h3 style="display:inline">${msg.replace(/</g,"&lt;")}</h2>` +
-        `<p><a href="${c.html_url}" style="color:var(--accentSoft)">${c.sha.slice(0,7)}</a> · ${c.commit.author.name.replace(/</g,"&lt;")}</p></div>`;
+        `<p><a href="${c.html_url}" style="color:var(--accentSoft)">${c.sha.slice(0,7)}</a> by ${c.commit.author.name.replace(/</g,"&lt;")}</p></div>`;
       host.appendChild(el);
     });
   })
