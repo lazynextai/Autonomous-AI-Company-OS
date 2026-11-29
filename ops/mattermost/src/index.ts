@@ -64,10 +64,42 @@ export class MattermostStack extends Container {
   }
 }
 
+// Mattermost is an operator chat surface (admin console, team workspace) and
+// must never appear in search results. Its own templates already carry
+// `<meta name="robots" content="noindex, nofollow">` on the HTML routes that
+// render from the server template (/admin_console, /error, /login) — but the
+// root page is the SPA shell, where that meta is fragile (a mobile build or a
+// template change silently drops it) and JSON/asset routes never had it at
+// all. robots.txt cannot cover the gap either: the zone's Cloudflare Managed
+// Content prepends its own group ahead of the origin's appended
+// `Disallow: /`, and RFC 9309 resolves an equal-length Allow/Disallow tie in
+// favour of allow. So the header is applied to every response here — the same
+// durable signal now used on postiz and listmonk — while the existing meta
+// tags stay as the belt-and-braces second signal.
+const NOINDEX = "noindex, nofollow";
+
+function noindex(res: Response): Response {
+  // Never touch a protocol upgrade — Mattermost uses websockets for its
+  // realtime channel and rebuilding that Response would drop the socket.
+  if (res.status === 101 || res.webSocket) return res;
+  const out = new Response(res.body, res);
+  out.headers.set("x-robots-tag", NOINDEX);
+  return out;
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const id = env.MATTERMOST.idFromName("singleton");
     const stub = env.MATTERMOST.get(id);
-    return stub.fetch(req);
+    return stub.fetch(req).then(noindex, (err) => {
+      // A container that never boots must not serve an indexable error page
+      // either; label the 502 the same way.
+      const out = new Response(`upstream unavailable: ${String(err)}`, {
+        status: 502,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+      });
+      out.headers.set("x-robots-tag", NOINDEX);
+      return out;
+    });
   },
 };
