@@ -102,8 +102,10 @@ export default {
       // there is nothing to serve here and no subscriber for the feed.
       "/sample-page/": "https://lazynext.com/",
       "/feed/": "https://lazynext.com/",
+      "/comments/feed/": "https://lazynext.com/",
       "/wp-sitemap": "https://lazynext.com/",
       "/wp-sitemap.xml": "https://lazynext.com/",
+      "/sitemap.xml": "https://lazynext.com/",
     };
 
     // WordPress also emits sitemap children (wp-sitemap-posts-post-1.xml,
@@ -168,12 +170,29 @@ export default {
     }
     const id = env.WP.idFromName("singleton");
     const stub = env.WP.get(id);
+
+    // Nothing on this host may be indexed. The shell redirects the paths we
+    // know about, but WordPress still serves plenty of its own: /wp-login.php,
+    // /category/*, /comments/feed/, /sitemap.xml (found 2026-11-30, all 200 with
+    // no x-robots-tag). Enumerating them is a losing game — a WordPress upgrade
+    // or a rewrite change adds more — so the header is applied to every
+    // container response instead of per-path. robots.txt alone was not enough:
+    // it carries an `Allow: /` earlier in the file, and RFC 9309 resolves an
+    // equal-length Allow/Disallow tie in favour of allow, so Googlebot was free
+    // to crawl whatever it liked here.
+    const NOINDEX_UPSTREAM = (res: Response): Response => {
+      const out = new Response(res.body, res);
+      out.headers.set("x-robots-tag", "noindex, nofollow");
+      return out;
+    };
+
     const browserGet =
       (req.method === "GET" || req.method === "HEAD") &&
       (req.headers.get("accept") ?? "").includes("text/html");
-    if (!browserGet) return stub.fetch(req);
+    if (!browserGet) return stub.fetch(req).then(NOINDEX_UPSTREAM, () => new Response("upstream unavailable", { status: 502 }));
     const upstream = stub
       .fetch(req)
+      .then(NOINDEX_UPSTREAM)
       .catch(() => new Response("upstream unavailable", { status: 502 }));
     const slow = new Promise<Response>((resolve) =>
       setTimeout(
