@@ -62,3 +62,17 @@ anyone. Both probe artifacts were then removed: campaign 15 deleted from
 
 Worker suite after deploy: 459/459. Fleet running (pid 875). Glama connector
 still 200 (it imports the registry hourly, so it picks up 1.5.0 on its own).
+
+## 2026-11-29 (later) — M365 lapse connector audit: 41/45 unchanged, Teams webhook unaffected
+
+The Business Basic trial lapsed 2026-11-25 (auto-renew already off). Audit is
+docs-only — no webhook POST, no KV write, no email, no `.env` change.
+
+- **Baseline unchanged.** `GET /api/v1/connectors` = 45 total / 41 `connected:true` / 4 false (linkedin, tiktok, snapchat, viber) — exact match to the pre-lapse ledger; zero connectors flipped.
+- **`conn:teams` intact** in KV (296 chars, host suffix `api.powerplatform.com`, byte-identical to `.env` `CONN_TEAMS`). A real GET on the flow path returns 400 `TriggerRequestMethodNotValid` ("expected 'POST' and actual 'GET'") while bogus paths on the same host 404 — trigger present and enabled. This is a liveness probe, not a dispatch test.
+- **Nothing can break.** No Graph / Outlook / SharePoint / OneDrive / Planner connector exists in the 45-id library, and no code in `worker/src`, `core/`, `agents/`, `scripts/` or `dashboard/` calls graph.microsoft.com, login.microsoftonline, sharepoint, onedrive or smtp.office365. Teams posting is the webhook, not tenant-authenticated; the weekly digest is `scripts/weekly_digest.py` -> `core/tools/email_tool.py` -> Brevo `api.brevo.com/v3/smtp/email`, also independent.
+- **Gate and breaker clear.** `teams` is in `INTERNAL_MESSAGING` (`worker/src/decisions.ts`) -> authority `auto`, so `config:decision_enforce=approval` does not gate it; breaker `enabled=1`, not tripped, 0 dispatch attempts recorded.
+- **Env keys are dead config.** `M365_ADMIN_USER`, `M365_ADMIN_PASSWORD`, `M365_TENANT_DOMAIN`, `M365_ORDER_ID`, `MICROSOFT_PASSWORD`, `MICROSOFT_TOTP_SECRET`, `MICROSOFT_RECOVERY_CODE` and `MICROSOFT_ALIAS` have zero code references (only the `.cursor` rules doc) — nothing reads them either way.
+- **Entra resolution is not licence proof.** The directory still resolves (`openid-configuration` 200; a bogus tenant returns AADSTS90002); that proves the directory exists, **not** licence or service status.
+- **Open and unproven.** Runbook §5 step 2 ("verify Teams dispatch still returns 202") has never been run — the newest teams audit row is id=teams `ok=true status=202` at **2026-10-30T17:30:29Z**, i.e. pre-lapse. Confirming it takes one real POST that posts an actual message to the Teams channel: founder decision, not given.
+- **Watch:** Power Automate Premium converts ~**2027-01-28**; cancelling it removes this anonymous trigger (a tenant Teams Webhook V2 cannot be anonymous).
