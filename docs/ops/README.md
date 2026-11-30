@@ -117,3 +117,30 @@ delete it.** See the watch-calendar row for full detail.
   `X-Robots-Tag: noindex, nofollow` from a replaced shared nginx include (robots.txt loses to the
   Cloudflare Managed `Allow: /`). The stack is not a git repo — copies of the five override files,
   the mounts and the runtime-shadowing trap are in [`penpot-nginx-overrides/`](penpot-nginx-overrides/).
+
+## 2026-11-30 (later) — the apex had **no SPF record at all**; published, DMARC stays `p=none`
+
+**Finding:** `lazynext.com` had exactly four TXT records — two `google-site-verification`, one `v=MCPv1`
+ed25519 key, one `brevo-code` — and **none was `v=spf1`**. An earlier ledger note implied the Brevo
+deliverability work covered SPF; it did not. It surfaced while triaging the 2026-11-30 spoofed "AWS
+payment issue" mail, but that mail came from a **lookalike domain** (`billing@penpoint.net.au`), not
+lazynext.com — SPF would not have stopped it. The missing SPF is a separate, real finding about our domain.
+
+**Published** TXT `lazynext.com` = `v=spf1 include:_spf.google.com include:spf.brevo.com ~all`
+(ttl 3600, Cloudflare record `6f1776ac1be402a6cc8dfbeb3a264d2e`) with the global key — the scoped
+deploy token lacks DNS scope. `~all` is deliberate: softfail unknown senders rather than hard-fail a
+sender we have not enumerated. Verified on authoritative DNS + 8.8.8.8 + 1.1.1.1: exactly **one** spf
+TXT (two would invalidate both), 2 includes, neither nesting (RFC 7208 max 10) → no permerror risk.
+Brevo re-checked: `lazynext.com` + `reply.lazynext.com` still `verified:true authenticated:true`;
+DKIM `brevo1`/`brevo2` untouched.
+
+**Covered senders:** Google Workspace (MX -> `smtp.google.com`) and Brevo (transactional + campaign).
+Nothing else sends as this domain today — **a new ESP needs its include added or its mail softfails.**
+**DMARC deliberately stays `p=none`** (`v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com`) — founder
+decision 2026-11-30, monitoring only; do not tighten without a fresh decision (quarantining against
+brand-new SPF risks rejecting legitimate senders we have not enumerated).
+
+**Open gap, accepted risk, not fixed:** `reply.lazynext.com` has no SPF of its own and only inherits
+the organizational `p=none`; the Brevo inbound webhook (`handleBrevoInbound`) authenticates only via
+the URL secret plus a SpamScore threshold — **no SPF/DKIM/DMARC check on the sender** — so a forged
+mail to `support@reply.lazynext.com` can open a real support ticket. Pending a founder decision.
