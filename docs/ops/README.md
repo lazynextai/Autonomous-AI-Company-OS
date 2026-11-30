@@ -140,7 +140,18 @@ Nothing else sends as this domain today — **a new ESP needs its include added 
 decision 2026-11-30, monitoring only; do not tighten without a fresh decision (quarantining against
 brand-new SPF risks rejecting legitimate senders we have not enumerated).
 
-**Open gap, accepted risk, not fixed:** `reply.lazynext.com` has no SPF of its own and only inherits
-the organizational `p=none`; the Brevo inbound webhook (`handleBrevoInbound`) authenticates only via
-the URL secret plus a SpamScore threshold — **no SPF/DKIM/DMARC check on the sender** — so a forged
-mail to `support@reply.lazynext.com` can open a real support ticket. Pending a founder decision.
+**Sender authentication on `handleBrevoInbound` — CLOSED 2026-11-30 (defence in depth only).**
+`reply.lazynext.com` still has no SPF record of its own and only inherits the organizational
+`p=none`; that part is unchanged and is a separate decision. What changed is the handler: it now
+reads the inbound payload's `Headers` (Brevo documents the message's complete header set, so
+`Authentication-Results`, `ARC-Authentication-Results`, `Received-SPF` and `DKIM-Signature` all
+arrive intact) and treats a sender as authenticated only on `dmarc=pass`, or `spf=pass` + `dkim=pass`
+when no DMARC verdict exists at all. A header set that contradicts itself is never a pass, and a
+failing DMARC is never rescued by passing SPF+DKIM — that combination is the aligned-spoof
+signature. **No mail is dropped.** Unauthenticated mail is still ticketed (or still threaded onto its
+`[#id]`) with a `[unauthenticated-sender] spf=… dkim=… dmarc=…` marker (or `no-auth-headers-present`
+when the payload carried no auth evidence) and priority floored to `low`, and it gets **no auto-ack**
+— replying to a `From:` we could not verify is how a forged address turns the mailbox into a
+backscatter amplifier. Be clear about the limit: the path secret remains the actual gate and whoever
+holds it controls every header including `Authentication-Results`, so this stops a third party who
+can only *send mail* with a forged `From:`, not someone who has the secret.

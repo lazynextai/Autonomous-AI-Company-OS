@@ -493,6 +493,7 @@ export const OPENAPI_SPEC = {
       post: {
         summary: "Brevo inbound-parse webhook — replies thread onto support tickets (public, path secret)",
         security: [],
+        description: "Sender authentication is defence in depth, not the gate (the path secret is the gate). A sender counts as authenticated when the Brevo `Headers` set carries `dmarc=pass`, or `spf=pass` + `dkim=pass` with no DMARC verdict at all (a domain that publishes no DMARC record). A header set that contradicts itself is never a pass. Unauthenticated mail is never dropped and never skipped: the ticket is still minted (or the reply still threaded) with a `[unauthenticated-sender] spf=… dkim=… dmarc=…` marker (or `no-auth-headers-present`), priority floored to `low`, and NO auto-ack — auto-replying to a `From:` we could not verify would make this an open backscatter amplifier.",
         parameters: [{ name: "secret", in: "path", required: true, schema: { type: "string" } }],
         responses: { "200": { description: "Processed" }, "403": { description: "bad secret" } },
       },

@@ -3,30 +3,57 @@
 // earns NO ack, so a reply-to-ack can never spawn an ack-of-ack. Auto-generated
 // mail is skipped before it can open tickets. Functions are lifted out of
 // src/services.ts and transpiled, so the test cannot drift from the impl.
+//
+// Since 2026-11-30 the sender is authenticated too (see the block comment above
+// InboundAuth in src/services.ts): unauthenticated mail is still TICKETED — it
+// is annotated `[unauthenticated-sender] …`, floored to low priority, and gets
+// NO ack, because auto-replying to a `From:` we could not verify is how a
+// forged address turns the mailbox into a backscatter amplifier.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import ts from "typescript";
+import { loadModule, fakeCtx, fakeDb, fakeKv, readJson } from "./helpers/lift.mjs";
+import { capabilityOf } from "./helpers/caps.mjs";
+import { copygate } from "./helpers/copygate.mjs";
+import { brief } from "./helpers/brief.mjs";
 
-const src = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), "../src/services.ts"),
-  "utf8",
-);
+const HERE = dirname(fileURLToPath(import.meta.url));
+const src = readFileSync(join(HERE, "..", "src", "services.ts"), "utf8");
 
 const lift = (name) => {
   const m = src.match(new RegExp(`export function ${name}[\\s\\S]*?\\n}`));
   assert.ok(m, `${name} not found in src/services.ts`);
   return m[0];
 };
-// parseInboundItem references the InboundParsed type — strip the annotation.
+// authVerdict is a module-private helper — lift it without the export prefix.
+const liftAny = (name) => {
+  const m = src.match(new RegExp(`(?:export )?function ${name}[\\s\\S]*?\\n}`));
+  assert.ok(m, `${name} not found in src/services.ts`);
+  return m[0].replace(/^export /, "");
+};
+// parseInboundItem now calls inboundSenderAuth, which calls authVerdict, so the
+// bundle must carry all of them; ts.transpileModule erases the type annotations.
 const js = ts.transpileModule(
-  lift("parseInboundItem").replace(/^export /, "")
-    + "\n" + lift("classifyInbound").replace(/^export /, ""),
+  liftAny("authVerdict") + "\n"
+    + liftAny("inboundSenderAuth") + "\n"
+    + liftAny("inboundAuthMarker") + "\n"
+    + liftAny("parseInboundItem") + "\n"
+    + liftAny("classifyInbound"),
   { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
-).outputText.replace(/: InboundParsed/g, "");
-const { parseInboundItem, classifyInbound } = new Function(`${js}; return { parseInboundItem, classifyInbound };`)();
+).outputText;
+const {
+  authVerdict, inboundSenderAuth, inboundAuthMarker, parseInboundItem, classifyInbound,
+} = new Function(`${js}; return { authVerdict, inboundSenderAuth, inboundAuthMarker, parseInboundItem, classifyInbound };`)();
+
+// A realistic authenticated header block. Brevo's documented payload hands us
+// the message's complete header set, so a genuine customer mail from a domain
+// that publishes DMARC arrives exactly like this.
+const AUTHENTICATED = {
+  "Authentication-Results": "mx.sendinblue.com; dkim=pass header.d=example.com; spf=pass smtp.mailfrom=example.com; dmarc=pass header.from=example.com",
+};
 
 const item = (over = {}) => ({
   MessageId: "<abc@brevo>",
@@ -34,6 +61,7 @@ const item = (over = {}) => ({
   Subject: "Login is broken",
   ExtractedMarkdownMessage: "the button 404s",
   SpamScore: 0,
+  Headers: AUTHENTICATED,
   ...over,
 });
 
@@ -42,6 +70,7 @@ test("new mail classifies as a fresh ticket at normal priority", () => {
   assert.equal(p.from, "user@example.com");
   assert.equal(p.subject, "Login is broken");
   assert.equal(p.body, "the button 404s");
+  assert.equal(p.auth.authenticated, true);
   assert.deepEqual(classifyInbound(p), { action: "ticket", priority: "normal" });
 });
 
@@ -69,4 +98,222 @@ test("html-only body falls back to stripped markup; no sender skips", () => {
   const p = parseInboundItem(item({ ExtractedMarkdownMessage: "", RawHtmlBody: "<p>hi <b>there</b></p>" }));
   assert.equal(p.body, "hi there");
   assert.equal(classifyInbound(parseInboundItem(item({ From: {} }))).action, "skip");
+});
+
+// --- sender authentication -------------------------------------------------
+
+test("dmarc=pass authenticates; a marker-free body and no priority change", () => {
+  const a = inboundSenderAuth({ "authentication-results": [AUTHENTICATED["Authentication-Results"]] });
+  assert.deepEqual(a, { spf: "pass", dkim: "pass", dmarc: "pass", present: true, authenticated: true });
+  assert.equal(inboundAuthMarker(a), "");
+});
+
+test("spf+dkim without a DMARC record still authenticates (lenient on purpose)", () => {
+  const a = inboundSenderAuth({
+    "authentication-results": ["mx.brevo.com; dkim=pass header.d=customer.test; spf=pass smtp.mailfrom=customer.test"],
+  });
+  assert.equal(a.dmarc, "none");
+  assert.equal(a.authenticated, true);
+  assert.equal(inboundAuthMarker(a), "");
+});
+
+test("spf alone is NOT authentication — it never covers the From: header", () => {
+  const a = inboundSenderAuth({ "authentication-results": ["mx; spf=pass smtp.mailfrom=evil.test"] });
+  assert.equal(a.authenticated, false);
+  assert.equal(inboundAuthMarker(a), "[unauthenticated-sender] spf=pass dkim=none dmarc=none");
+});
+
+test("failing verdicts are annotated verbatim, not dropped", () => {
+  const a = inboundSenderAuth({
+    "authentication-results": ["mx.sendinblue.com; dkim=fail; spf=fail smtp.mailfrom=spoofed.test; dmarc=fail header.from=example.com"],
+  });
+  assert.equal(a.authenticated, false);
+  assert.equal(inboundAuthMarker(a), "[unauthenticated-sender] spf=fail dkim=fail dmarc=fail");
+  const p = parseInboundItem(item({ Headers: { "Authentication-Results": "mx; dkim=fail; spf=fail; dmarc=fail" } }));
+  assert.deepEqual(classifyInbound(p), { action: "ticket", priority: "low" });
+});
+
+test("a conflicting header set is never read as a pass", () => {
+  // A forger can slip their own `dmarc=pass` next to the receiving MTA's real
+  // verdict. Two different values for one mechanism = refuse to trust it — and
+  // a pass smuggled in beside a real `fail` must not rescue authentication.
+  const a = inboundSenderAuth({
+    "authentication-results": ["mx; dkim=pass; spf=pass; dmarc=fail header.from=example.com"],
+    "arc-authentication-results": ["i=1; mx; dmarc=pass header.from=example.com"],
+  });
+  assert.equal(a.dmarc, "conflicting");
+  assert.equal(a.authenticated, false,
+    "dmarc=fail beside dmarc=pass is unresolved, and unresolved is never a pass");
+  assert.equal(inboundAuthMarker(a), "[unauthenticated-sender] spf=pass dkim=pass dmarc=conflicting");
+});
+
+test("a failing DMARC is not rescued by passing SPF+DKIM", () => {
+  // This is the aligned-spoof signature: the attacker's mail passes SPF and
+  // DKIM for THEIR domain while From: claims ours. DMARC reported, so the
+  // no-DMARC fallback must not apply.
+  const a = inboundSenderAuth({
+    "authentication-results": ["mx; dkim=pass header.d=attacker.test; spf=pass smtp.mailfrom=attacker.test; dmarc=fail header.from=lazynext.com"],
+  });
+  assert.equal(a.authenticated, false);
+  assert.equal(inboundAuthMarker(a), "[unauthenticated-sender] spf=pass dkim=pass dmarc=fail");
+});
+
+test("Received-SPF is the fallback when no Authentication-Results survived", () => {
+  const a = inboundSenderAuth({ "received-spf": ["pass (spool5: domain of x designates 1.2.3.4 as permitted sender)"] });
+  assert.equal(a.spf, "pass");
+  assert.equal(a.present, true);
+  // spf alone still does not authenticate — needs dkim or dmarc beside it.
+  assert.equal(a.authenticated, false);
+});
+
+test("no auth headers at all says so, instead of printing three nones", () => {
+  const a = inboundSenderAuth({ "auto-submitted": ["no"] });
+  assert.deepEqual(a, { spf: "none", dkim: "none", dmarc: "none", present: false, authenticated: false });
+  assert.equal(inboundAuthMarker(a), "[unauthenticated-sender] no-auth-headers-present");
+});
+
+test("Brevo's repeated-header form (string[]) keeps every value", () => {
+  // Documented: `Headers` values are a string when the header appears once and
+  // a string[] when it repeats. Flattening with String() would give "a, b".
+  const p = parseInboundItem(item({
+    Headers: {
+      "Authentication-Results": [
+        "mx.sendinblue.com; spf=pass smtp.mailfrom=example.com",
+        "mx.sendinblue.com; dkim=pass header.d=example.com",
+      ],
+    },
+  }));
+  assert.equal(p.auth.spf, "pass");
+  assert.equal(p.auth.dkim, "pass");
+  assert.equal(p.auth.authenticated, true);
+});
+
+// --- handler behaviour -----------------------------------------------------
+// The no-ack contract is the one that protects real people, so assert it
+// against the SHIPPED handler, not against the classifier.
+const jsonFn = (data, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+
+const services = () => loadModule("services.ts", {
+  json: jsonFn,
+  authorize: async () => ({ key: { id: 1, scopes: "read,write" } }),
+  touchKey: () => {},
+  listAll: async () => [],
+  publishToBus: async () => 1,
+  recordLeadEvidence: async () => jsonFn({}),
+  listLeadEvidence: async () => jsonFn({}),
+  evidenceSummary: async () => jsonFn({}),
+  evidenceCorroborations: async () => jsonFn({}),
+  outboundDecision: async () => ({ allow: true, stats: {} }),
+  noteBreakerTrip: async () => {},
+  recordDispatchAudit: async () => {},
+  decisionGate: async () => ({ blocked: false }),
+  openDispatchDecision: async () => ({ id: 1, authority: "approval" }),
+  closeDispatchDecision: async () => {},
+  recordDispatchLedger: async () => {},
+  estimateCostCents: () => 0,
+  capabilityOf,
+  capabilityReport: () => ({}),
+  breakerAdmin: async () => jsonFn({}),
+  puppeteer: {},
+  lintCopy: copygate.lintCopy,
+  blockingFindings: copygate.blockingFindings,
+  describeCopyFindings: copygate.describeCopyFindings,
+  normalizeBrief: brief.normalizeBrief,
+  canonicalBrief: brief.canonicalBrief,
+  hashBrief: brief.hashBrief,
+  parseStoredBrief: brief.parseStoredBrief,
+}, ["handleBrevoInbound"]);
+
+const SECRET = "s3cret";
+
+// Runs one payload through the real handler with a recording transport, so we
+// can prove exactly which writes and which sends happened.
+async function runInbound(payload) {
+  const calls = [];
+  const db = fakeDb([
+    {
+      match: "INSERT INTO support_tickets",
+      handle: (sql, params) => ({ success: true, meta: { changes: 1, last_row_id: 77 }, params }),
+    },
+    {
+      match: "SELECT id FROM support_tickets",
+      handle: (sql, params) => ({ id: params[0] }),
+    },
+  ]);
+  const kv = fakeKv({ "brevo:webhook_secret": SECRET, "conn:brevo": "support@lazynext.com:fake-key" });
+  const sends = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    sends.push({ url: String(url), body: JSON.parse(init.body) });
+    return new Response(JSON.stringify({ messageId: "<sent@brevo>" }), {
+      status: 201, headers: { "content-type": "application/json" },
+    });
+  };
+  try {
+    const { handleBrevoInbound } = services();
+    const req = new Request(`https://ai-company.lazynext.com/api/v1/brevo/inbound/${SECRET}`, {
+      method: "POST", body: JSON.stringify(payload),
+    });
+    const res = await handleBrevoInbound(req, { DB: db, EPHEMERAL: kv }, fakeCtx(), `/api/v1/brevo/inbound/${SECRET}`);
+    return { status: res.status, body: await readJson(res), db, sends };
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+test("authenticated mail still creates a normal ticket AND acks (unchanged)", async () => {
+  const { status, body, db, sends } = await runInbound({ items: [item()] });
+  assert.equal(status, 200);
+  assert.equal(body.processed, 1);
+  assert.equal(body.results[0].authenticated, true);
+  const ins = db.calls.find((c) => c.sql.includes("INSERT INTO support_tickets"));
+  assert.ok(ins, "ticket must be inserted");
+  assert.deepEqual(ins.params, ["Login is broken", "user@example.com", "the button 404s", "normal"]);
+  assert.equal(sends.length, 1, "authenticated mail is acked exactly once");
+  assert.equal(sends[0].body.to[0].email, "user@example.com");
+  assert.match(sends[0].body.subject, /\[#77\]$/);
+});
+
+test("unauthenticated mail is ticketed, marked and low priority — and NEVER acked", async () => {
+  const { status, body, db, sends } = await runInbound({
+    items: [item({ Headers: { "Authentication-Results": "mx; dkim=fail; spf=fail; dmarc=fail header.from=example.com" } })],
+  });
+  assert.equal(status, 200, "a forged sender must not turn into a webhook failure");
+  assert.equal(body.processed, 1);
+  assert.equal(body.results[0].authenticated, false);
+  const ins = db.calls.find((c) => c.sql.includes("INSERT INTO support_tickets"));
+  assert.equal(ins.params[3], "low", "unauthenticated mail is deprioritised");
+  assert.equal(ins.params[2],
+    "[unauthenticated-sender] spf=fail dkim=fail dmarc=fail\nthe button 404s",
+    "the stored body carries the machine-readable marker");
+  assert.equal(sends.length, 0, "never auto-reply to an unauthenticated sender");
+});
+
+test("a payload with no auth headers at all behaves the same, with its own marker", async () => {
+  const { body, db, sends } = await runInbound({
+    items: [item({ Headers: { "Auto-Submitted": "no" } })],
+  });
+  assert.equal(body.results[0].authenticated, false);
+  const ins = db.calls.find((c) => c.sql.includes("INSERT INTO support_tickets"));
+  assert.equal(ins.params[3], "low");
+  assert.equal(ins.params[2], "[unauthenticated-sender] no-auth-headers-present\nthe button 404s");
+  assert.equal(sends.length, 0);
+});
+
+test("an unauthenticated REPLY still threads onto its ticket, still no ack", async () => {
+  const { body, db, sends } = await runInbound({
+    items: [item({ Subject: "Re: Login is broken [#42]", Headers: {} })],
+  });
+  assert.equal(body.processed, 1);
+  assert.equal(body.results[0].threaded, true);
+  assert.equal(body.results[0].ticket, 42);
+  const upd = db.calls.find((c) => c.sql.includes("UPDATE support_tickets"));
+  assert.ok(upd, "the reply is appended in place");
+  assert.equal(upd.params[0], "[unauthenticated-sender] no-auth-headers-present\nthe button 404s");
+  assert.equal(upd.params[1], "low");
+  assert.equal(upd.params[2], 42);
+  assert.equal(sends.length, 0);
+  assert.ok(!db.calls.some((c) => c.sql.includes("INSERT INTO support_tickets")),
+    "an unauthenticated reply must never mint a second ticket");
 });

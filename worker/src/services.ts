@@ -1343,6 +1343,98 @@ export async function handleBrevoWebhook(
 // subject carries [#id] appends to that ticket and gets NO ack — that asymmetry
 // is what keeps the ack loop bounded. Path secret is the same
 // brevo:webhook_secret as /brevo/events/.
+//
+// Sender authentication (2026-11-30): Brevo's inbound-parse payload carries the
+// message's COMPLETE raw header set in `Headers` — documented at
+// developers.brevo.com/docs/inbound-parse-webhooks as a name → string|string[]
+// map, so a single `Authentication-Results` arrives as a string and a repeated
+// one (e.g. `Received`) as an array. `Authentication-Results`,
+// `ARC-Authentication-Results`, `Received-SPF` and `DKIM-Signature` therefore
+// all reach us intact; `Spam.Score` is rspamd-computed and is explicitly NOT a
+// sender-auth verdict ("it's not extracted from the headers"). Before this the
+// handler had no sender authentication whatsoever.
+//
+// We never DROP unauthenticated mail — a false positive here silently loses a
+// real customer. Instead an unauthenticated sender is annotated in the stored
+// body (`[unauthenticated-sender] spf=… dkim=… dmarc=…`) and deprioritised, and
+// gets NO auto-ack: replying to a party we could not authenticate is how a
+// forged `From:` turns us into a backscatter amplifier.
+//
+// Threat-model honesty: this is defence in depth, not the gate — the path
+// secret is the gate, and whoever holds it controls the entire payload,
+// including any header. What this stops is a third party who can only send
+// MAIL to support@reply.lazynext.com with a forged `From:`. Their one free move
+// there — slipping their own `Authentication-Results: … dmarc=pass` next to the
+// receiving MTA's real one — is closed by the conflict rule in authVerdict()
+// below: a header set that disagrees with itself is never treated as a pass.
+type InboundAuth = {
+  spf: string;
+  dkim: string;
+  dmarc: string;
+  present: boolean;
+  authenticated: boolean;
+};
+
+// One mechanism's verdict across every value we were handed. More than one
+// distinct value means the header set contradicts itself, so we refuse to read
+// it as a pass rather than picking the friendliest answer.
+function authVerdict(values: string[], mech: string): string | null {
+  const seen = new Set<string>();
+  const re = new RegExp(`(?:^|[\\s;])${mech}\\s*=\\s*([a-z]+)`, "gi");
+  for (const v of values) for (const m of v.matchAll(re)) seen.add(m[1].toLowerCase());
+  if (!seen.size) return null;
+  return seen.size === 1 ? [...seen][0] : "conflicting";
+}
+
+export function inboundSenderAuth(headers: Record<string, string[]>): InboundAuth {
+  const ar = [
+    ...(headers["authentication-results"] ?? []),
+    ...(headers["arc-authentication-results"] ?? []),
+  ];
+  // Received-SPF is the fallback evidence when no Authentication-Results
+  // header survived: its leading token IS the verdict.
+  const receivedSpf = (headers["received-spf"] ?? [])
+    .map((v) => (/^\s*([a-z]+)/i.exec(v)?.[1] ?? "").toLowerCase())
+    .filter(Boolean);
+  const spf = authVerdict(ar, "spf")
+    ?? (receivedSpf.length ? (new Set(receivedSpf).size === 1 ? receivedSpf[0] : "conflicting") : null);
+  const dkim = authVerdict(ar, "dkim");
+  const dmarc = authVerdict(ar, "dmarc");
+  // Authenticated means the From: header itself is vouched for. A DMARC pass
+  // is that by definition (it enforces From alignment). ONLY WHEN NO DMARC
+  // VERDICT EXISTS AT ALL do SPF+DKIM together stand in — the practical
+  // equivalent mail clients accept for domains that publish no DMARC record.
+  // Two things are deliberately not authentication: SPF alone (it covers the
+  // envelope sender, not the From: header) and SPF+DKIM when DMARC *did* report
+  // — a failing DMARC with passing SPF+DKIM is precisely the aligned-spoof
+  // signature, so it must not be rescued by the fallback. Deliberately lenient
+  // in the one direction that matters: a customer domain with no DMARC record
+  // still gets their ack.
+  const present = !!(ar.length || receivedSpf.length);
+  const spfV = spf ?? "none";
+  const dkimV = dkim ?? "none";
+  const dmarcV = dmarc ?? "none";
+  const authenticated = dmarcV === "pass"
+    || (dmarcV === "none" && spfV === "pass" && dkimV === "pass");
+  return {
+    spf: spfV,
+    dkim: dkimV,
+    dmarc: dmarcV,
+    present,
+    authenticated,
+  };
+}
+
+// Stored-body marker, "" when the sender authenticated. When the payload
+// carried no authentication evidence at all the verdict fields would be
+// meaningless, so name that condition instead of printing three `none`s.
+export function inboundAuthMarker(a: InboundAuth): string {
+  if (a.authenticated) return "";
+  return a.present
+    ? `[unauthenticated-sender] spf=${a.spf} dkim=${a.dkim} dmarc=${a.dmarc}`
+    : "[unauthenticated-sender] no-auth-headers-present";
+}
+
 type InboundParsed = {
   id: string | null;
   from: string;
@@ -1351,6 +1443,7 @@ type InboundParsed = {
   auto: boolean;
   spamScore: number;
   ticketRef: number | null;
+  auth: InboundAuth;
 };
 
 export function parseInboundItem(item: Record<string, unknown>): InboundParsed {
@@ -1372,23 +1465,36 @@ export function parseInboundItem(item: Record<string, unknown>): InboundParsed {
     || pick(item, "RawTextBody", "TextBody", "rawTextBody")
     || html.replace(/<[^>]+>/g, " ")
   ).replace(/\s+/g, " ").trim().slice(0, 8000);
+  // Brevo sends `Headers` as name → string when the header appears once and
+  // name → string[] when it repeats (documented), so collect every value:
+  // the auth headers must not be flattened to the string "a,b" or the last
+  // duplicate silently wins.
   const headers = (() => {
     const h = item.Headers ?? item.headers;
-    const out: Record<string, string> = {};
-    if (Array.isArray(h))
-      for (const e of h) {
-        const n = String((e as Record<string, unknown>)?.Name ?? (e as Record<string, unknown>)?.name ?? "").toLowerCase();
-        const v = String((e as Record<string, unknown>)?.Value ?? (e as Record<string, unknown>)?.value ?? "");
-        if (n) out[n] = v;
+    const out: Record<string, string[]> = {};
+    const add = (rawName: unknown, rawValue: unknown) => {
+      const n = String(rawName ?? "").trim().toLowerCase();
+      if (!n) return;
+      const vals = Array.isArray(rawValue) ? rawValue : [rawValue];
+      for (const v of vals) {
+        if (v == null) continue;
+        const s = String(v).trim();
+        if (s) (out[n] ??= []).push(s);
       }
+    };
+    if (Array.isArray(h))
+      for (const e of h)
+        add((e as Record<string, unknown>)?.Name ?? (e as Record<string, unknown>)?.name,
+            (e as Record<string, unknown>)?.Value ?? (e as Record<string, unknown>)?.value);
     else if (h && typeof h === "object")
-      for (const [k, v] of Object.entries(h as Record<string, unknown>)) out[k.toLowerCase()] = String(v);
+      for (const [k, v] of Object.entries(h as Record<string, unknown>)) add(k, v);
     return out;
   })();
+  const h1 = (n: string) => headers[n]?.[0] ?? "";
   const auto =
     /mailer[-_.]?daemon|postmaster|no[-_.]?reply|donotreply|bounce/i.test(from)
-    || (!!headers["auto-submitted"] && headers["auto-submitted"] !== "no")
-    || /^(bulk|list|junk)$/i.test(headers["precedence"] ?? "");
+    || (!!h1("auto-submitted") && h1("auto-submitted") !== "no")
+    || /^(bulk|list|junk)$/i.test(h1("precedence"));
   const ref = /\[#(\d{1,9})\]/.exec(subject);
   const rawSpam = item.SpamScore ?? item.spamScore;
   return {
@@ -1399,13 +1505,17 @@ export function parseInboundItem(item: Record<string, unknown>): InboundParsed {
     auto,
     spamScore: typeof rawSpam === "number" && isFinite(rawSpam) ? rawSpam : Number(rawSpam) || 0,
     ticketRef: ref ? Number(ref[1]) : null,
+    auth: inboundSenderAuth(headers),
   };
 }
 
+// Unauthenticated mail is never skipped — it is stored, marked, and floored to
+// low priority so a human sees it without it outranking authenticated mail.
 export function classifyInbound(p: InboundParsed): { action: "skip" | "thread" | "ticket"; priority: string } {
   if (!p.from.includes("@") || p.auto) return { action: "skip", priority: "normal" };
-  if (p.ticketRef != null) return { action: "thread", priority: "normal" };
-  return { action: "ticket", priority: p.spamScore >= 5 ? "low" : "normal" };
+  const low = p.spamScore >= 5 || !p.auth.authenticated;
+  if (p.ticketRef != null) return { action: "thread", priority: low ? "low" : "normal" };
+  return { action: "ticket", priority: low ? "low" : "normal" };
 }
 
 export async function handleBrevoInbound(
@@ -1425,6 +1535,10 @@ export async function handleBrevoInbound(
     const p = parseInboundItem(raw);
     const d = classifyInbound(p);
     if (d.action === "skip") { results.push({ from: p.from, skipped: true }); continue; }
+    // Provenance marker + the skip-ack condition. Recorded for every mail we
+    // store; "" for an authenticated sender, so their ticket is unchanged.
+    const authMark = inboundAuthMarker(p.auth);
+    const storedBody = authMark ? `${authMark}\n${p.body}`.slice(0, 20000) : p.body;
     // Dedup before the write: Brevo retries a non-2xx webhook, so an
     // at-least-once delivery must not mint duplicate tickets.
     if (p.id) {
@@ -1438,30 +1552,43 @@ export async function handleBrevoInbound(
         .bind(ticketId).first<{ id: number }>().catch(() => null);
       if (hit) {
         await env.DB.prepare(
-          "UPDATE support_tickets SET body = substr(body || '\n\n--- reply ' || datetime('now') || ' ---\n' || ?, 1, 20000), status = 'open', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
-        ).bind(p.body, ticketId).run();
+          "UPDATE support_tickets SET body = substr(body || '\n\n--- reply ' || datetime('now') || ' ---\n' || ?, 1, 20000), status = 'open', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), priority = CASE WHEN ? = 'low' THEN 'low' ELSE priority END WHERE id = ?",
+        ).bind(storedBody, d.priority, ticketId).run();
       } else ticketId = null;
     }
     if (ticketId == null) {
       const res = await env.DB.prepare(
         "INSERT INTO support_tickets (subject, email, body, status, priority) VALUES (?, ?, ?, 'open', ?)",
-      ).bind(p.subject || "(no subject)", p.from, p.body, d.priority).run();
+      ).bind(p.subject || "(no subject)", p.from, storedBody, d.priority).run();
       ticketId = Number(res.meta.last_row_id);
       // One ack, carrying the thread tag — a reply to it lands in the
       // thread branch and gets no ack of its own. Reply-To routing into the
       // inbound domain only happens once config:inbound_addr is set.
-      await brevoSend(
-        env, p.from,
-        `Re: ${p.subject.slice(0, 120) || "your message"} [#${ticketId}]`,
-        `<p>Thanks for writing in — this is ticket <b>#${ticketId}</b>. An agent is on it; replying to this email adds to the thread.</p>`,
-        undefined, undefined, `ticket:${ticketId}`,
-      );
+      //
+      // Only an AUTHENTICATED sender is acked: auto-replying to a party whose
+      // From: we could not verify is how a forged address turns this mailbox
+      // into a backscatter amplifier. The ticket is still created above.
+      if (p.auth.authenticated) {
+        await brevoSend(
+          env, p.from,
+          `Re: ${p.subject.slice(0, 120) || "your message"} [#${ticketId}]`,
+          `<p>Thanks for writing in — this is ticket <b>#${ticketId}</b>. An agent is on it; replying to this email adds to the thread.</p>`,
+          undefined, undefined, `ticket:${ticketId}`,
+        );
+      }
     }
     processed++;
-    results.push({ from: p.from, ticket: ticketId, threaded: d.action === "thread" });
+    results.push({
+      from: p.from, ticket: ticketId, threaded: d.action === "thread",
+      authenticated: p.auth.authenticated, acked: p.auth.authenticated && d.action !== "thread",
+      ...(authMark ? { auth_mark: authMark } : {}),
+    });
     await publishToBus(
       env, ctx, "support.inbound",
-      JSON.stringify({ from: p.from, subject: p.subject, ticket_id: ticketId, threaded: d.action === "thread" }),
+      JSON.stringify({
+        from: p.from, subject: p.subject, ticket_id: ticketId, threaded: d.action === "thread",
+        authenticated: p.auth.authenticated, ...(authMark ? { auth_mark: authMark } : {}),
+      }),
     ).catch(() => {});
   }
   return json({ ok: true, processed, results });
