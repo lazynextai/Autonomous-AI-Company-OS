@@ -106,3 +106,8 @@ never in the CHECKS set, so these redirects cannot raise health false-alarms.
 Search Console (submitted 2026-11-06). It now 301s, so Google keeps fetching a host it gets nothing
 useful from, and the entry keeps advertising blog-host URLs that redirect to the apex. Removing the
 sitemap property is a signed-in GSC action and is **not done**.
+
+- **Penpot nginx noindex overrides** — same class of problem: `penpot.lazynext.com` gets
+  `X-Robots-Tag: noindex, nofollow` from a replaced shared nginx include (robots.txt loses to the
+  Cloudflare Managed `Allow: /`). The stack is not a git repo — copies of the five override files,
+  the mounts and the runtime-shadowing trap are in [`penpot-nginx-overrides/`](penpot-nginx-overrides/).
