@@ -107,6 +107,12 @@ Search Console (submitted 2026-11-06). It now 301s, so Google keeps fetching a h
 useful from, and the entry keeps advertising blog-host URLs that redirect to the apex. Removing the
 sitemap property is a signed-in GSC action and is **not done**.
 
+The 2026-11-29 AWS "Payment issue on your AWS account" mail (thread `1a2220cf90abbe93`) was
+**re-assessed 2026-11-30 as PHISHING, not a real bill**: spoofed sender `billing@penpoint.net.au`
+and a credential-harvest link to a random S3 object instead of the AWS console. The no-AWS-footprint
+finding is the **secondary** corroboration, not the primary reason. **Do not click, do not reply —
+delete it.** See the watch-calendar row for full detail.
+
 - **Penpot nginx noindex overrides** — same class of problem: `penpot.lazynext.com` gets
   `X-Robots-Tag: noindex, nofollow` from a replaced shared nginx include (robots.txt loses to the
   Cloudflare Managed `Allow: /`). The stack is not a git repo — copies of the five override files,
