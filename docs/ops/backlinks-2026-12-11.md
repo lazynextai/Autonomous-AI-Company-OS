@@ -50,3 +50,26 @@ All three: work done in isolated `/tmp` clones, **never** touched the shared Laz
 - a11y repo has no `LICENSE` file while npm labels it MIT — flag to founder: either add a real
   MIT LICENSE to `Lazynext-AI/accessibility-checker` (then we can claim open source) or keep the
   source-available wording used here.
+
+## Correction recorded 2026-12-11 - licence claims checked against reality
+
+Anchor: `license-claims-corrected-2026-12-11`
+
+The PR bodies said the Accessibility Checker is "source available, not open source" and did not call it MIT.
+That was the safe choice at the time, but it is now **contradicted by our own marketing page**, so one of the
+two has to change. Verified state:
+
+| Thing | Reality |
+|---|---|
+| `lazynextai/accessibility-checker` LICENSE file | **404 - does not exist** |
+| GitHub `licenseInfo` on that repo | **null** |
+| npm `@lazynext/accessibility-checker@1.0.0` | declares **MIT** |
+| `marketing/public/index.html:167` (Slop Checker blurb) | says "free and **MIT licensed**" - and that one **is** true (`ai-slop-checker/LICENSE` is a real MIT text, founder-authorised 2026-11-19) |
+
+So the slop-checker MIT claim is accurate and needs no change. The **accessibility checker** is the mismatch:
+npm says MIT, the repo ships no licence, and the site does not claim MIT for it. Do not widen the MIT claim to
+the accessibility checker in any future listing or PR until a real `LICENSE` file is added to
+`lazynextai/accessibility-checker` **and** the founder confirms that is the intended licence - adding a licence
+is a business/legal decision, not a cleanup task, and it is irreversible in practice once published.
+
+No PR edit is needed for this: both a11y PRs used the correct source-available wording.
