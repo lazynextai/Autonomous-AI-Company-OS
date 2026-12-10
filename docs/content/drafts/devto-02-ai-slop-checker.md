@@ -64,7 +64,7 @@ curl -s https://slop.lazynext.com/scan \
   -d '{"text":"Paste the draft you want checked here."}'
 ```
 
-The hosted version at [slop.lazynext.com](https://slop.lazynext.com) also exposes the same engine over MCP if you want to wire it into an agent. The project is on [GitHub as `Lazynext-AI/ai-slop-checker`](https://github.com/Lazynext-AI/ai-slop-checker) and on [npm as `@lazynext/ai-slop-checker`](https://www.npmjs.com/package/@lazynext/ai-slop-checker).
+The hosted version at [slop.lazynext.com](https://slop.lazynext.com) also exposes the same engine over MCP if you want to wire it into an agent. The project lives in [the `ai-slop-checker/` directory of our main repo](https://github.com/lazynextai/Autonomous-AI-Company-OS) and is on [npm as `@lazynext/ai-slop-checker`](https://www.npmjs.com/package/@lazynext/ai-slop-checker).
 
 ## The limit we keep restating
 
