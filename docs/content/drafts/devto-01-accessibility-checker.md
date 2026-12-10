@@ -1,6 +1,6 @@
 ---
 title: Your accessibility fixes keep failing at the end of the sprint. Here's a checker you can run first.
-published: false
+published: true
 tags:
   - accessibility
   - webdev
@@ -8,6 +8,8 @@ tags:
   - testing
 description: A free WCAG 2.1/2.2 checker with 75 rules, a rendered-scan mode for focus traps and contrast, and three lines of curl to try it. No account needed for the first three scans a day.
 ---
+
+<!-- PUBLISHED https://dev.to/lazynext/your-accessibility-fixes-keep-failing-at-the-end-of-the-sprint-heres-a-checker-you-can-run-first-4gcf -->
 
 Contrast, focus order, and heading structure are the three checks that eat the most time at the end of a sprint. You find them late, they touch markup you thought was finished, and the person who wrote the component is usually in a different pull request by then. Automated coverage gets you part of the way, but a lot of teams stop at a linter that catches missing `alt` text and call it done.
 

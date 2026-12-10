@@ -1,6 +1,6 @@
 ---
 title: We wrote a checker for AI slop, then ran it on our own marketing site
-published: false
+published: true
 tags:
   - ai
   - writing
@@ -8,6 +8,8 @@ tags:
   - webdev
 description: A deterministic scanner for AI writing tells, with a published pattern list and five named sources. Here is what it flags, what it cannot judge, and how it handled our own blog.
 ---
+
+<!-- PUBLISHED https://dev.to/lazynext/we-wrote-a-checker-for-ai-slop-then-ran-it-on-our-own-marketing-site-32e9 -->
 
 AI-generated copy has picked up a recognizable accent. Certain words show up again and again. Sentences have a particular rhythm. Openings clear their throat before saying anything. Reviews of AI writing tools mention these patterns constantly, and most reviewers judge them by reading and reacting.
 
@@ -52,8 +54,8 @@ The drafts for this post were run through the same engine before publication. Th
 Scan a file:
 
 ```bash
-npm i -g @lazynext/ai-slop-checker
-slop-checker scan --file your-draft.md
+npm i @lazynext/ai-slop-checker
+node node_modules/@lazynext/ai-slop-checker/api/cli.js --file your-draft.md
 ```
 
 Or point the hosted version at a string:
