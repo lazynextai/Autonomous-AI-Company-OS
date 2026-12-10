@@ -1,9 +1,9 @@
 ---
 title: "75 rules, and the three WCAG failures a static scan cannot see"
-published: false
+published: true
 description: "We published our full ruleset as JSON. Here is what the 75 checks cover, and the three rendered-pass rules that catch breakage no markup linter will find."
 tags:
-  - accessibility
+  - a11y
   - wcag
   - webdev
   - frontend

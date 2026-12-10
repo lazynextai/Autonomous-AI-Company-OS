@@ -1,6 +1,6 @@
 ---
 title: "279 writing patterns, 27 categories: what our slop checker flags that an editor might miss"
-published: false
+published: true
 description: "We published the full pattern corpus behind the Lazynext AI Slop Checker. The real category counts, read straight from the published corpus, and what each one catches."
 tags:
   - ai
