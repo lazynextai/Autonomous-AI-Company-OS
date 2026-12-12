@@ -2,51 +2,59 @@
 
 Anchor: `license-decision-2026-12-12`
 
-Checked ~23:11–23:20 IST. Read-only on the product repo. No LICENSE file
-was added. npm was not republished. Protected files were not touched.
+Earlier the same day (~23:11–23:20 IST) this note recorded a hold: no
+founder MIT authorization was on file, so no LICENSE was added.
+
+**Founder choice (later 2026-12-12):** add a real MIT LICENSE to
+`lazynextai/accessibility-checker` so the existing npm MIT claim is true.
 
 ## Decision
 
-**Do not add a LICENSE to `lazynextai/accessibility-checker`.** No prior
-founder authorization exists that this product is MIT. Adding a licence is
-a business/legal call, and this run did not find that call on file.
+**Add MIT.** Copyright: UNITED GLOBAL VENTURES PRIVATE LIMITED, year 2026.
 
-The 2026-12-11 note already said the same thing: do not widen an MIT claim
-to the accessibility checker until a real LICENSE is added **and** the
-founder confirms that is the intended licence
-(`docs/ops/backlinks-2026-12-11.md`).
+LICENSE URL:
+https://github.com/lazynextai/accessibility-checker/blob/main/LICENSE
 
-## What was searched
+Raw text:
+https://raw.githubusercontent.com/lazynextai/accessibility-checker/main/LICENSE
 
-| Source | Result |
+Product commit on `main`:
+https://github.com/lazynextai/accessibility-checker/commit/4a0b5dcd940d448156dc57688f68a56fdb5a3281
+
+Live check after the push: raw LICENSE returns HTTP 200 and the standard
+MIT text; GitHub `license` is `MIT`; blob page returns HTTP 200.
+
+The product README had no source-available claim, so it was left unchanged.
+Protected files were not touched. `package.json` was not edited. npm was
+**not** republished (`@lazynext/accessibility-checker@1.0.0` remains the
+registry version, last modified 2026-10-08T09:31:54.037Z, license field MIT).
+
+## What was searched (pre-choice hold)
+
+| Source | Result at hold time |
 | --- | --- |
 | `AGENTS.md` | No MIT authorization for the accessibility checker |
-| `docs/` including founder briefings, watch calendar, backlinks note | No founder MIT authorization for this product. `docs/ops/backlinks-2026-12-11.md` records the mismatch and leaves the licence undecided |
-| `ai-slop-checker/LICENSE` and `ai-slop-checker/docs/PRODUCT-STATE-2026-11-19.md` | Founder authorized MIT for the **AI Slop Checker** on 2026-11-19. That authorization is product-specific and does not transfer |
-| Git history on this monorepo | `dc6ee9f` pins the claim that the a11y repo has no LICENSE and npm says MIT. No commit records a founder MIT call for the checker |
-| Product checkout `products/accessibility-checker` | No `LICENSE` in HEAD. Root `package.json` is `private: true` with **no** `license` field. `sdk/js/package.json` declares `"license": "MIT"` |
-| GitHub `lazynextai/accessibility-checker` | Contents API for `LICENSE` → **404**. Repo `license` → **null**. Browser: “The main branch of accessibility-checker does not contain the path LICENSE.” Raw `LICENSE` → 404 |
+| `docs/` including founder briefings, watch calendar, backlinks note | No founder MIT authorization for this product. `docs/ops/backlinks-2026-12-11.md` records the mismatch and left the licence undecided |
+| `ai-slop-checker/LICENSE` and `ai-slop-checker/docs/PRODUCT-STATE-2026-11-19.md` | Founder authorized MIT for the **AI Slop Checker** on 2026-11-19. That authorization is product-specific and did not transfer by itself |
+| Git history on this monorepo | `dc6ee9f` pins the claim that the a11y repo had no LICENSE and npm said MIT |
+| Product checkout `products/accessibility-checker` | At hold time, no `LICENSE` in HEAD. Root `package.json` is `private: true` with **no** `license` field. `sdk/js/package.json` declares `"license": "MIT"` |
+| GitHub `lazynextai/accessibility-checker` | At hold time: Contents API for `LICENSE` → **404**. Repo `license` → **null**. Raw `LICENSE` → 404 |
 | npm `@lazynext/accessibility-checker@1.0.0` | Registry `license` field **MIT**. Public npm page sidebar: License MIT. Package has no README |
-| Mailbox search | Gmail MCP returned unrelated inbox traffic for MIT/LICENSE queries; no founder MIT authorization for this product turned up in repo docs or git |
+| Mailbox search | Gmail MCP returned unrelated inbox traffic for MIT/LICENSE queries; the hold found no founder MIT authorization in repo docs or git |
 
-## Live mismatch, unchanged
+## Live state after the founder choice
 
-| Surface | Live state 2026-12-12 |
+| Surface | Live state after LICENSE push |
 | --- | --- |
-| GitHub repo LICENSE | absent |
-| GitHub `license` | `null` |
-| npm `@lazynext/accessibility-checker` | MIT label on 1.0.0 |
-| Product root `package.json` | no license field |
+| GitHub repo LICENSE | present, MIT |
+| GitHub `license` | `MIT` |
+| npm `@lazynext/accessibility-checker` | MIT label on 1.0.0 (unchanged; not republished) |
+| Product root `package.json` | no license field (protected; not edited) |
 | SDK `sdk/js/package.json` | MIT label |
-
-The npm MIT label is a published metadata field. It is not a LICENSE file
-and it is not a founder authorization. Listings stay on the conservative
-wording: source-available, not open source, until the founder names a
-licence for this product.
 
 ## Not done
 
-- No LICENSE added in the product repo (worktree or otherwise)
 - No npm republish
 - No `package.json` edit (protected)
-- No claim that the accessibility checker is MIT
+- No README edit (no source-available sentence to correct)
+- Directory listings that still say source-available were not rewritten in this step
