@@ -115,3 +115,55 @@ def test_audience_and_copy_mentions_survive() -> None:
         "Add scan metrics to the existing dashboard",
     ):
         assert infeasible_task_reason(desc) is None, desc
+
+
+def test_marketing_strategy_essay_class_dies() -> None:
+    # Audit 2026-12-11 rows 3/11, 6/12, 7/13: near-duplicate strategy essays.
+    # Deliverable-gated — create/write verb adjacent to the strategy/research
+    # noun. Verb-less titles ("Marketing strategy to reach 1000 users") are
+    # left to the phantom-completion gate rather than a bare-noun kill.
+    for desc in (
+        "Create a strategy to increase brand visibility and user acquisition",
+        "Develop a marketing strategy to reach 1000 users",
+        "Write market research on competitors and trends",
+        "Draft a brand visibility strategy for user acquisition",
+        "Produce market research: competitors and trends",
+        "Create marketing strategy to reach 1000 users",
+        "Write a content strategy to increase brand visibility",
+    ):
+        assert infeasible_task_reason(desc) == "marketing-strategy-essay", desc
+
+
+def test_sales_outreach_targeting_accessibility_survives() -> None:
+    # Live work the kill-list must not eat. Bare strategy/research nouns
+    # without a create-class verb also survive at insert.
+    for desc in (
+        "sales outreach targeting accessibility",
+        "Create a sales outreach campaign targeting accessibility consultants",
+        "Write personalized outreach emails targeting accessibility leads",
+        "competitor analysis for accessibility checker",
+        "Marketing strategy to reach 1000 users",
+        "Brand visibility & user acquisition",
+        "Market research: competitors & trends",
+        "Improve SEO to increase visibility",
+        "Create newsletter content for existing customers",
+        "Analyze brand visibility and user acquisition channels",
+    ):
+        assert infeasible_task_reason(desc) is None, desc
+
+
+def test_marketing_strategy_essay_pattern_mirrored_in_worker() -> None:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    worker = (root / "worker/src/index.ts").read_text()
+    cto = (root / "agents/strategic/cto_agent.py").read_text()
+    assert '["marketing-strategy-essay"' in worker
+    assert '("marketing-strategy-essay"' in cto
+    marker = "marketing[\\s-]?strateg"
+    assert marker in worker
+    assert marker in cto
+    # Deliverable-gated: the class requires a create/write verb, never a
+    # bare noun like brand visibility or market research on its own.
+    assert "build|create|develop|draft|write" in worker
+    assert "build|create|develop|draft|write" in cto

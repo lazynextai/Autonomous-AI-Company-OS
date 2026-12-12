@@ -1104,6 +1104,15 @@ const INFEASIBLE_TASK_PATTERNS: [string, RegExp][] = [
   // attempts (24 in 7d). Building the product is a business decision, same
   // class as the 508 crosswalk deferral; kill at insert to save the cycle.
   ["launchdeck scaffold", /\blaunch[\s-]?deck\b/i],
+  // Strategy-essay churn (audit 2026-12-11 rows 3/11, 6/12, 7/13): near-
+  // duplicate "brand visibility / reach 1000 users / market research"
+  // paraphrases kept respawning as completed prose. Deliverable-gated —
+  // a create/write verb must sit next to the strategy/research noun.
+  // Bare "brand visibility" or "market research" is NOT a kill; "sales
+  // outreach targeting accessibility" and "competitor analysis for
+  // accessibility checker" must survive. Verb-less titles still fail
+  // later at the phantom-completion gate rather than at insert.
+  ["marketing-strategy-essay", /\b(build|create|develop|draft|write|produce|outline|design|prepare|craft|launch|publish)\w*\b[^,.;]{0,40}\b(?:marketing[\s-]?strateg(?:y|ies)|brand[\s-]?strateg(?:y|ies)|growth[\s-]?strateg(?:y|ies)|content[\s-]?strateg(?:y|ies)|user[\s-]?acquisition(?:[\s-]?strateg(?:y|ies))?|brand[\s-]?visibility(?:[\s-]?strateg(?:y|ies))?|market[\s-]?research)\b/i],
 ];
 function infeasibleTaskReason(desc: string): string | null {
   for (const [label, pat] of INFEASIBLE_TASK_PATTERNS) if (pat.test(desc)) return label;

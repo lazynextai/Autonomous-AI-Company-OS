@@ -60,6 +60,46 @@ _ARTIFACT_EVIDENCE_RE = re.compile(
     r"\[Files written:|\[Committed to git\]|\[Pushed to remote\]|git_branch"
 )
 
+# Unfilled fill-in slots in a "successful" result mean the copy was never
+# finished — finished work never ships literal [Insert CTA button] /
+# [Insert social media links] / [TODO] / [Your … here]. Auto-fail regardless
+# of write evidence: a committed file that still carries placeholders is
+# unfinished copy, not a completion. Audit 2026-12-11: 6/15 completed rows
+# still contained these slots.
+_PLACEHOLDER_RE = re.compile(
+    r"\[(?:Insert\b[^\]\n]{0,80}|TODO\b[^\]\n]{0,40}|Your\b[^\]\n]{0,60}\bhere|"
+    r"CTA(?:\s+button)?|Social media links|Forum link)\]",
+    re.IGNORECASE,
+)
+
+# A2 write-evidence gate. Create/build/publish/launch/write tasks (and the
+# close synonyms develop/produce/draft/ship) must not complete on prose
+# alone — a knowledge-base outline or strategy essay with no
+# [Files written:] / git markers is a phantom even when it never says
+# "we shipped". conduct/outline also require write evidence unless the
+# description is a genuine analysis/review/investigate/measure/security-
+# review task, whose deliverable may be a written review. Short operational
+# acknowledgements ("Done.", "Queued.") are not deliverable claims.
+_CREATE_VERB_RE = re.compile(
+    r"\b(?:create|build|publish|launch|write|develop|produce|draft|ship)"
+    r"(?:s|ed|ing|es)?\b",
+    re.IGNORECASE,
+)
+_CONDUCT_OUTLINE_RE = re.compile(
+    r"\b(?:conduct|outline)(?:s|ed|ing|es)?\b",
+    re.IGNORECASE,
+)
+_ANALYSIS_TASK_RE = re.compile(
+    r"\b(analy[sz]e|review|investigate|measure)\w*\b|\bsecurity[\s-]?review\b",
+    re.IGNORECASE,
+)
+_OPERATIONAL_ACK_RE = re.compile(
+    r"^(?:ok(?:ay)?|done|acknowledged|ack|queued|scheduled|skipped|"
+    r"no[- ]op|no action(?: taken)?|nothing to (?:do|change)|"
+    r"already (?:done|complete|completed))\b.{0,80}$",
+    re.IGNORECASE | re.DOTALL,
+)
+
 
 class TaskResult(BaseModel):
     """Task execution result."""
@@ -349,18 +389,34 @@ class BaseAgent(ABC):
                     # protected-skipped) so the task retries instead of
                     # "completing" with nothing shipped.
                     await self.post_task_hook(task, result)
-                if result.success and self._phantom_artifact_claim(result):
-                    # Claims file artifacts but nothing was written or
-                    # committed — recording `completed` would mint a phantom
-                    # row. Veto so it retries; a transient miss (parse slip,
-                    # one-off veto) can still ship on a later attempt, while
-                    # persistent phantoms exhaust attempts and die as
+                if result.success and self._unfilled_placeholder(result):
+                    # Literal fill-in slots mean the deliverable was never
+                    # finished. Do not land as completed even if a later
+                    # hook appended write evidence — unfinished copy is
+                    # unfinished copy.
+                    result.success = False
+                    result.error = (
+                        "phantom_completion: result contains unfilled "
+                        "placeholders ([Insert …] / [TODO] / [Your … here]) "
+                        "and is not a finished deliverable"
+                    )
+                if result.success and self._phantom_artifact_claim(
+                    result, task.description
+                ):
+                    # Claims file artifacts, or a create/publish/conduct
+                    # task returned prose with nothing written or committed —
+                    # recording `completed` would mint a phantom row. Veto so
+                    # it retries; a transient miss (parse slip, one-off veto)
+                    # can still ship on a later attempt, while persistent
+                    # phantoms exhaust attempts and die as
                     # `failed`/`infeasible:` via the deterministic-veto path.
                     result.success = False
                     result.error = (
                         "phantom_completion: result claims file artifacts "
-                        "(File: markers / code blob / PR link) but write_code "
-                        "produced no files_written or git evidence"
+                        "(File: markers / code blob / PR link) or a "
+                        "create/build/publish/launch task returned prose "
+                        "without write evidence; write_code produced no "
+                        "files_written or git evidence"
                     )
                 if result.success:
                     self._injected_context = ""
@@ -471,16 +527,53 @@ class BaseAgent(ABC):
         return any(m in error.lower() for m in _DETERMINISTIC_VETO_MARKERS)
 
     @staticmethod
-    def _phantom_artifact_claim(result: TaskResult) -> bool:
-        """Result asserts a file deliverable that never touched disk or git."""
+    def _unfilled_placeholder(result: TaskResult) -> bool:
+        """True when a result still carries fill-in slots from unfinished copy."""
+        return bool(_PLACEHOLDER_RE.search(result.output or ""))
+
+    @staticmethod
+    def _phantom_artifact_claim(result: TaskResult, description: str = "") -> bool:
+        """Result asserts a file deliverable that never touched disk or git.
+
+        Also true when a create/build/publish/launch/write task (or a
+        conduct/outline deliverable that is not an analysis review) returns
+        prose with no write evidence. Analysis/review/investigate/
+        security-review/measure tasks whose description has no create-class
+        verb may still complete as prose. Short operational acknowledgements
+        are not treated as phantom deliverables. Write evidence always wins
+        for this check.
+        """
         out = result.output or ""
         if not out or _ARTIFACT_EVIDENCE_RE.search(out):
             return False
-        return bool(
+        if (
             out.lstrip().startswith("```")
             or _ARTIFACT_CLAIM_RE.search(out)
             or _PR_CLAIM_RE.search(out)
-        )
+        ):
+            return True
+        if BaseAgent._short_operational_ack(out):
+            return False
+        return BaseAgent._create_task_requires_write(description or "")
+
+    @staticmethod
+    def _short_operational_ack(output: str) -> bool:
+        """True for a brief status line, not a prose deliverable."""
+        text = " ".join((output or "").split())
+        return bool(text) and len(text) <= 80 and bool(_OPERATIONAL_ACK_RE.match(text))
+
+    @staticmethod
+    def _create_task_requires_write(description: str) -> bool:
+        """Create-class tasks need write evidence; analysis reviews do not."""
+        if not description:
+            return False
+        if _CREATE_VERB_RE.search(description):
+            return True
+        if _CONDUCT_OUTLINE_RE.search(description) and not _ANALYSIS_TASK_RE.search(
+            description
+        ):
+            return True
+        return False
 
     async def on_success(self, task: TaskMessage, result: TaskResult) -> None:
         """Handle successful task completion."""
