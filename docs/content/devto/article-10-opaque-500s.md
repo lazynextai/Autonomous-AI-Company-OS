@@ -1,6 +1,6 @@
 ---
 title: "A 500 is a lie: making a Worker tell callers they sent bad input"
-published: false
+published: true
 description: "A recurring 500 burst in our fleet log turned out to be one malformed request rendered as a server fault. Here is the validation layer that turned it into a 400 naming the field, and the rule it encodes."
 tags: cloudflare, typescript, debugging, api
 ---
