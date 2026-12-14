@@ -1356,10 +1356,14 @@ export async function handleBrevoWebhook(
 // how a dropped customer message went unseen for weeks.
 //
 // Sender authentication (2026-11-30): Brevo's inbound-parse payload carries the
-// message's COMPLETE raw header set in `Headers` — documented at
-// developers.brevo.com/docs/inbound-parse-webhooks as a name → string|string[]
-// map, so a single `Authentication-Results` arrives as a string and a repeated
-// one (e.g. `Received`) as an array. `Authentication-Results`,
+// message's COMPLETE raw header set in `Headers`. The doc's "string or []string"
+// wording describes the array ELEMENTS, not the container: in the sample payload
+// `Headers` is a name → value(s) object, and a value is a string when the header
+// appears once and a string[] when it repeats (e.g. `Received`). We also accept
+// an array of full `"Name: value"` lines, because reading the container as the
+// wrong shape is exactly how `dmarc=pass` went unseen on every real mail
+// (docs/ops/inbound-ack-gap-2026-12-14.md) — `normalizeInboundHeaders` below is
+// the one place that knows the shapes. `Authentication-Results`,
 // `ARC-Authentication-Results`, `Received-SPF` and `DKIM-Signature` therefore
 // all reach us intact; `Spam.Score` is rspamd-computed and is explicitly NOT a
 // sender-auth verdict ("it's not extracted from the headers"). Before this the
@@ -1395,6 +1399,57 @@ function authVerdict(values: string[], mech: string): string | null {
   for (const v of values) for (const m of v.matchAll(re)) seen.add(m[1].toLowerCase());
   if (!seen.size) return null;
   return seen.size === 1 ? [...seen][0] : "conflicting";
+}
+
+// ONE place that knows the shapes `Headers` arrives in, so no consumer ever
+// reads the raw container. Produces name → values (lowercased names, arrival
+// order, repeats kept as separate values):
+//   1. array of full header lines — `["Authentication-Results: mx; dmarc=pass …",
+//      "DKIM-Signature: v=1; …"]`. The REAL Brevo shape on the wire, and the one
+//      the old `Object.entries()` read as keys "0","1","2" — so every inbound
+//      mail logged `no-auth-headers-present` while the pass sat in `headers["0"]`.
+//   2. object with string values — name → "value" (documented single header).
+//   3. object with array values — name → ["v1","v2"] (documented repeat).
+//   4. anything else (missing/null/number) — empty map, never a throw: an
+//      unreadable header block must degrade to "unauthenticated", not a 500
+//      that turns into a Brevo retry loop.
+// Line splitting takes the FIRST ": " only — DKIM `b=` payloads and ARC chains
+// carry ": " inside the value, and truncating there would silently drop the
+// `dmarc=` token that decides the verdict. A line with no ": " separator has no
+// header name to key on and is skipped.
+export function normalizeInboundHeaders(raw: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  const add = (rawName: unknown, rawValue: unknown) => {
+    const n = String(rawName ?? "").trim().toLowerCase();
+    if (!n) return;
+    const vals = Array.isArray(rawValue) ? rawValue : [rawValue];
+    for (const v of vals) {
+      if (v == null) continue;
+      const s = String(v).trim();
+      if (s) (out[n] ??= []).push(s);
+    }
+  };
+  if (Array.isArray(raw)) {
+    for (const line of raw) {
+      if (typeof line !== "string") continue;
+      const at = line.indexOf(": ");
+      // A line ending in ":" with nothing after it (rare, but real header
+      // blocks have empty headers) still names the header; keep it as "".
+      const sep = at >= 0 ? at : (line.endsWith(":") ? line.length - 1 : -1);
+      if (sep < 0) continue;
+      add(line.slice(0, sep), line.slice(sep + (at >= 0 ? 2 : 1)));
+    }
+  } else if (raw && typeof raw === "object") {
+    // An entry that is itself a {Name, Value} object (some relay rewrites) is
+    // honoured too; anything else is a name → value(s) map.
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      const o = v as Record<string, unknown> | null;
+      if (o && typeof o === "object" && !Array.isArray(o) && ("Name" in o || "Value" in o))
+        add(o.Name ?? o.name, o.Value ?? o.value);
+      else add(k, v);
+    }
+  }
+  return out;
 }
 
 export function inboundSenderAuth(headers: Record<string, string[]>): InboundAuth {
@@ -1479,31 +1534,16 @@ export function parseInboundItem(item: Record<string, unknown>): InboundParsed {
     || pick(item, "RawTextBody", "TextBody", "rawTextBody")
     || html.replace(/<[^>]+>/g, " ")
   ).replace(/\s+/g, " ").trim().slice(0, 8000);
-  // Brevo sends `Headers` as name → string when the header appears once and
-  // name → string[] when it repeats (documented), so collect every value:
-  // the auth headers must not be flattened to the string "a,b" or the last
-  // duplicate silently wins.
-  const headers = (() => {
-    const h = item.Headers ?? item.headers;
-    const out: Record<string, string[]> = {};
-    const add = (rawName: unknown, rawValue: unknown) => {
-      const n = String(rawName ?? "").trim().toLowerCase();
-      if (!n) return;
-      const vals = Array.isArray(rawValue) ? rawValue : [rawValue];
-      for (const v of vals) {
-        if (v == null) continue;
-        const s = String(v).trim();
-        if (s) (out[n] ??= []).push(s);
-      }
-    };
-    if (Array.isArray(h))
-      for (const e of h)
-        add((e as Record<string, unknown>)?.Name ?? (e as Record<string, unknown>)?.name,
-            (e as Record<string, unknown>)?.Value ?? (e as Record<string, unknown>)?.value);
-    else if (h && typeof h === "object")
-      for (const [k, v] of Object.entries(h as Record<string, unknown>)) add(k, v);
-    return out;
-  })();
+  // `Headers` arrives in several shapes (see normalizeInboundHeaders) — the
+  // array-of-lines form is what Brevo actually sends, and reading it as a map
+  // is the defect this fixes. Every value is collected: the auth headers must
+  // not be flattened to the string "a,b" or the last duplicate silently wins.
+  const headers = normalizeInboundHeaders(item.Headers ?? item.headers);
+  // Observability the diagnosis asked for: the NAMES only — values carry DKIM
+  // signatures and recipient addresses — so a wrong-shape regression can never
+  // again hide behind a `no-auth-headers-present` marker with no trace of what
+  // actually arrived. One line per mail.
+  console.log(`inbound header keys=${Object.keys(headers).join(",") || "(none)"}`);
   const h1 = (n: string) => headers[n]?.[0] ?? "";
   // Why this mail is not a ticket, null when it is one. The SET of skipped mail
   // is exactly what the old single `auto` boolean covered — only the label is
