@@ -7,6 +7,7 @@ sync.
 """
 
 import re
+import time
 import urllib.parse
 from typing import Any
 
@@ -51,15 +52,31 @@ def _ddg_lite(html: str, n: int) -> list[dict[str, Any]]:
     ]
 
 
+# Serper is a paid proxy. When the account runs dry every call still costs a
+# full round-trip and returns 400 "Not enough credits" — measured 2026-12-14:
+# 151 such calls in one day, each one a guaranteed-dead provider sitting first
+# in the cascade before a free provider got its turn. Skip it for an hour after
+# an out-of-credits answer; a top-up is picked up automatically at expiry.
+_SERPER_DRY_SECONDS = 3600
+_serper_dry_until = 0.0
+
+
 async def _search_serper(client: httpx.AsyncClient, query: str, n: int) -> list[dict[str, Any]]:
+    global _serper_dry_until
     key = get_settings().serper_api_key
     if not key:
+        return []
+    if time.monotonic() < _serper_dry_until:
         return []
     r = await client.post(
         "https://google.serper.dev/search",
         headers={"X-API-KEY": key, "Content-Type": "application/json"},
         json={"q": query, "num": n},
     )
+    if r.status_code == 402 or "not enough credits" in r.text.lower():
+        _serper_dry_until = time.monotonic() + _SERPER_DRY_SECONDS
+        logger.warning("serper_out_of_credits", pause_seconds=_SERPER_DRY_SECONDS)
+        return []
     if r.status_code != 200:
         return []
     return [
