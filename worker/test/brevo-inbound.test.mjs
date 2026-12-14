@@ -340,22 +340,104 @@ const services = (over = {}) => loadModule("services.ts", {
 
 const SECRET = "s3cret";
 
+// A stateful stand-in for the `support_tickets` table, so the no-ref threading
+// fallback is exercised against a real set of rows instead of a fixed answer.
+// Its sender lookup mirrors the shipped SQL (newest open/pending ticket from
+// that exact address, inside the bound the handler binds), and the tests ALSO
+// assert the SQL text — a fake that quietly disagreed with the query would
+// otherwise let a broken window pass here.
+//
+// `permissive` (on only for an EMPTY store, i.e. the pre-fallback tests that
+// never seeded rows and whose ids — 42, 123, 26153 — were never real) answers
+// "that ticket exists" for any id, exactly like the old stub did. A store with
+// rows is strict, so a test can prove that a deleted ticket mints a new one.
+function ticketStore(rows = [], opts = {}) {
+  let nextId = rows.reduce((m, r) => Math.max(m, r.id), 0) + 1;
+  const now = () => new Date().toISOString();
+  return {
+    rows,
+    permissive: opts.permissive ?? rows.length === 0,
+    // An empty store answers a new-ticket insert with 77, the id the
+    // pre-fallback fixtures were written against; a seeded store numbers its
+    // own rows. The row is stored either way.
+    insertId: opts.insertId ?? (rows.length === 0 ? 77 : undefined),
+    inserted: [],
+    appended: [],
+    insert({ subject, email, body, priority }) {
+      const row = {
+        id: nextId++, subject, email, body, priority, status: "open", updated_at: now(),
+      };
+      this.rows.push(row);
+      this.inserted.push(row);
+      // A test that pins the id the insert reports (the pre-fallback fixtures
+      // expect 77) can say so; the row above still lands in the store.
+      return this.insertId ?? row.id;
+    },
+    append(id, body, priority) {
+      const r = this.rows.find((x) => x.id === id);
+      if (!r) return this.permissive;
+      r.body = `${r.body}\n\n--- reply ... ---\n${body}`;
+      r.status = "open";
+      if (priority === "low") r.priority = "low";
+      r.updated_at = now();
+      this.appended.push(id);
+      return true;
+    },
+    byId(id) {
+      const r = this.rows.find((x) => x.id === id)
+        // An insert whose reported id is pinned (77) — treat it as existing.
+        ?? (id === this.insertId && this.inserted.length ? { id } : null);
+      return r ?? (this.permissive ? { id } : null);
+    },
+    // params[0] = the address, params[1] = "-<N> days".
+    findRecent(address, modifier) {
+      const days = Math.abs(Number(String(modifier).replace(/[^\d.]/g, ""))) || 0;
+      const cutoff = Date.now() - days * 86400000;
+      const want = String(address ?? "").trim().toLowerCase();
+      return this.rows
+        .filter((r) => String(r.email ?? "").trim().toLowerCase() === want)
+        .filter((r) => r.status === "open" || r.status === "pending")
+        .filter((r) => Date.parse(r.updated_at) >= cutoff)
+        .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at) || b.id - a.id)[0] ?? null;
+    },
+  };
+}
+
 // Runs one payload through the real handler with a recording transport, so we
 // can prove exactly which writes and which sends happened. `publishToBus` is
 // recorded too: a skip must be observable on `support.inbound.skipped`.
-async function runInbound(payload) {
+async function runInbound(payload, opts = {}) {
   const calls = [];
+  const store = opts.tickets ?? ticketStore();
   const db = fakeDb([
     {
-      match: "INSERT INTO support_tickets",
-      handle: (sql, params) => ({ success: true, meta: { changes: 1, last_row_id: 77 }, params }),
+      // The no-ref fallback's lookup — registered first because its statement
+      // also starts with `SELECT id FROM support_tickets`.
+      match: /support_tickets\s+WHERE\s+lower\(trim\(email\)\)/,
+      handle: (sql, params) => store.findRecent(params[0], params[1]),
     },
     {
-      match: "SELECT id FROM support_tickets",
-      handle: (sql, params) => ({ id: params[0] }),
+      match: "INSERT INTO support_tickets",
+      handle: (sql, params) => {
+        const id = store.insert({
+          subject: params[0], email: params[1], body: params[2], priority: params[3],
+        });
+        return { success: true, meta: { changes: 1, last_row_id: id }, params };
+      },
+    },
+    {
+      match: /support_tickets\s+WHERE\s+id\s*=\s*\?/,
+      handle: (sql, params) => store.byId(params[0]),
+    },
+    {
+      match: /^UPDATE support_tickets SET body/,
+      handle: (sql, params) => ({ success: store.append(params[2], params[0], params[1]) }),
     },
   ]);
-  const kv = fakeKv({ "brevo:webhook_secret": SECRET, "conn:brevo": "support@lazynext.com:fake-key" });
+  const kv = fakeKv({
+    "brevo:webhook_secret": SECRET, "conn:brevo": "support@lazynext.com:fake-key",
+    ...(opts.kv ?? {}),
+  });
   const sends = [];
   const bus = [];
   const logs = [];
@@ -374,7 +456,7 @@ async function runInbound(payload) {
       method: "POST", body: JSON.stringify(payload),
     });
     const res = await handleBrevoInbound(req, { DB: db, EPHEMERAL: kv }, fakeCtx(), `/api/v1/brevo/inbound/${SECRET}`);
-    return { status: res.status, body: await readJson(res), db, sends, bus, logs };
+    return { status: res.status, body: await readJson(res), db, sends, bus, logs, kv, store };
   } finally {
     globalThis.fetch = realFetch;
     console.log = realLog;
@@ -652,5 +734,267 @@ test("one log line names the header keys and never a value", async () => {
   assert.match(line[0], /dkim-signature/);
   assert.ok(!line[0].includes("abc: def"), "the DKIM b= payload is a signature — never logged");
   assert.ok(!line[0].includes("192.0.2.10"), "values (IPs, addresses) are never logged");
+});
+
+// --- no-ref threading fallback (ack gap doc, option (c)) --------------------
+// The subject tag is the only ref we can match exactly, and a customer who
+// replies without quoting it used to mint a second ticket and a second ack.
+// A tagless mail now folds onto the sender's newest open ticket when that
+// ticket moved inside INBOUND_THREAD_FALLBACK_DAYS, and a threaded mail is
+// never acked — the same asymmetry the [#id] path has always had.
+// Headers are ALWAYS the array-of-lines wire shape here: the map shape is what
+// hid the previous defect, so no new fixture uses it.
+const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString();
+const seed = (over = {}) => ({
+  id: 40, subject: "Login is broken", email: "user@example.com",
+  body: "the button 404s", status: "open", priority: "normal", updated_at: daysAgo(1),
+  ...over,
+});
+// A real reply: same thread, no tag anywhere in the subject.
+const replyItem = (over = {}) => item({
+  Subject: "Re: Login is broken",
+  ExtractedMarkdownMessage: "still broken on Firefox",
+  Headers: AUTH_LINES,
+  ...over,
+});
+
+test("fallback SQL keeps the 30-day bound, the open-only filter and the address match", async () => {
+  const store = ticketStore([seed()]);
+  const { db } = await runInbound({ items: [replyItem({ MessageId: "<sql-1@brevo>" })] }, { tickets: store });
+  const look = db.calls.find((c) => /lower\(trim\(email\)\)/.test(c.sql));
+  assert.ok(look, "a tagless mail must consult the sender's tickets before inserting");
+  assert.match(look.sql, /status IN \('open','pending'\)/, "a closed ticket must never absorb new mail");
+  assert.match(look.sql, /ORDER BY datetime\(updated_at\) DESC/, "newest first");
+  assert.match(look.sql, /LIMIT 1/);
+  assert.deepEqual(look.params, ["user@example.com", "-30 days"],
+    "same sender (lowercased), bounded to 30 days");
+});
+
+test("1. no-ref reply from a sender with an open ticket threads — no new ticket, zero sends", async () => {
+  const store = ticketStore([seed()]);
+  const { body, db, sends, bus, store: s } = await runInbound(
+    { items: [replyItem({ MessageId: "<fallback-open@brevo>" })] }, { tickets: store },
+  );
+  assert.equal(body.processed, 1);
+  assert.equal(body.results[0].ticket, 40, "it lands on the sender's open ticket");
+  assert.equal(body.results[0].threaded, true);
+  assert.equal(body.results[0].thread_source, "sender_recent");
+  assert.equal(body.results[0].acked, false, "a threaded reply is never acked");
+  assert.equal(s.inserted.length, 0, "no second ticket");
+  assert.deepEqual(s.appended, [40]);
+  assert.ok(!db.calls.some((c) => c.sql.includes("INSERT INTO support_tickets")));
+  assert.match(s.byId(40).body, /still broken on Firefox$/);
+  assert.equal(sends.length, 0, "ZERO sends — the loop stays bounded");
+  assert.deepEqual(bus.map((b) => b.channel), ["support.inbound"]);
+  assert.equal(bus[0].body.threaded, true);
+  assert.equal(bus[0].body.thread_source, "sender_recent",
+    "the bus must say the fallback fired, not merely that a thread happened");
+  assert.equal(bus[0].body.ticket_id, 40);
+});
+
+test("2. sender whose only ticket is CLOSED gets a new ticket, and one ack", async () => {
+  for (const status of ["closed", "resolved"]) {
+    const store = ticketStore([seed({ status })]);
+    const { body, sends, store: s } = await runInbound(
+      { items: [replyItem({ MessageId: `<fallback-${status}@brevo>` })] }, { tickets: store },
+    );
+    assert.equal(body.results[0].threaded, false, `${status} must not absorb a reply`);
+    assert.equal(body.results[0].threaded === true, false);
+    assert.equal(s.inserted.length, 1, `${status}: a finished conversation starts over`);
+    assert.notEqual(body.results[0].ticket, 40);
+    assert.equal(sends.length, 1, "authenticated new mail is acked once");
+    assert.equal(body.results[0].acked, true);
+    assert.ok(!("thread_source" in body.results[0]), "nothing threaded, no source to report");
+  }
+});
+
+test("3. the newest ticket older than the window mints a new ticket", async () => {
+  const store = ticketStore([seed({ updated_at: daysAgo(31) })]);
+  const { body, sends, store: s } = await runInbound(
+    { items: [replyItem({ MessageId: "<fallback-old@brevo>" })] }, { tickets: store },
+  );
+  assert.equal(body.results[0].threaded, false);
+  assert.equal(s.inserted.length, 1);
+  assert.equal(sends.length, 1);
+});
+
+test("3b. a ticket 29 days old still absorbs the reply — the bound is the only difference", async () => {
+  const store = ticketStore([seed({ updated_at: daysAgo(29) })]);
+  const { body, sends } = await runInbound(
+    { items: [replyItem({ MessageId: "<fallback-29@brevo>" })] }, { tickets: store },
+  );
+  assert.equal(body.results[0].ticket, 40);
+  assert.equal(body.results[0].thread_source, "sender_recent");
+  assert.equal(sends.length, 0);
+});
+
+test("4. a sender with no prior ticket is unchanged — new ticket, acked once", async () => {
+  const { body, db, sends, bus } = await runInbound(
+    { items: [replyItem({ MessageId: "<fallback-none@brevo>" })] },
+  );
+  assert.equal(body.results[0].threaded, false);
+  assert.equal(body.results[0].acked, true);
+  const ins = db.calls.find((c) => c.sql.includes("INSERT INTO support_tickets"));
+  assert.ok(ins);
+  assert.equal(sends.length, 1);
+  assert.ok(!("thread_source" in bus[0].body));
+});
+
+test("5. a [#id] reply still threads by subject and is labelled subject_ref", async () => {
+  // Regression guard for the existing path: it must not be relabelled as the
+  // fallback, even though the sender DOES have a recent open ticket.
+  const store = ticketStore([seed({ id: 42, updated_at: daysAgo(1) })]);
+  const { body, sends, bus, db } = await runInbound({
+    items: [item({ Subject: "Re: Login is broken [#42]", MessageId: "<subject-ref@brevo>" })],
+  }, { tickets: store });
+  assert.equal(body.results[0].threaded, true);
+  assert.equal(body.results[0].ticket, 42);
+  assert.equal(body.results[0].thread_source, "subject_ref");
+  assert.equal(bus[0].body.thread_source, "subject_ref");
+  assert.equal(sends.length, 0);
+  assert.ok(!db.calls.some((c) => /lower\(trim\(email\)\)/.test(c.sql)),
+    "a tagged reply never needs the sender lookup");
+});
+
+test("5b. a [#id] naming a ticket that no longer exists mints one, unlabelled", async () => {
+  const store = ticketStore([seed()]);
+  const { body, sends } = await runInbound({
+    items: [item({ Subject: "Re: Login is broken [#999]", MessageId: "<gone-ref@brevo>" })],
+  }, { tickets: store });
+  assert.equal(body.results[0].ticket, 41, "minted, not 999 and not the fallback target");
+  assert.equal(body.results[0].threaded, false);
+  assert.equal(sends.length, 1);
+});
+
+test("6. kill switch: config:inbound_thread_fallback=off mints a new ticket", async () => {
+  for (const off of ["off", "OFF", "  Off  "]) {
+    const store = ticketStore([seed()]);
+    const { body, sends, store: s } = await runInbound(
+      { items: [replyItem({ MessageId: `<kill-${off.trim()}@brevo>` })] },
+      { tickets: store, kv: { "config:inbound_thread_fallback": off } },
+    );
+    assert.equal(body.results[0].threaded, false, `"${off}" disables the fallback`);
+    assert.equal(s.inserted.length, 1);
+    assert.equal(sends.length, 1);
+  }
+});
+
+test("6b. any other value — including a missing key — leaves the fallback on", async () => {
+  for (const val of [undefined, "", "on", "1", "yes", "true"]) {
+    const store = ticketStore([seed()]);
+    const kv = val === undefined ? {} : { "config:inbound_thread_fallback": val };
+    const { body } = await runInbound(
+      { items: [replyItem({ MessageId: `<on-${String(val)}@brevo>` })] },
+      { tickets: store, kv },
+    );
+    assert.equal(body.results[0].thread_source, "sender_recent", `"${val}" leaves it enabled`);
+  }
+});
+
+test("6c. a KV read failure falls back to ENABLED (fail-open, by design)", async () => {
+  const store = ticketStore([seed()]);
+  const db = fakeDb([
+    { match: /lower\(trim\(email\)\)/, handle: () => store.findRecent("user@example.com", "-30 days") },
+    { match: "INSERT INTO support_tickets", handle: (sql, params) => ({ success: true, meta: { changes: 1, last_row_id: store.insert({ subject: params[0], email: params[1], body: params[2], priority: params[3] }) } }) },
+    { match: /support_tickets\s+WHERE\s+id\s*=\s*\?/, handle: (sql, params) => store.byId(params[0]) },
+    { match: /^UPDATE support_tickets SET body/, handle: (sql, params) => ({ success: store.append(params[2], params[0], params[1]) }) },
+  ]);
+  const sends = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    sends.push({ url: String(url), body: JSON.parse(init.body) });
+    return new Response(JSON.stringify({ messageId: "<x@brevo>" }), { status: 201, headers: { "content-type": "application/json" } });
+  };
+  const kv = fakeKv({ "brevo:webhook_secret": SECRET });
+  const get = kv.get.bind(kv);
+  kv.get = async (k) => {
+    if (k === "config:inbound_thread_fallback") throw new Error("KV unavailable");
+    return get(k);
+  };
+  try {
+    const { handleBrevoInbound } = services({ publishToBus: async () => 1 });
+    const req = new Request(`https://ai-company.lazynext.com/api/v1/brevo/inbound/${SECRET}`, {
+      method: "POST", body: JSON.stringify({ items: [replyItem({ MessageId: "<kvfail@brevo>" })] }),
+    });
+    const res = await handleBrevoInbound(req, { DB: db, EPHEMERAL: kv }, fakeCtx(), `/api/v1/brevo/inbound/${SECRET}`);
+    const out = await readJson(res);
+    assert.equal(res.status, 200, "a config outage must not fail the webhook");
+    assert.equal(out.results[0].threaded, true, "unreadable config = de-dup stays on");
+    assert.equal(out.results[0].thread_source, "sender_recent");
+    assert.equal(sends.length, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("7. unauthenticated no-ref reply threads with its marker, stays low, zero sends", async () => {
+  const store = ticketStore([seed()]);
+  const { body, sends, bus, store: s } = await runInbound({
+    items: [replyItem({
+      MessageId: "<fallback-unauth@brevo>",
+      Headers: ["Authentication-Results: mx.sendinblue.com; dkim=fail; spf=fail; dmarc=fail header.from=example.com"],
+    })],
+  }, { tickets: store });
+  assert.equal(body.results[0].authenticated, false);
+  assert.equal(body.results[0].threaded, true);
+  assert.equal(body.results[0].thread_source, "sender_recent");
+  assert.equal(body.results[0].acked, false);
+  const row = s.byId(40);
+  assert.match(row.body, /\[unauthenticated-sender\] spf=fail dkim=fail dmarc=fail\nstill broken on Firefox$/,
+    "the marker survives threading");
+  assert.equal(row.priority, "low", "priority flooring still applies to a threaded reply");
+  assert.equal(s.inserted.length, 0);
+  assert.equal(sends.length, 0, "an unauthenticated sender is never acked, threaded or not");
+  assert.equal(bus[0].body.auth_mark, "[unauthenticated-sender] spf=fail dkim=fail dmarc=fail");
+  assert.equal(bus[0].body.thread_source, "sender_recent");
+});
+
+test("8. two senders never cross-thread", async () => {
+  // B has an open ticket of their own, and A's is newer — B must land on B's.
+  const store = ticketStore([
+    seed({ id: 40, email: "user@example.com", updated_at: daysAgo(0.5) }),
+    seed({ id: 44, email: "other@customer.test", updated_at: daysAgo(2) }),
+  ]);
+  const { body, store: s } = await runInbound({
+    items: [replyItem({ MessageId: "<cross-b@brevo>", From: { Address: "Other@Customer.test" } })],
+  }, { tickets: store });
+  assert.equal(body.results[0].ticket, 44, "B threads onto B's ticket, never A's newer one");
+  assert.equal(body.results[0].thread_source, "sender_recent");
+  assert.equal(s.byId(40).body, "the button 404s", "A's ticket is untouched");
+  assert.deepEqual(s.appended, [44]);
+});
+
+test("8b. a sender with NO ticket never lands on another sender's ticket", async () => {
+  const store = ticketStore([seed({ id: 40, email: "user@example.com" })]);
+  const { body, store: s } = await runInbound({
+    items: [replyItem({ MessageId: "<cross-stranger@brevo>", From: { Address: "stranger@elsewhere.test" } })],
+  }, { tickets: store });
+  assert.equal(body.results[0].threaded, false);
+  assert.notEqual(body.results[0].ticket, 40);
+  assert.equal(s.inserted.length, 1, "the stranger gets their own ticket");
+  assert.equal(s.byId(40).body, "the button 404s");
+});
+
+test("8c. the newest of several open tickets from one sender wins", async () => {
+  const store = ticketStore([
+    seed({ id: 40, updated_at: daysAgo(9) }),
+    seed({ id: 43, updated_at: daysAgo(2) }),
+    seed({ id: 45, updated_at: daysAgo(20) }),
+  ]);
+  const { body } = await runInbound(
+    { items: [replyItem({ MessageId: "<newest@brevo>" })] }, { tickets: store },
+  );
+  assert.equal(body.results[0].ticket, 43);
+});
+
+test("a second genuine topic from the same address inside 30 days is folded in — accepted trade", async () => {
+  // Deliberate, and recorded in the PR: we do not guess topic novelty with an
+  // LLM. One-mail-one-thread becomes one-address-one-thread inside the window.
+  const store = ticketStore([seed()]);
+  const { body, store: s } = await runInbound({
+    items: [replyItem({ MessageId: "<new-topic@brevo>", Subject: "Invoice for October", ExtractedMarkdownMessage: "where is my invoice?" })],
+  }, { tickets: store });
+  assert.equal(body.results[0].ticket, 40, "a different topic without a tag joins the open thread");
+  assert.equal(s.inserted.length, 0);
 });
 

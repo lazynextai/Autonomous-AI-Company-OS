@@ -1350,6 +1350,18 @@ export async function handleBrevoWebhook(
 // in parseInboundItem). Missing those minted a duplicate ticket for a reply
 // that should have threaded (docs/ops/support-ticket-gap-2026-12-14.md).
 //
+// A subject tag is also not the ONLY way in. The tag is the only ref we can
+// match exactly — `InReplyTo`/`References` do reach us in `Headers`, but
+// `support_tickets` has no `message_id` column to join them against — so any
+// reply that drops our tag used to mint a fresh ticket AND a fresh ack. Since
+// the ack gap doc's option (c), a no-ref mail is instead folded onto the
+// sender's NEWEST still-open ticket when that ticket moved inside
+// INBOUND_THREAD_FALLBACK_DAYS (see findRecentOpenTicket below). The accepted
+// trade, taken deliberately: a genuinely different second topic from the same
+// address inside that window lands in the open thread instead of starting its
+// own. One-mail-one-thread becomes one-address-one-thread inside the window —
+// the right model for a support inbox, and it needs no LLM guess at novelty.
+//
 // Accepted mail publishes `support.inbound`. Skipped mail (malformed From:,
 // mailer-daemon/no-reply, Auto-Submitted, Precedence: bulk) publishes
 // `support.inbound.skipped` with the reason — skips used to be silent, which is
@@ -1589,6 +1601,57 @@ export function classifyInbound(p: InboundParsed): { action: "skip" | "thread" |
   return { action: "ticket", priority: low ? "low" : "normal" };
 }
 
+// --- no-ref threading fallback (the ack gap doc's option (c)) ----------------
+// How long a sender's still-open ticket keeps absorbing their tagless replies.
+// Beyond it the conversation is over and a new mail is a new ticket — a reply
+// six months later must not resurrect a stale thread.
+export const INBOUND_THREAD_FALLBACK_DAYS = 30;
+
+/**
+ * Kill switch for the no-ref fallback: `config:inbound_thread_fallback`.
+ * `"off"` (trimmed, case-insensitive) disables it; anything else — including a
+ * missing key — leaves it ON. A KV read FAILURE also resolves to on, on
+ * purpose: this is duplicate-ticket de-duplication, not a security control, so
+ * failing closed would only resurrect the defect the fallback exists to
+ * remove. Read the same way `observerModeEnabled` reads `config:observer_mode`.
+ */
+export async function inboundThreadFallbackEnabled(env: Env): Promise<boolean> {
+  let flag: string | null | undefined;
+  try {
+    flag = await env.EPHEMERAL.get("config:inbound_thread_fallback");
+  } catch (err) {
+    console.error(`[inbound] config read failed; thread fallback stays on: ${err instanceof Error ? err.message : String(err)}`);
+    return true;
+  }
+  return String(flag ?? "").trim().toLowerCase() !== "off";
+}
+
+/**
+ * The ticket a tagless reply from `from` belongs to: the NEWEST ticket from that
+ * exact address that is still open or pending and moved inside
+ * INBOUND_THREAD_FALLBACK_DAYS. Closed/resolved tickets are finished
+ * conversations and never absorb new mail. The address match is
+ * `lower(email)` against a trimmed lowercase argument, so case never crosses a
+ * thread and one sender can never land on another's ticket. A read failure
+ * returns null, which makes the caller mint a ticket — today's behaviour.
+ */
+export async function findRecentOpenTicket(env: Env, from: string): Promise<number | null> {
+  const addr = String(from ?? "").trim().toLowerCase();
+  if (!addr.includes("@")) return null;
+  try {
+    const row = await env.DB.prepare(
+      `SELECT id FROM support_tickets
+        WHERE lower(trim(email)) = ? AND status IN ('open','pending')
+          AND datetime(updated_at) >= datetime('now', ?)
+        ORDER BY datetime(updated_at) DESC, id DESC LIMIT 1`,
+    ).bind(addr, `-${INBOUND_THREAD_FALLBACK_DAYS} days`).first<{ id: number }>();
+    return row?.id ?? null;
+  } catch (err) {
+    console.error(`[inbound] thread lookup failed; minting a ticket: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
 export async function handleBrevoInbound(
   req: Request, env: Env, ctx: ExecutionContext, path: string,
 ): Promise<Response> {
@@ -1637,14 +1700,42 @@ export async function handleBrevoInbound(
       await env.EPHEMERAL.put(seen, "1", { expirationTtl: 172800 });
     }
     let ticketId: number | null = p.ticketRef;
-    if (d.action === "thread" && ticketId != null) {
+    // Where the thread came from: the subject tag we (or a helpdesk) put there,
+    // or the sender's own recent open ticket. Recorded on the bus so an audit
+    // can see whether the fallback is firing, and how often — a fallback that
+    // silently took over would hide the fact that customers are not quoting the
+    // tag at all.
+    let threadSource: "subject_ref" | "sender_recent" | null = null;
+    if (d.action === "thread" && ticketId != null) threadSource = "subject_ref";
+    // No tag: fold onto the sender's newest open ticket, if one is recent
+    // enough. Runs BEFORE the insert so a reply never mints a duplicate, and a
+    // fallback thread never acks — the thread branch has no send at all.
+    //
+    // Gated on `p.ticketRef == null` rather than on a null `ticketId`: a
+    // subject naming a ticket that no longer exists keeps today's behaviour
+    // (mint a new one) instead of silently landing somewhere the sender never
+    // asked for.
+    if (p.ticketRef == null && await inboundThreadFallbackEnabled(env)) {
+      const recent = await findRecentOpenTicket(env, p.from);
+      if (recent != null) {
+        ticketId = recent;
+        threadSource = "sender_recent";
+      }
+    }
+    if (ticketId != null) {
+      // One existence check for both sources: a tag naming a ticket that is
+      // gone (or a fallback target deleted between lookup and write) mints a
+      // ticket instead of appending to nothing.
       const hit = await env.DB.prepare("SELECT id FROM support_tickets WHERE id = ?")
         .bind(ticketId).first<{ id: number }>().catch(() => null);
       if (hit) {
         await env.DB.prepare(
           "UPDATE support_tickets SET body = substr(body || '\n\n--- reply ' || datetime('now') || ' ---\n' || ?, 1, 20000), status = 'open', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), priority = CASE WHEN ? = 'low' THEN 'low' ELSE priority END WHERE id = ?",
         ).bind(storedBody, d.priority, ticketId).run();
-      } else ticketId = null;
+      } else {
+        ticketId = null;
+        threadSource = null;
+      }
     }
     if (ticketId == null) {
       const res = await env.DB.prepare(
@@ -1668,15 +1759,20 @@ export async function handleBrevoInbound(
       }
     }
     processed++;
+    const threaded = threadSource != null;
     results.push({
-      from: p.from, ticket: ticketId, threaded: d.action === "thread",
-      authenticated: p.auth.authenticated, acked: p.auth.authenticated && d.action !== "thread",
+      from: p.from, ticket: ticketId, threaded,
+      ...(threaded ? { thread_source: threadSource } : {}),
+      authenticated: p.auth.authenticated, acked: p.auth.authenticated && !threaded,
       ...(authMark ? { auth_mark: authMark } : {}),
     });
     await publishToBus(
       env, ctx, "support.inbound",
       JSON.stringify({
-        from: p.from, subject: p.subject, ticket_id: ticketId, threaded: d.action === "thread",
+        from: p.from, subject: p.subject, ticket_id: ticketId, threaded,
+        // Added, not renamed: `threaded` keeps its meaning, the source says
+        // which path produced it so a future audit can count fallback hits.
+        ...(threaded ? { thread_source: threadSource } : {}),
         authenticated: p.auth.authenticated, ...(authMark ? { auth_mark: authMark } : {}),
       }),
     ).catch(() => {});
