@@ -337,9 +337,11 @@ test("the guard ignores statements that are not scan_stats inserts", () => {
 });
 
 test("the /query route actually runs the scan_stats guard", () => {
+  // The guard reads the validated local `sql`/`params` (2026-12: the body is
+  // shape-checked before D1, so the handler no longer reaches into `body.sql`).
   assert.match(
     indexSrc,
-    /const badHost = scanStatsHostViolation\(body\.sql, body\.params\);/,
+    /const badHost = scanStatsHostViolation\(sql, params\);/,
     "handleQuery must validate scan_stats inserts",
   );
   assert.match(indexSrc, /import \{ scanStatsHostViolation \} from "\.\/scanprovenance";/);
@@ -348,13 +350,18 @@ test("the /query route actually runs the scan_stats guard", () => {
 test("the /batch route runs the same guard before it executes anything", async () => {
   const batchImpl = indexSrc.match(/async function handleBatch[\s\S]*?\n}/);
   assert.ok(batchImpl, "handleBatch not found in src/index.ts");
+  // The body-shape validators handleBatch now calls before the guard.
+  const helpers = indexSrc.match(
+    /class HttpError[\s\S]*?(?=\nfunction isReadQuery)/,
+  );
+  assert.ok(helpers, "request-body validation helpers not found in src/index.ts");
   let executed = false;
   const handleBatch = new Function(
     "isReadQuery",
     "json",
     "scanStatsHostViolation",
     "fanOut",
-    `${transpile(batchImpl[0])}; return handleBatch;`,
+    `${transpile(`${helpers[0]}\n${batchImpl[0]}`)}; return handleBatch;`,
   )(() => false, fakeJson, scanStatsHostViolation, async () => undefined);
   const env = {
     DB: {
