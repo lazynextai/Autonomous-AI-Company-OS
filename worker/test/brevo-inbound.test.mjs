@@ -194,7 +194,7 @@ test("Brevo's repeated-header form (string[]) keeps every value", () => {
 const jsonFn = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 
-const services = () => loadModule("services.ts", {
+const services = (over = {}) => loadModule("services.ts", {
   json: jsonFn,
   authorize: async () => ({ key: { id: 1, scopes: "read,write" } }),
   touchKey: () => {},
@@ -223,12 +223,14 @@ const services = () => loadModule("services.ts", {
   canonicalBrief: brief.canonicalBrief,
   hashBrief: brief.hashBrief,
   parseStoredBrief: brief.parseStoredBrief,
+  ...over,
 }, ["handleBrevoInbound"]);
 
 const SECRET = "s3cret";
 
 // Runs one payload through the real handler with a recording transport, so we
-// can prove exactly which writes and which sends happened.
+// can prove exactly which writes and which sends happened. `publishToBus` is
+// recorded too: a skip must be observable on `support.inbound.skipped`.
 async function runInbound(payload) {
   const calls = [];
   const db = fakeDb([
@@ -243,6 +245,7 @@ async function runInbound(payload) {
   ]);
   const kv = fakeKv({ "brevo:webhook_secret": SECRET, "conn:brevo": "support@lazynext.com:fake-key" });
   const sends = [];
+  const bus = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     sends.push({ url: String(url), body: JSON.parse(init.body) });
@@ -251,12 +254,12 @@ async function runInbound(payload) {
     });
   };
   try {
-    const { handleBrevoInbound } = services();
+    const { handleBrevoInbound } = services({ publishToBus: async (_env, _ctx, channel, body) => { bus.push({ channel, body: JSON.parse(body) }); return 1; } });
     const req = new Request(`https://ai-company.lazynext.com/api/v1/brevo/inbound/${SECRET}`, {
       method: "POST", body: JSON.stringify(payload),
     });
     const res = await handleBrevoInbound(req, { DB: db, EPHEMERAL: kv }, fakeCtx(), `/api/v1/brevo/inbound/${SECRET}`);
-    return { status: res.status, body: await readJson(res), db, sends };
+    return { status: res.status, body: await readJson(res), db, sends, bus };
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -317,3 +320,139 @@ test("an unauthenticated REPLY still threads onto its ticket, still no ack", asy
   assert.ok(!db.calls.some((c) => c.sql.includes("INSERT INTO support_tickets")),
     "an unauthenticated reply must never mint a second ticket");
 });
+
+// --- the ref regex: every bracket form real mail arrives with ----------------
+// `[#123]` is what WE mint, but a reply routed through a helpdesk carries the
+// provider's form — Zoho Desk stamps `[## 26153 ##]`. Missing it minted a
+// duplicate ticket for a reply that should have threaded, and the customer got
+// a second ack (docs/ops/support-ticket-gap-2026-12-14.md).
+for (const [label, subject, id] of [
+  ["[#123]", "Re: Login is broken [#123]", 123],
+  ["[## 123 ##] (Zoho Desk)", "Re: Login is broken [## 123 ##]", 123],
+  ["[##123##]", "Re: Login is broken [##123##]", 123],
+  ["[# 123 #]", "Re: Login is broken [# 123 #]", 123],
+  ["[#123 #]", "Re: Login is broken [#123 #]", 123],
+]) {
+  test(`ref form ${label} threads onto ${id} — no new ticket, no ack`, () => {
+    const p = parseInboundItem(item({ Subject: subject }));
+    assert.equal(p.ticketRef, id, `${label} must parse as a ticket ref`);
+    assert.equal(classifyInbound(p).action, "thread");
+  });
+}
+
+test("Zoho's [## 26153 ##] appends to 26153 in the shipped handler and never acks", async () => {
+  const { body, db, sends, bus } = await runInbound({
+    items: [item({ Subject: "Re: Your request [## 26153 ##]", MessageId: "<zoho-26153@brevo>" })],
+  });
+  assert.equal(body.processed, 1);
+  assert.equal(body.results[0].threaded, true);
+  assert.equal(body.results[0].ticket, 26153);
+  assert.equal(body.results[0].acked, false);
+  const upd = db.calls.find((c) => c.sql.includes("UPDATE support_tickets"));
+  assert.ok(upd, "the reply is appended in place");
+  assert.equal(upd.params[2], 26153);
+  assert.ok(!db.calls.some((c) => c.sql.includes("INSERT INTO support_tickets")),
+    "a Zoho-tagged reply must never mint a duplicate ticket");
+  assert.equal(sends.length, 0, "a threaded reply is never acked");
+  assert.deepEqual(bus.map((b) => b.channel), ["support.inbound"]);
+});
+
+test("[##26153##] without spaces threads the same way", async () => {
+  const { body, db, sends } = await runInbound({
+    items: [item({ Subject: "Re: Your request [##26153##]", MessageId: "<zoho-26153b@brevo>" })],
+  });
+  assert.equal(body.results[0].threaded, true);
+  assert.equal(body.results[0].ticket, 26153);
+  assert.ok(!db.calls.some((c) => c.sql.includes("INSERT INTO support_tickets")));
+  assert.equal(sends.length, 0);
+});
+
+test("[# 123 #] with spaces inside a single hash pair threads too", async () => {
+  const { body, db, sends } = await runInbound({
+    items: [item({ Subject: "Re: Your request [# 123 #]", MessageId: "<spaced-123@brevo>" })],
+  });
+  assert.equal(body.results[0].threaded, true);
+  assert.equal(body.results[0].ticket, 123);
+  assert.ok(!db.calls.some((c) => c.sql.includes("INSERT INTO support_tickets")));
+  assert.equal(sends.length, 0);
+});
+
+test("a 12-digit id is NOT a ticket ref — the id bound holds, so it mints a new ticket", () => {
+  const p = parseInboundItem(item({ Subject: "Re: Login is broken [## 123456789012 ##]" }));
+  assert.equal(p.ticketRef, null, "an unbounded id would append a stranger's mail to a real ticket");
+  assert.equal(classifyInbound(p).action, "ticket");
+});
+
+test("a 12-digit id in the shipped handler mints its own ticket and acks it", async () => {
+  const { body, db, sends } = await runInbound({
+    items: [item({ Subject: "Re: Login is broken [## 123456789012 ##]", MessageId: "<big-id@brevo>" })],
+  });
+  assert.equal(body.results[0].threaded, false);
+  const ins = db.calls.find((c) => c.sql.includes("INSERT INTO support_tickets"));
+  assert.ok(ins, "no thread target — this is a new ticket");
+  assert.ok(!db.calls.some((c) => c.sql.includes("UPDATE support_tickets")));
+  assert.equal(sends.length, 1, "authenticated new mail is acked once");
+});
+
+test("the first ref in the subject wins when a reply quotes an older ticket", () => {
+  const p = parseInboundItem(item({ Subject: "Re: Your request [## 26153 ##] (was [#42])" }));
+  assert.equal(p.ticketRef, 26153);
+});
+
+// --- skips are observable --------------------------------------------------
+// A silently-dropped customer message is how the Startup Zone gap went unseen
+// for weeks: the handler returned early with no bus row and no log line.
+
+test("a skip publishes exactly one support.inbound.skipped row and sends nothing", async () => {
+  const { status, body, db, sends, bus } = await runInbound({
+    items: [item({ From: { Address: "mailer-daemon@x.com" }, Subject: "Delivery Status Notification" })],
+  });
+  assert.equal(status, 200);
+  assert.equal(body.processed, 0);
+  assert.equal(body.results[0].skipped, true);
+  assert.equal(body.results[0].reason, "auto-sender");
+  const skipped = bus.filter((b) => b.channel === "support.inbound.skipped");
+  assert.equal(skipped.length, 1, "exactly one bus row per skip");
+  assert.equal(skipped[0].body.reason, "auto-sender");
+  assert.equal(skipped[0].body.from, "mailer-daemon@x.com");
+  assert.equal(skipped[0].body.subject, "Delivery Status Notification");
+  assert.match(skipped[0].body.at, /^\d{4}-\d{2}-\d{2}T/, "the row is timestamped");
+  assert.equal(sends.length, 0, "a skip never sends an email");
+  assert.ok(!db.calls.some((c) => c.sql.includes("support_tickets")),
+    "a skip writes no ticket and no reply");
+});
+
+test("each skip rule names itself on the bus", async () => {
+  const cases = [
+    [{ From: { Address: "noreply@shop.test" } }, "auto-sender"],
+    [{ Headers: { "Auto-Submitted": "auto-generated" } }, "auto-submitted"],
+    [{ Headers: { "Precedence": "bulk" } }, "precedence"],
+    [{ From: {} }, "malformed-from"],
+  ];
+  for (const [over, reason] of cases) {
+    const { bus } = await runInbound({ items: [item(over)] });
+    assert.deepEqual(bus.map((b) => [b.channel, b.body.reason]),
+      [["support.inbound.skipped", reason]], `skip reason for ${reason}`);
+  }
+});
+
+test("a failing bus publish cannot fail the webhook", async () => {
+  // The skip path must stay best-effort: the mail is already dropped, and a
+  // bus outage must not turn a 200 into a Brevo retry loop.
+  const { handleBrevoInbound } = services({ publishToBus: async () => { throw new Error("bus down"); } });
+  const db = fakeDb([]);
+  const kv = fakeKv({ "brevo:webhook_secret": SECRET });
+  const req = new Request(`https://ai-company.lazynext.com/api/v1/brevo/inbound/${SECRET}`, {
+    method: "POST", body: JSON.stringify({ items: [item({ From: { Address: "mailer-daemon@x.com" } })] }),
+  });
+  const res = await handleBrevoInbound(req, { DB: db, EPHEMERAL: kv }, fakeCtx(), `/api/v1/brevo/inbound/${SECRET}`);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await readJson(res), { ok: true, processed: 0, results: [{ from: "mailer-daemon@x.com", skipped: true, reason: "auto-sender" }] });
+});
+
+test("accepted mail still publishes only support.inbound — no skipped row", async () => {
+  const { bus } = await runInbound({ items: [item({ MessageId: "<accepted@brevo>" })] });
+  assert.deepEqual(bus.map((b) => b.channel), ["support.inbound"]);
+  assert.equal(bus[0].body.ticket_id, 77);
+});
+
