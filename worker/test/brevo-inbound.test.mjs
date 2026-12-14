@@ -40,13 +40,15 @@ const js = ts.transpileModule(
   liftAny("authVerdict") + "\n"
     + liftAny("inboundSenderAuth") + "\n"
     + liftAny("inboundAuthMarker") + "\n"
+    + liftAny("normalizeInboundHeaders") + "\n"
     + liftAny("parseInboundItem") + "\n"
     + liftAny("classifyInbound"),
   { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
 ).outputText;
 const {
-  authVerdict, inboundSenderAuth, inboundAuthMarker, parseInboundItem, classifyInbound,
-} = new Function(`${js}; return { authVerdict, inboundSenderAuth, inboundAuthMarker, parseInboundItem, classifyInbound };`)();
+  authVerdict, inboundSenderAuth, inboundAuthMarker, normalizeInboundHeaders,
+  parseInboundItem, classifyInbound,
+} = new Function(`${js}; return { authVerdict, inboundSenderAuth, inboundAuthMarker, normalizeInboundHeaders, parseInboundItem, classifyInbound };`)();
 
 // A realistic authenticated header block. Brevo's documented payload hands us
 // the message's complete header set, so a genuine customer mail from a domain
@@ -188,6 +190,116 @@ test("Brevo's repeated-header form (string[]) keeps every value", () => {
   assert.equal(p.auth.authenticated, true);
 });
 
+// --- Brevo's REAL shape: Headers as an ARRAY of full header lines -----------
+// The doc's "string or []string" describes the array ELEMENTS. On the wire the
+// container is an array of `"Name: value"` lines, and reading it with
+// Object.entries() keyed them "0","1","2" — so `inboundSenderAuth` found no
+// auth header and every inbound mail logged `no-auth-headers-present` while
+// `dmarc=pass` sat unparsed in headers["0"]
+// (docs/ops/inbound-ack-gap-2026-12-14.md).
+const AUTH_LINES = [
+  "Return-Path: <user@example.com>",
+  "Received: from mx.example.com (mx.example.com [192.0.2.10]) by inbound1.sendinblue.com; Mon, 14 Dec 2026 09:00:00 +0000",
+  "DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=example.com; s=sel; b=abc: def",
+  "Authentication-Results: mx.sendinblue.com; dkim=pass header.d=example.com; spf=pass smtp.mailfrom=example.com; dmarc=pass header.from=example.com",
+  "Received-SPF: pass (mx: domain of user@example.com designates 192.0.2.10 as permitted sender)",
+];
+const withLines = (lines) => item({ Headers: lines });
+
+test("array-of-lines Headers: dmarc=pass authenticates (the regression this fixes)", () => {
+  const p = parseInboundItem(withLines(AUTH_LINES));
+  assert.equal(p.auth.dmarc, "pass");
+  assert.equal(p.auth.authenticated, true);
+  assert.equal(inboundAuthMarker(p.auth), "",
+    "an array-of-lines payload carrying dmarc=pass must NEVER read no-auth-headers-present");
+  assert.deepEqual(classifyInbound(p), { action: "ticket", priority: "normal" });
+});
+
+test("array-of-lines: spf+dkim with no DMARC verdict anywhere still authenticates", () => {
+  const p = parseInboundItem(withLines([
+    "Return-Path: <user@customer.test>",
+    "Authentication-Results: mx.sendinblue.com; dkim=pass header.d=customer.test; spf=pass smtp.mailfrom=customer.test",
+  ]));
+  assert.equal(p.auth.dmarc, "none");
+  assert.equal(p.auth.authenticated, true);
+  assert.equal(inboundAuthMarker(p.auth), "");
+});
+
+test("array-of-lines: dmarc=fail beside passing spf+dkim is NOT authentication", () => {
+  const p = parseInboundItem(withLines([
+    "Authentication-Results: mx.sendinblue.com; dkim=pass header.d=attacker.test; spf=pass smtp.mailfrom=attacker.test; dmarc=fail header.from=lazynext.com",
+  ]));
+  assert.equal(p.auth.authenticated, false);
+  assert.equal(inboundAuthMarker(p.auth),
+    "[unauthenticated-sender] spf=pass dkim=pass dmarc=fail");
+  assert.deepEqual(classifyInbound(p), { action: "ticket", priority: "low" });
+});
+
+test("array-of-lines with no auth headers at all says no-auth-headers-present", () => {
+  const p = parseInboundItem(withLines([
+    "Return-Path: <user@example.com>",
+    "Received: from mx.example.com by inbound1.sendinblue.com; Mon, 14 Dec 2026 09:00:00 +0000",
+    "Delivered-To: support@reply.lazynext.com",
+  ]));
+  assert.equal(p.auth.present, false);
+  assert.equal(p.auth.authenticated, false);
+  assert.equal(inboundAuthMarker(p.auth), "[unauthenticated-sender] no-auth-headers-present");
+});
+
+test("an embedded \": \" inside a value is not a separator — the line is kept whole", () => {
+  // DKIM `b=` payloads and ARC chains carry ": " inside the VALUE. Splitting on
+  // the last (or on every) separator would truncate the signature and, worse,
+  // could drop the `dmarc=` token that decides the verdict.
+  const dkim = "DKIM-Signature: v=1; a=rsa-sha256; d=example.com; s=sel; b=abc: def: ghi; bh=xyz: qrs";
+  const map = normalizeInboundHeaders([dkim]);
+  assert.deepEqual(map["dkim-signature"], [dkim.slice("DKIM-Signature: ".length)],
+    "the value keeps every embedded \": \"");
+  const p = parseInboundItem(withLines([
+    dkim,
+    "Authentication-Results: mx.sendinblue.com; dmarc=pass header.from=example.com; spf=pass; dkim=pass",
+  ]));
+  assert.equal(p.auth.authenticated, true, "the verdict resolves from the other header in the set");
+  assert.equal(inboundAuthMarker(p.auth), "");
+});
+
+test("array-of-lines: a repeated header keeps every value, in arrival order", () => {
+  const map = normalizeInboundHeaders([
+    "Received: from a by b",
+    "Received: from c by d",
+    "Authentication-Results: mx; dmarc=pass header.from=example.com",
+  ]);
+  assert.deepEqual(map.received, ["from a by b", "from c by d"]);
+  assert.deepEqual(map["authentication-results"], ["mx; dmarc=pass header.from=example.com"]);
+});
+
+test("normalizeInboundHeaders never throws on a shape it cannot read", () => {
+  assert.deepEqual(normalizeInboundHeaders(undefined), {});
+  assert.deepEqual(normalizeInboundHeaders(null), {});
+  assert.deepEqual(normalizeInboundHeaders(7), {});
+  assert.deepEqual(normalizeInboundHeaders("not-a-header-block"), {});
+  assert.deepEqual(normalizeInboundHeaders([null, 3, "no separator here"]), {},
+    "a line with no name separator names no header");
+  assert.deepEqual(parseInboundItem(item({ Headers: undefined })).auth.authenticated, false);
+});
+
+test("the documented object shapes still authenticate (string and string[] values)", () => {
+  const single = parseInboundItem(item({
+    Headers: { "Authentication-Results": "mx; spf=pass; dkim=pass; dmarc=pass header.from=example.com" },
+  }));
+  assert.equal(single.auth.authenticated, true);
+  const repeated = parseInboundItem(item({
+    Headers: {
+      "Authentication-Results": [
+        "mx.sendinblue.com; spf=pass smtp.mailfrom=example.com",
+        "mx.sendinblue.com; dkim=pass header.d=example.com",
+      ],
+    },
+  }));
+  assert.equal(repeated.auth.spf, "pass");
+  assert.equal(repeated.auth.dkim, "pass");
+  assert.equal(repeated.auth.authenticated, true);
+});
+
 // --- handler behaviour -----------------------------------------------------
 // The no-ack contract is the one that protects real people, so assert it
 // against the SHIPPED handler, not against the classifier.
@@ -246,22 +358,26 @@ async function runInbound(payload) {
   const kv = fakeKv({ "brevo:webhook_secret": SECRET, "conn:brevo": "support@lazynext.com:fake-key" });
   const sends = [];
   const bus = [];
+  const logs = [];
   const realFetch = globalThis.fetch;
+  const realLog = console.log;
   globalThis.fetch = async (url, init) => {
     sends.push({ url: String(url), body: JSON.parse(init.body) });
     return new Response(JSON.stringify({ messageId: "<sent@brevo>" }), {
       status: 201, headers: { "content-type": "application/json" },
     });
   };
+  console.log = (...a) => { logs.push(a.map(String).join(" ")); };
   try {
     const { handleBrevoInbound } = services({ publishToBus: async (_env, _ctx, channel, body) => { bus.push({ channel, body: JSON.parse(body) }); return 1; } });
     const req = new Request(`https://ai-company.lazynext.com/api/v1/brevo/inbound/${SECRET}`, {
       method: "POST", body: JSON.stringify(payload),
     });
     const res = await handleBrevoInbound(req, { DB: db, EPHEMERAL: kv }, fakeCtx(), `/api/v1/brevo/inbound/${SECRET}`);
-    return { status: res.status, body: await readJson(res), db, sends, bus };
+    return { status: res.status, body: await readJson(res), db, sends, bus, logs };
   } finally {
     globalThis.fetch = realFetch;
+    console.log = realLog;
   }
 }
 
@@ -454,5 +570,87 @@ test("accepted mail still publishes only support.inbound — no skipped row", as
   const { bus } = await runInbound({ items: [item({ MessageId: "<accepted@brevo>" })] });
   assert.deepEqual(bus.map((b) => b.channel), ["support.inbound"]);
   assert.equal(bus[0].body.ticket_id, 77);
+});
+
+// --- handler behaviour with Brevo's REAL Headers shape (array of lines) -----
+// These are the shipped-handler counterparts of the unit tests above: the
+// ticket, the ack count and the stored body are what a customer actually sees.
+
+test("array-of-lines dmarc=pass: ticket minted and acked EXACTLY like the map shape", async () => {
+  const lines = await runInbound({ items: [item({ Headers: AUTH_LINES, MessageId: "<lines-auth@brevo>" })] });
+  const map = await runInbound({ items: [item({ MessageId: "<map-auth@brevo>" })] });
+  assert.equal(lines.status, 200);
+  assert.equal(lines.body.processed, 1);
+  assert.equal(lines.body.results[0].authenticated, true);
+  assert.equal(lines.body.results[0].acked, true);
+  const ins = lines.db.calls.find((c) => c.sql.includes("INSERT INTO support_tickets"));
+  assert.ok(ins, "ticket must be inserted");
+  assert.deepEqual(ins.params, ["Login is broken", "user@example.com", "the button 404s", "normal"],
+    "byte-identical to the authenticated path — no marker, no priority change");
+  assert.equal(lines.sends.length, 1, "authenticated mail is acked exactly once");
+  assert.equal(lines.sends[0].body.to[0].email, "user@example.com");
+  assert.match(lines.sends[0].body.subject, /\[#77\]$/);
+  // Parity with the documented map shape, field for field on what we store.
+  const mapIns = map.db.calls.find((c) => c.sql.includes("INSERT INTO support_tickets"));
+  assert.deepEqual(ins.params, mapIns.params);
+  assert.equal(lines.sends.length, map.sends.length);
+  assert.equal(lines.bus[0].body.authenticated, true);
+});
+
+test("array-of-lines spf+dkim with no dmarc verdict: authenticated, acked once", async () => {
+  const { body, db, sends } = await runInbound({
+    items: [item({
+      Headers: [
+        "Authentication-Results: mx.sendinblue.com; dkim=pass header.d=customer.test; spf=pass smtp.mailfrom=customer.test",
+      ],
+      MessageId: "<lines-nodmarc@brevo>",
+    })],
+  });
+  assert.equal(body.results[0].authenticated, true);
+  const ins = db.calls.find((c) => c.sql.includes("INSERT INTO support_tickets"));
+  assert.equal(ins.params[2], "the button 404s");
+  assert.equal(ins.params[3], "normal");
+  assert.equal(sends.length, 1);
+});
+
+test("array-of-lines dmarc=fail: marked, low, zero sends", async () => {
+  const { status, body, db, sends } = await runInbound({
+    items: [item({
+      Headers: [
+        "Authentication-Results: mx.sendinblue.com; dkim=pass header.d=attacker.test; spf=pass smtp.mailfrom=attacker.test; dmarc=fail header.from=lazynext.com",
+      ],
+      MessageId: "<lines-fail@brevo>",
+    })],
+  });
+  assert.equal(status, 200);
+  assert.equal(body.results[0].authenticated, false);
+  assert.equal(body.results[0].acked, false);
+  const ins = db.calls.find((c) => c.sql.includes("INSERT INTO support_tickets"));
+  assert.equal(ins.params[3], "low");
+  assert.equal(ins.params[2], "[unauthenticated-sender] spf=pass dkim=pass dmarc=fail\nthe button 404s");
+  assert.equal(sends.length, 0, "never auto-reply to an unauthenticated sender");
+});
+
+test("array-of-lines with no auth headers: no-auth-headers-present, zero sends", async () => {
+  const { body, db, sends } = await runInbound({
+    items: [item({
+      Headers: ["Return-Path: <user@example.com>", "Delivered-To: support@reply.lazynext.com"],
+      MessageId: "<lines-none@brevo>",
+    })],
+  });
+  assert.equal(body.results[0].authenticated, false);
+  const ins = db.calls.find((c) => c.sql.includes("INSERT INTO support_tickets"));
+  assert.equal(ins.params[2], "[unauthenticated-sender] no-auth-headers-present\nthe button 404s");
+  assert.equal(sends.length, 0);
+});
+
+test("one log line names the header keys and never a value", async () => {
+  const { logs } = await runInbound({ items: [item({ Headers: AUTH_LINES, MessageId: "<lines-log@brevo>" })] });
+  const line = logs.filter((l) => l.startsWith("inbound header keys="));
+  assert.equal(line.length, 1, "exactly one line per mail");
+  assert.match(line[0], /authentication-results/);
+  assert.match(line[0], /dkim-signature/);
+  assert.ok(!line[0].includes("abc: def"), "the DKIM b= payload is a signature — never logged");
+  assert.ok(!line[0].includes("192.0.2.10"), "values (IPs, addresses) are never logged");
 });
 
