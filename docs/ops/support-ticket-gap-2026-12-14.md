@@ -95,3 +95,36 @@ deliberately does **not** catch our own outbound replies — copying those would
 phantom ticket per reply. The separate `Reply-To: support@reply.lazynext.com` item in
 recommendation (a) is still needed for replies to thread; the copy route alone does not
 fix that.
+
+## Resolution — code half shipped and live 2026-12-14
+
+PR [#145](https://github.com/lazynextai/Autonomous-AI-Company-OS/pull/145) merged
+squash as `0cb5d4e`; worker deployed as version `2bc09378-c643-4d4e-81e3-0456154f554e`.
+
+**Ref regex widened** — `parseInboundItem` now matches
+`/\[#{1,2}\s*(\d{1,9})\s*#{0,2}\]/`, which covers our own `[#123]`, Zoho Desk's
+`[## 26153 ##]` and `[##26153##]`, and the spaced single-hash `[# 123 #]` /
+`[#123 #]`. The id stays bounded to 9 digits, so a 12-digit number still mints a
+new ticket instead of appending a stranger's mail to a real one. `exec()` keeps
+the first match, so a subject quoting an older ticket threads onto the one it
+leads with. A routed Startup Zone reply will now append to 26153 rather than
+minting a duplicate.
+
+**Skips are observable** — `classifyInbound` returns a named `skipReason`
+(`malformed-from` | `auto-sender` | `auto-submitted` | `precedence`) instead of
+the old bare `auto` boolean; the skipped *set* is unchanged, only the label is
+new. Every skip now writes one `bus_messages` row on `support.inbound.skipped`
+(`{reason, from, subject, at}`) plus a structured `support_inbound_skipped` log
+line. Both are best-effort (`publishToBus(...).catch(() => {})`), so a bus
+outage can never fail the webhook.
+
+Verified: suite **518/518** (15 added, zero existing assertions modified —
+the accepted-mail contract is still proven by the original 18), `tsc --noEmit`
+clean, CI `worker`/`python`/`dashboard` green, and the deployed route answers
+correctly (inbound `GET` → 405, bad secret `POST` → 403, `/health` → 200).
+
+**Still open, and it is the human half:** the copy route above. Until someone
+signs in to `admin.google.com`, mail to `support@lazynext.com` still creates no
+ticket — the code now handles such mail correctly the moment it arrives, but
+nothing routes it there yet. Recommendation (a)'s `Reply-To` item is also
+unshipped and still needed for replies to thread.
