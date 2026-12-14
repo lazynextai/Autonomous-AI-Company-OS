@@ -67,3 +67,31 @@ repoint `lazynext.com` MX at Brevo — that takes the Workspace mailbox down.
 Zoho's `[##26153##]` form (ref regex is `/\[#(\d{1,9})\]/`), else a routed Zoho reply mints
 a duplicate ticket. `handleBrevoInbound`: publish `support.inbound.skipped` for
 `action === "skip"` so silent drops become visible. Neither caused this absence.
+## Copy route — attempted 2026-12-14, blocked by a password re-challenge
+
+Founder approved the copy route (recipient address map, `support@lazynext.com` →
+`support@reply.lazynext.com`, "also deliver to the original recipient" on). The change
+**was not made**: `https://admin.google.com/ac/apps/gmail/routing` bounced to
+`accounts.google.com/v3/signin/challenge/pwd` — *"Google wants to make sure that it's
+really you trying to access admin.google.com"*, with an `Enter your password` field. The
+existing browser session carries `support@lazynext.com` (Google's chooser shows it
+pre-selected) but Admin requires a fresh credential, which is a human step.
+
+No credentials were entered and no code flow started, so nothing is half-configured and
+no rule exists to remove. The Routing page itself was never rendered, so **whether this
+tenant's UI offers "Also deliver to the original recipient" is still unknown** — check
+that before saving, and refuse a "Change envelope recipient" redirect, which would take
+the mailbox down.
+
+To finish, a person must sign in to `admin.google.com` as `support@lazynext.com` (expect a
+2-step prompt after the password) and leave the tab on the Routing page. Then the E2E is
+mechanical: mail `support@lazynext.com` from `support@lazynext.com` with subject
+`INBOUND-ROUTE-TEST-2026-12-14`, poll `support_tickets` twice over ~3 min (Brevo parse
+lag), and check `bus_messages` for `support.inbound%`.
+
+Note for whoever reads the first result: a recipient address map matches the **envelope
+recipient**, so it catches customer mail and customer replies that Cc `support@`, and
+deliberately does **not** catch our own outbound replies — copying those would mint a
+phantom ticket per reply. The separate `Reply-To: support@reply.lazynext.com` item in
+recommendation (a) is still needed for replies to thread; the copy route alone does not
+fix that.
