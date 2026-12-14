@@ -1,6 +1,8 @@
 # Inbound ack gap — no customer has ever received an ack — 2026-12-14
 
-Status: diagnosed (read-only). No config changed, no mail sent, nothing deployed.
+Status: **shape defect FIXED, deployed and proven live 2026-12-14** (see "Update" at the end);
+the threading question (option c) is still an open founder decision. The diagnosis below is
+left as written — it is the reasoning that the fix was built from.
 
 ## Verdict: **1b** — the auth headers are there; the parser reads the wrong shape
 
@@ -75,3 +77,44 @@ customer vs backscatter for a forger); my read is it is currently backwards, but
 Mail to `support@lazynext.com` still never reaches Brevo inbound parse — a separate, open
 human gap (`docs/ops/support-ticket-gap-2026-12-14.md`). This is the second half: mail that
 does arrive still gets no ack.
+
+## Update — 2026-12-14: the shape defect is fixed, deployed, and proven
+
+The "logging `Object.keys(item.Headers)` settles it" line above was acted on, and the answer
+was **1b**. `normalizeInboundHeaders()` in `worker/src/services.ts` is now the one place that
+knows the shapes: an array of `"Name: value"` lines (the real wire shape), an object with
+string values, an object with array values, and — deliberately — anything else, which becomes
+an empty map rather than a throw (an unreadable header block must degrade to
+"unauthenticated", not a 500 that Brevo then retries). Line splitting takes the **first**
+`": "` only, so DKIM `b=` payloads and ARC chains keep their value intact. `parseInboundItem`
+logs `inbound header keys=<comma list>` — names only, never values — so this class of defect
+can never again hide behind a `no-auth-headers-present` marker with no trace of what arrived.
+
+`authVerdict` and the pass / fail / conflicting rules are unchanged. This was a parsing fix,
+not an auth-policy change.
+
+Evidence:
+- Red-then-green: the new assertions run against the pre-fix lifted functions, **4 of 5
+  fail**; the old parser saw keys `["0","1","2","3"]` and returned
+  `{spf:"none",dkim:"none",dmarc:"none",present:false,authenticated:false}` for a payload
+  carrying `dmarc=pass`. The map-shape control passed, so the tests discriminate shapes and
+  do not merely test the fix.
+- Suite: **531/531 pass** (`cd worker && node --test`).
+- Deployed: worker version **`45606d19-e7d8-462e-8804-348d787c8582`**; the downloaded bundle
+  contains `normalizeInboundHeaders`, the `Array.isArray(raw)` branch, and the log line. The
+  deployed tree is byte-identical to merged `main` (`a61e0e5`).
+- Live: a synthetic array-of-lines payload carrying `dmarc=pass` returned
+  `{"ticket":10,"authenticated":true,"acked":true}`, ticket priority `normal`, no
+  `[unauthenticated-sender]` marker. Negative control (`dmarc=fail`) returned ticket 11 with
+  `low` priority, `[unauthenticated-sender] spf=pass dkim=pass dmarc=fail`, `acked:false`,
+  and no send. Both probe tickets were deleted afterwards (guarded on id **and** the
+  `synthetic-probe@example.com` sender **and** the subject prefix); `support_tickets` is back
+  to ids 5, 6, 8, 9.
+- PR [#146](https://github.com/lazynextai/Autonomous-AI-Company-OS/pull/146), merged squash as
+  `a61e0e5` with dashboard/python/worker all green.
+
+**Still open, and not fixed by this:** the ack still requires the *customer's* domain to
+publish a usable DMARC verdict, so option **(c)** — thread a no-ref reply onto the newest open
+ticket from that address — remains the change that removes the duplicate-ticket failure for
+the general case. That is a model change (one-mail-one-thread → one-address-one-thread) and a
+founder decision; it is deliberately out of scope for #146.
