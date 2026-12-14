@@ -1344,6 +1344,17 @@ export async function handleBrevoWebhook(
 // is what keeps the ack loop bounded. Path secret is the same
 // brevo:webhook_secret as /brevo/events/.
 //
+// The subject ref is not always ours: `[#123]` is what we mint, but real mail
+// arrives via a provider that stamps its own form — Zoho Desk writes
+// `[## 26153 ##]` — so the parser accepts every bracket form (see the ref regex
+// in parseInboundItem). Missing those minted a duplicate ticket for a reply
+// that should have threaded (docs/ops/support-ticket-gap-2026-12-14.md).
+//
+// Accepted mail publishes `support.inbound`. Skipped mail (malformed From:,
+// mailer-daemon/no-reply, Auto-Submitted, Precedence: bulk) publishes
+// `support.inbound.skipped` with the reason — skips used to be silent, which is
+// how a dropped customer message went unseen for weeks.
+//
 // Sender authentication (2026-11-30): Brevo's inbound-parse payload carries the
 // message's COMPLETE raw header set in `Headers` — documented at
 // developers.brevo.com/docs/inbound-parse-webhooks as a name → string|string[]
@@ -1440,7 +1451,10 @@ type InboundParsed = {
   from: string;
   subject: string;
   body: string;
-  auto: boolean;
+  // Why this mail is not a ticket, null when it is one. Named instead of the
+  // old boolean so a skip can say WHY it was dropped: a discarded message used
+  // to leave no trace at all (docs/ops/support-ticket-gap-2026-12-14.md).
+  skipReason: "malformed-from" | "auto-sender" | "auto-submitted" | "precedence" | null;
   spamScore: number;
   ticketRef: number | null;
   auth: InboundAuth;
@@ -1491,18 +1505,35 @@ export function parseInboundItem(item: Record<string, unknown>): InboundParsed {
     return out;
   })();
   const h1 = (n: string) => headers[n]?.[0] ?? "";
-  const auto =
-    /mailer[-_.]?daemon|postmaster|no[-_.]?reply|donotreply|bounce/i.test(from)
-    || (!!h1("auto-submitted") && h1("auto-submitted") !== "no")
-    || /^(bulk|list|junk)$/i.test(h1("precedence"));
-  const ref = /\[#(\d{1,9})\]/.exec(subject);
+  // Why this mail is not a ticket, null when it is one. The SET of skipped mail
+  // is exactly what the old single `auto` boolean covered — only the label is
+  // new, so a skip can say which rule fired on the bus (support.inbound.skipped).
+  // Ordered most- to least-specific: a mail can trip several rules at once.
+  const skipReason: InboundParsed["skipReason"] =
+    !from.includes("@") ? "malformed-from"
+      : /mailer[-_.]?daemon|postmaster|no[-_.]?reply|donotreply|bounce/i.test(from) ? "auto-sender"
+        : (!!h1("auto-submitted") && h1("auto-submitted") !== "no") ? "auto-submitted"
+          : /^(bulk|list|junk)$/i.test(h1("precedence")) ? "precedence"
+            : null;
+  // The thread tag in a reply subject. One regex covers every ref form we can
+  // plausibly receive — `[#123]` (ours, no closing hash), Zoho Desk's
+  // `[## 26153 ##]` and `[##26153##]`, and the spaced single-hash `[# 123 #]` /
+  // `[#123 #]`:
+  //   \[ #{1,2} \s* (\d{1,9}) \s* #{0,2} \]
+  // The trailing hash pair is OPTIONAL because our own ack tag ends at the
+  // bracket while the provider forms close with hashes. The id stays bounded to
+  // 9 digits — a 12-digit number is not one of our tickets, and accepting it
+  // would append a stranger's mail to a real ticket. exec() takes the FIRST
+  // match in the subject, so a subject quoting an older ticket still threads
+  // onto the one it leads with.
+  const ref = /\[#{1,2}\s*(\d{1,9})\s*#{0,2}\]/.exec(subject);
   const rawSpam = item.SpamScore ?? item.spamScore;
   return {
     id: pick(item, "MessageId", "messageId", "Uuid", "uuid") || null,
     from: from.toLowerCase(),
     subject: subject.slice(0, 200),
     body,
-    auto,
+    skipReason,
     spamScore: typeof rawSpam === "number" && isFinite(rawSpam) ? rawSpam : Number(rawSpam) || 0,
     ticketRef: ref ? Number(ref[1]) : null,
     auth: inboundSenderAuth(headers),
@@ -1512,7 +1543,7 @@ export function parseInboundItem(item: Record<string, unknown>): InboundParsed {
 // Unauthenticated mail is never skipped — it is stored, marked, and floored to
 // low priority so a human sees it without it outranking authenticated mail.
 export function classifyInbound(p: InboundParsed): { action: "skip" | "thread" | "ticket"; priority: string } {
-  if (!p.from.includes("@") || p.auto) return { action: "skip", priority: "normal" };
+  if (p.skipReason) return { action: "skip", priority: "normal" };
   const low = p.spamScore >= 5 || !p.auth.authenticated;
   if (p.ticketRef != null) return { action: "thread", priority: low ? "low" : "normal" };
   return { action: "ticket", priority: low ? "low" : "normal" };
@@ -1534,7 +1565,26 @@ export async function handleBrevoInbound(
   for (const raw of items.slice(0, 50)) {
     const p = parseInboundItem(raw);
     const d = classifyInbound(p);
-    if (d.action === "skip") { results.push({ from: p.from, skipped: true }); continue; }
+    if (d.action === "skip") {
+      // A skip used to be SILENT — no bus row, no log line — so a dropped
+      // customer message left zero trace; that is how the Startup Zone gap went
+      // unseen for weeks (docs/ops/support-ticket-gap-2026-12-14.md). Every skip
+      // is now observable: one bus row on `support.inbound.skipped` plus one
+      // structured log line. Both are best-effort — a publish failure must never
+      // fail the webhook, so it is caught exactly like the support.inbound write
+      // below, and the log line is the durable record if the bus is down.
+      const reason = p.skipReason ?? "unknown";
+      const at = new Date().toISOString();
+      results.push({ from: p.from, skipped: true, reason });
+      console.warn(JSON.stringify({
+        event: "support_inbound_skipped", reason, from: p.from, subject: p.subject, at,
+      }));
+      await publishToBus(
+        env, ctx, "support.inbound.skipped",
+        JSON.stringify({ reason, from: p.from, subject: p.subject, at }),
+      ).catch(() => {});
+      continue;
+    }
     // Provenance marker + the skip-ack condition. Recorded for every mail we
     // store; "" for an authenticated sender, so their ticket is unchanged.
     const authMark = inboundAuthMarker(p.auth);
