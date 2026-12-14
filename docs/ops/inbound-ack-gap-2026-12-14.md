@@ -118,3 +118,48 @@ publish a usable DMARC verdict, so option **(c)** — thread a no-ref reply onto
 ticket from that address — remains the change that removes the duplicate-ticket failure for
 the general case. That is a model change (one-mail-one-thread → one-address-one-thread) and a
 founder decision; it is deliberately out of scope for #146.
+
+## Update — 2026-12-14 (later): option (c) is implemented, and the ack gap is NOT the relay
+
+**Option (c) shipped.** PR [#147](https://github.com/lazynextai/Autonomous-AI-Company-OS/pull/147),
+merged squash as `690d6f7`, worker version `f623fdbc-6a48-4ee4-9af9-6037e8c76014`. A mail with
+no subject tag is now folded onto the sender's **newest** ticket that is `open` or `pending`
+and moved inside `INBOUND_THREAD_FALLBACK_DAYS` (30), matched on `lower(trim(email))`,
+`ORDER BY updated_at DESC LIMIT 1`. Closed and resolved tickets never absorb new mail. The
+thread branch has no send at all, so a fallback thread never acks — the ack asymmetry that
+bounds the mail loop is preserved exactly.
+
+- Kill switch: KV `config:inbound_thread_fallback` = `"off"` (trimmed, case-insensitive)
+  disables it; anything else, including a missing key **and a KV read failure**, leaves it on.
+  Fail-open is deliberate and commented: this is duplicate-ticket de-duplication, not a
+  security control, so failing closed would only resurrect the defect.
+- Observable: the bus payload keeps `threaded` and **adds** `thread_source`
+  (`subject_ref` | `sender_recent`), so an audit can count how often the fallback fires —
+  which is also the measure of how often customers drop our tag.
+- Accepted trade: one-mail-one-thread becomes one-address-one-thread inside the window. A
+  genuinely different topic from the same address within 30 days folds into the open thread.
+  Pinned by a test and stated in the PR body.
+- Tests: `brevo-inbound.test.mjs` 46 → 62, suite 531 → 547, all green; 11 of the new
+  assertions fail against pre-fix source.
+- Live proof with **real Brevo emails**, not a synthetic POST: first mail minted ticket 12,
+  the `Re:` with no `[#id]` threaded onto it with `thread_source:"sender_recent"` (bus 34077),
+  no second ticket. Cleanup restored the `support_tickets` baseline (5, 6, 8, 9).
+
+**What that live proof exposed — the ack gap is upstream of our parser.** Both of those mails
+arrived `authenticated:false`. `wrangler tail` shows the header set Brevo's inbound relay hands
+us for mail we sent ourselves from `support@lazynext.com`: `Authentication-Results`,
+`ARC-Authentication-Results` and `Received-SPF` are **absent**. So the relay strips the
+verification headers on its own relayed mail, and no parser change can authenticate what is
+not in the payload. Two consequences worth keeping in mind:
+
+1. `no-auth-headers-present` is now an accurate report of a real absence, not a parsing bug.
+   The 2026-12-14 header-shape fix is still correct and still necessary — a payload that
+   *does* carry `dmarc=pass` now reads it — but it cannot manufacture headers the relay
+   dropped.
+2. "One ack, not two" for the threading change is proven at **handler level** (zero sends on
+   the threaded path, exactly one on the new-ticket path), not by a Brevo record: with both
+   mails unauthenticated, neither was acked, so there was no second ack to observe.
+
+**Still open.** Whether self-sent mail should ever be acked at all is a product question, and
+the honest current answer is that the auto-ack only reaches senders whose own domain publishes
+a DMARC verdict that survives the relay. Anything else is marked, low-priority, and silent.
