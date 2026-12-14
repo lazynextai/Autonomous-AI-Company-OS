@@ -13,8 +13,8 @@ Deciding evidence, two independent halves:
    `to:support@reply.lazynext.com` → 0 threads, `deliveredto:` → 0. The only
    `support.inbound` bus row ever is a synthetic probe (2026-11-30).
 
-So no row is expected — but the customer conversation is invisible to
-`support_tickets`, which is the real gap.
+No row is therefore expected — but the conversation is invisible to `support_tickets`,
+which is the real gap.
 
 ### Literal `To:` of the thread (latest inbound, id `1a2747f5749dc9e1`)
 
@@ -37,10 +37,10 @@ The 2026-10-07 last-row claim is confirmed; nothing inbound ticketed since 2026-
 
 ## Webhook / secret state (H3 ruled out)
 
-- Brevo webhook **2208042**, type `inbound`, domain **`reply.lazynext.com`**,
-  events `[inboundEmailProcessed]`, url `…/api/v1/brevo/inbound/<secret>`; no
-  `disabled` flag returned → enabled (not proven by a live delivery).
-- Route live: `GET` → 405, `POST` with a bad secret → 403.
+- Brevo webhook **2208042**, type `inbound`, domain **`reply.lazynext.com`**, events
+  `[inboundEmailProcessed]`, url `…/api/v1/brevo/inbound/<secret>`; no `disabled` flag
+  returned → enabled (not proven by a live delivery). Route live: `GET` → 405, `POST`
+  with a bad secret → 403.
 - KV `config:inbound_addr` = `support@reply.lazynext.com`; `brevo:webhook_secret`
   present (40 chars, matches the registered URL). H4 ruled out: one D1 DB, no
   `query_audit` write to `support_tickets` after 2026-11-30 (a `DELETE`, not an insert).
@@ -48,23 +48,22 @@ The 2026-10-07 last-row claim is confirmed; nothing inbound ticketed since 2026-
 ## Why the skip rules cannot explain it (H2 ruled out)
 
 `classifyInbound` skips only on a malformed `From:` or `auto` (mailer-daemon/no-reply,
-`Auto-Submitted` ≠ `no`, `Precedence: bulk`). The Zoho replies carry none of those.
-`SpamScore` only floors priority; unauthenticated senders still mint a ticket (no ack),
-so auth cannot hide a row; dedup needs a prior arrival, and there is none. Zoho's
-`Auto-Submitted: auto-generated` notices would be skipped — silently, since skips write
-no bus row, which is why the gap went unseen.
+`Auto-Submitted` ≠ `no`, `Precedence: bulk`); the Zoho replies carry none of those.
+`SpamScore` only floors priority; unauthenticated senders still mint a ticket (no ack);
+dedup needs a prior arrival, and there is none. Zoho's `Auto-Submitted: auto-generated`
+notices would be skipped — silently, since skips write no bus row, which is how this gap
+went unseen.
 
 ## Recommended fix
 
-**(a) Human config (not done — routing decision).** In Google Workspace Admin → Apps →
-Gmail → Routing, add **dual delivery / a copy** of mail to `support@lazynext.com` →
-`support@reply.lazynext.com` (copy, not redirect, so Gmail keeps the thread). Then give
-founder replies a Reply-To: Gmail has no per-account setting, so use a Workspace send-as
-alias carrying `Reply-To: support@reply.lazynext.com`, or send via `brevoSend`, which
-already reads `config:inbound_addr`. Do **not** repoint `lazynext.com` MX at Brevo —
-that takes the Workspace mailbox down.
+**(a) Human config (not done — routing decision).** Google Workspace Admin → Apps →
+Gmail → Routing: add a **copy / dual delivery** of mail to `support@lazynext.com` →
+`support@reply.lazynext.com` (copy, not redirect, so Gmail keeps the thread). Give founder
+replies a Reply-To via a Workspace send-as alias (`Reply-To: support@reply.lazynext.com`)
+or by sending through `brevoSend`, which already reads `config:inbound_addr`. Do **not**
+repoint `lazynext.com` MX at Brevo — that takes the Workspace mailbox down.
 
 **(b) Code (not applied, no PR).** `worker/src/services.ts` → `parseInboundItem`: accept
-Zoho's `[##26153##]` form (ref regex is `/\[#(\d{1,9})\]/`), else a routed Zoho reply
-mints a duplicate ticket. `handleBrevoInbound`: publish `support.inbound.skipped` for
+Zoho's `[##26153##]` form (ref regex is `/\[#(\d{1,9})\]/`), else a routed Zoho reply mints
+a duplicate ticket. `handleBrevoInbound`: publish `support.inbound.skipped` for
 `action === "skip"` so silent drops become visible. Neither caused this absence.
