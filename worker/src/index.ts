@@ -38,8 +38,105 @@ function unauthorized(): Response {
 }
 
 async function readBody<T>(req: Request): Promise<T> {
-  return (await req.json()) as T;
+  try {
+    return (await req.json()) as T;
+  } catch {
+    // Malformed or empty JSON — the caller's problem, never a server fault.
+    throw new HttpError("invalid JSON body", 400);
+  }
 }
+
+// --- request-body validation ---------------------------------------------
+// Every route below used to trust the body shape: a missing field reached D1
+// and threw (`D1_TYPE_ERROR: Type 'undefined' not supported`), a null field hit
+// a NOT NULL constraint, a malformed JSON body threw inside `req.json()`, and
+// the top-level catch turned all of it into an opaque 500. That is what filled
+// the fleet log with `HTTP/1.1 500` bursts (a fleet bug in one poller looked
+// like a platform outage). Input problems are the caller's, so they answer 400
+// naming the field; genuine server faults keep answering 500.
+
+/** 400 for a bad request body, mapped to a status by the fetch wrapper. */
+class HttpError extends Error {
+  constructor(message: string, readonly status = 400) {
+    super(message);
+    this.name = "HttpError";
+  }
+}
+
+const isObjectBody = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * An optional array field: absent is fine, present must be an array (an object
+ * or string there used to reach D1/V8 and throw a 500).
+ */
+function optionalArray(v: unknown, field: string): unknown[] | undefined {
+  if (v === undefined) return undefined;
+  if (!Array.isArray(v)) throw new HttpError(`${field} must be an array`, 400);
+  return v;
+}
+
+/** A non-empty string field, or a 400 naming the offending field. */
+function requireText(v: unknown, field: string): string {
+  if (typeof v !== "string" || !v.trim()) {
+    throw new HttpError(`${field} must be a non-empty string`, 400);
+  }
+  return v;
+}
+
+/** `field` must be an array whose elements are `{ sql: string, params?: unknown[] }`. */
+function requireStatements(v: unknown): { sql: string; params?: unknown[] }[] {
+  if (!Array.isArray(v)) throw new HttpError("statements must be an array", 400);
+  if (v.length === 0) throw new HttpError("statements must not be empty", 400);
+  for (const [i, s] of v.entries()) {
+    if (!isObjectBody(s)) throw new HttpError(`statements[${i}] must be an object`, 400);
+    requireText(s.sql, `statements[${i}].sql`);
+    if (s.params !== undefined && !Array.isArray(s.params)) {
+      throw new HttpError(`statements[${i}].params must be an array`, 400);
+    }
+  }
+  return v as { sql: string; params?: unknown[] }[];
+}
+
+/**
+ * Parse a JSON object body, or answer 400. Returns `{ res }` instead of
+ * throwing so the caller stays a plain expression:
+ * `const b = await requireJsonBody(req); if ("res" in b) return b.res;`
+ */
+async function requireJsonBody(req: Request): Promise<{ body: Record<string, unknown> } | { res: Response }> {
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    return { res: json({ error: "invalid JSON body" }, 400) };
+  }
+  if (!isObjectBody(raw)) {
+    return { res: json({ error: "invalid JSON body", reason: "expected a JSON object" }, 400) };
+  }
+  return { body: raw };
+}
+
+/**
+ * Wrap a handler that parses its own JSON body (the browser/search doors live
+ * in scrape.ts / websearch.ts and read `req.json()` themselves). The guard reads
+ * a CLONE — a Request body can only be consumed once, so reading the original
+ * would leave the handler a "Body has already been read" throw. A malformed or
+ * non-object body is answered here as 400 instead of reaching the top-level
+ * catch as an opaque 500.
+ */
+const handleJsonBody =
+  <A extends unknown[]>(handler: (req: Request, ...rest: A) => Promise<Response>) =>
+  async (req: Request, ...rest: A): Promise<Response> => {
+    let clone: Request;
+    try {
+      clone = req.clone();
+    } catch {
+      return json({ error: "invalid JSON body" }, 400);
+    }
+    const raw = await requireJsonBody(clone);
+    if ("res" in raw) return raw.res;
+    return handler(req, ...rest);
+  };
 
 function isReadQuery(sql: string): boolean {
   const head = sql.trimStart().slice(0, 6).toLowerCase();
@@ -51,7 +148,16 @@ function isReadQuery(sql: string): boolean {
   );
 }
 
-async function handleQuery(env: Env, ctx: ExecutionContext, body: { sql: string; params?: unknown[] }) {
+async function handleQuery(env: Env, ctx: ExecutionContext, body: unknown) {
+  // Validate before D1: a non-object body used to throw on `body.sql.trimStart`
+  // (500), and an empty string reached `prepare("")` — a D1 syntax error, also
+  // surfaced as a 500.
+  if (!isObjectBody(body)) throw new HttpError("body must be a JSON object", 400);
+  const sql = requireText(body.sql, "sql");
+  if (body.params !== undefined && !Array.isArray(body.params)) {
+    throw new HttpError("params must be an array", 400);
+  }
+  const params = body.params as unknown[] | undefined;
   // Benchmark-corpus hygiene: the product worker writes scan_stats rows as raw
   // SQL through this route, and the corpus drives the user-visible benchmark
   // percentile. Reject a row whose host is not a real external site (malformed
@@ -59,10 +165,10 @@ async function handleQuery(env: Env, ctx: ExecutionContext, body: { sql: string;
   // it — the same rule the product's benchHost() applies at scan time, so a
   // regressed product build cannot pollute the corpus. See
   // docs/research/scan-traffic-provenance-2026-11-03.md.
-  const badHost = scanStatsHostViolation(body.sql, body.params);
+  const badHost = scanStatsHostViolation(sql, params);
   if (badHost) return json({ error: "scan_stats row rejected", reason: badHost }, 400);
-  const stmt = env.DB.prepare(body.sql).bind(...(body.params ?? []));
-  if (isReadQuery(body.sql)) {
+  const stmt = env.DB.prepare(sql).bind(...(params ?? []));
+  if (isReadQuery(sql)) {
     const res = await stmt.all();
     return json({ results: res.results ?? [] });
   }
@@ -70,34 +176,38 @@ async function handleQuery(env: Env, ctx: ExecutionContext, body: { sql: string;
   // Write-audit: non-read /query calls mutate D1 with no other trail — a
   // task_log row once vanished leaving zero forensic trace. Log the SQL
   // (episodic_events inserts skip it — the event row already is the record).
-  if (!/^\s*insert\s+into\s+episodic_events/i.test(body.sql)) {
+  if (!/^\s*insert\s+into\s+episodic_events/i.test(sql)) {
     ctx.waitUntil(
       env.DB.prepare("INSERT INTO episodic_events (scope, payload) VALUES ('query_audit', ?)")
-        .bind(JSON.stringify({ sql: body.sql.slice(0, 4000), changes: res.meta.changes ?? 0 }))
+        .bind(JSON.stringify({ sql: sql.slice(0, 4000), changes: res.meta.changes ?? 0 }))
         .run()
         .catch(() => undefined),
     );
   }
   // Briefing inserts double as events for webhook subscribers.
-  if (/insert\s+into\s+briefings/i.test(body.sql) && res.success) {
+  if (/insert\s+into\s+briefings/i.test(sql) && res.success) {
     ctx.waitUntil(
-      fanOut(env, ctx, "briefings", String(res.meta.last_row_id ?? ""), JSON.stringify(body.params ?? [])),
+      fanOut(env, ctx, "briefings", String(res.meta.last_row_id ?? ""), JSON.stringify(params ?? [])),
     );
   }
   return json({ success: res.success, meta: res.meta });
 }
 
-async function handleBatch(env: Env, ctx: ExecutionContext, body: { statements: { sql: string; params?: unknown[] }[] }) {
+async function handleBatch(env: Env, ctx: ExecutionContext, body: unknown) {
+  // Validate the envelope before any statement is prepared: an empty array used
+  // to reach D1 as `batch([])` ("No SQL statements detected"), and a non-string
+  // `sql` threw on `.trimStart()` inside the corpus guard.
+  const statements = requireStatements(isObjectBody(body) ? body.statements : undefined);
   // Same corpus-hygiene guard as /query — a batch is a second write door into
   // scan_stats and must not evade the host check.
-  for (const s of body.statements) {
+  for (const s of statements) {
     const badHost = scanStatsHostViolation(s.sql, s.params);
     if (badHost) return json({ error: "scan_stats row rejected", reason: badHost, batch: true }, 400);
   }
-  const stmts = body.statements.map((s) => env.DB.prepare(s.sql).bind(...(s.params ?? [])));
+  const stmts = statements.map((s) => env.DB.prepare(s.sql).bind(...(s.params ?? [])));
   const results = await env.DB.batch(stmts);
   // Same write-audit as /query — a DELETE through /batch must not evade it.
-  const audit = body.statements
+  const audit = statements
     .filter((s) => !isReadQuery(s.sql) && !/^\s*insert\s+into\s+episodic_events/i.test(s.sql))
     .map((s) =>
       env.DB.prepare("INSERT INTO episodic_events (scope, payload) VALUES ('query_audit', ?)")
@@ -117,13 +227,17 @@ async function handleBatch(env: Env, ctx: ExecutionContext, body: { statements: 
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function handleBusPoll(
-  env: Env,
-  body: { channel: string; group: string; consumer: string; count?: number; wait_ms?: number },
-): Promise<Response> {
-  const { channel, group, consumer } = body;
-  const count = Math.min(body.count ?? 10, 100);
-  const deadline = Date.now() + Math.min(body.wait_ms ?? 3000, 5000);
+async function handleBusPoll(env: Env, body: unknown): Promise<Response> {
+  // The bus schema is NOT NULL on channel/group_name/consumer, so an omitted
+  // field surfaced as `D1_TYPE_ERROR: Type 'undefined' not supported` and a
+  // null one as a constraint failure — both opaque 500s. Name the field first.
+  if (!isObjectBody(body)) throw new HttpError("body must be a JSON object", 400);
+  const channel = requireText(body.channel, "channel");
+  const group = requireText(body.group, "group");
+  const consumer = requireText(body.consumer, "consumer");
+  const count = Math.min(typeof body.count === "number" ? body.count : 10, 100);
+  const waitMs = typeof body.wait_ms === "number" ? body.wait_ms : 3000;
+  const deadline = Date.now() + Math.min(waitMs, 5000);
 
   await env.DB.prepare(
     "INSERT OR IGNORE INTO bus_offsets (channel, group_name, last_id) VALUES (?, ?, 0)",
@@ -214,10 +328,13 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
   if (req.method !== "POST") return json({ error: "not found" }, 404);
 
   // Decision packages (POST create, /:id/decide, /:id/void) — prefixed so the
-  // sub-routes reach the handler rather than falling through the switch.
+  // sub-routes reach the handler rather than falling through the switch. A
+  // malformed body is 400 here; the handlers themselves already validate fields
+  // (buildDecisionRecord errors → 400, `outcome` required → 400).
   if (path.startsWith("/decision/")) {
-    const b = await readBody<Record<string, unknown>>(req).catch(() => ({}));
-    return handleDecisionRoutes(env, path, req.method, b);
+    const b = await requireJsonBody(req);
+    if ("res" in b) return b.res;
+    return handleDecisionRoutes(env, path, req.method, b.body);
   }
 
   switch (path) {
@@ -227,8 +344,16 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
       return handleBatch(env, ctx, await readBody(req));
 
     case "/bus/publish": {
-      const b = await readBody<{ channel: string; payload: string }>(req);
-      const id = await publishToBus(env, ctx, b.channel, b.payload);
+      const b = await readBody<{ channel: string; payload: unknown }>(req);
+      // `channel` is NOT NULL in bus_messages and the payload column is TEXT,
+      // so an object payload from a first-party caller (the dashboard copilot
+      // posts one) reached D1 as `Type 'object' not supported` → 500. Bus
+      // payloads are stored as text; a non-string body is serialized, never
+      // rejected, so no caller that works today changes behaviour.
+      const channel = requireText(b?.channel, "channel");
+      if (b?.payload === undefined || b?.payload === null) throw new HttpError("payload required", 400);
+      const payload = typeof b.payload === "string" ? b.payload : JSON.stringify(b.payload);
+      const id = await publishToBus(env, ctx, channel, payload);
       return json({ id });
     }
     case "/bus/poll":
@@ -244,10 +369,17 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
       // Stand-in codegen: Workers AI generates an artifact .
       if (!env.AI) return json({ error: "AI binding not configured" }, 503);
       const b = await readBody<{ system: string; prompt: string; max_tokens?: number }>(req);
+      // Without `system` Workers AI rejects the message array and the throw
+      // surfaced as a 500; a missing prompt is an empty model call.
+      const system = requireText(b?.system, "system");
+      const prompt = requireText(b?.prompt, "prompt");
+      if (b.max_tokens !== undefined && (typeof b.max_tokens !== "number" || !Number.isFinite(b.max_tokens))) {
+        throw new HttpError("max_tokens must be a number", 400);
+      }
       const res = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
         messages: [
-          { role: "system", content: b.system },
-          { role: "user", content: b.prompt },
+          { role: "system", content: system },
+          { role: "user", content: prompt },
         ],
         max_tokens: b.max_tokens ?? 2048,
       });
@@ -261,7 +393,10 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
     case "/email/send": {
       // Real transactional email via Brevo — founder flows (verify, reset, alerts).
       const b = await readBody<{ to: string; subject: string; html: string }>(req);
-      if (!b.to || !b.subject || !b.html) return json({ error: "to, subject, html required" }, 400);
+      if (!b?.to || !b?.subject || !b?.html) return json({ error: "to, subject, html required" }, 400);
+      if (typeof b.to !== "string" || typeof b.subject !== "string" || typeof b.html !== "string") {
+        throw new HttpError("to, subject, html must be strings", 400);
+      }
       const r = await brevoSend(env, b.to, b.subject, b.html, undefined, undefined, "manual");
       if (!r.ok) return json({ error: r.error ?? "send failed" }, r.status);
       return json({ ok: true, id: r.messageId });
@@ -272,7 +407,12 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
       // services.enrollLead — KV lead record + Brevo contact + sequence
       // email 1 immediately (daily sweep sends emails 2 and 3).
       const b = await readBody<{ email: string; source?: string }>(req);
-      if (!b.email?.includes("@")) return json({ error: "valid email required" }, 400);
+      if (typeof b?.email !== "string" || !b.email.includes("@")) {
+        return json({ error: "valid email required" }, 400);
+      }
+      if (b.source !== undefined && typeof b.source !== "string") {
+        throw new HttpError("source must be a string", 400);
+      }
       const r = await enrollLead(env, b.email, b.source ?? "unknown");
       return json(r);
     }
@@ -282,7 +422,9 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
       // page verifies the signed link, then calls here to do the writes
       // (KV flag + D1 opt-out + Brevo blacklist, all in unsubscribeEmail).
       const b = await readBody<{ email: string }>(req);
-      if (!b.email?.includes("@")) return json({ error: "email required" }, 400);
+      if (typeof b?.email !== "string" || !b.email.includes("@")) {
+        return json({ error: "email required" }, 400);
+      }
       await unsubscribeEmail(env, b.email);
       return json({ ok: true });
     }
@@ -292,10 +434,16 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
       // internal bearer, not an lzk_* admin key, so it needs its own door into
       // the same D1 queue the cron sweep publishes from.
       const b = await readBody<{ connector: string; payload?: Record<string, unknown>; text?: string; run_at?: number }>(req);
-      const id = (b.connector ?? "").toLowerCase();
-      const payload = b.payload ?? (b.text ? { text: b.text } : null);
+      if (b?.connector !== undefined && typeof b.connector !== "string") {
+        throw new HttpError("connector must be a string", 400);
+      }
+      const id = (b?.connector ?? "").toLowerCase();
+      const payload = b?.payload ?? (b?.text ? { text: b.text } : null);
       if (!CONNECTOR_IDS.includes(id)) return json({ error: `unknown connector '${id}'` }, 400);
       if (!payload) return json({ error: "payload or text required" }, 400);
+      if (b.run_at !== undefined && typeof b.run_at !== "number") {
+        throw new HttpError("run_at must be a number (unix seconds)", 400);
+      }
       const runAt = b.run_at && Number.isFinite(b.run_at) ? b.run_at : Date.now();
       const r = await env.DB.prepare(
         "INSERT INTO social_posts (connector, payload, run_at, status, attempts, created_at) VALUES (?, ?, ?, 'queued', 0, ?)",
@@ -309,6 +457,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
       // Fleet-facing e-sign door — same shape as /social/schedule: the local
       // fleet holds the internal bearer, not an lzk_* key.
       const b = await readBody<Record<string, unknown>>(req);
+      if (!isObjectBody(b)) throw new HttpError("body must be a JSON object", 400);
       return createSignRequest(env, ctx, b, "internal:fleet");
     }
 
@@ -317,12 +466,14 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
       // table and validation as /api/v1/crm/leads/:id/evidence, but callable
       // without an lzk_ key. Additive only: never rewrites a lead's status.
       const b = await readBody<Record<string, unknown>>(req);
-      const leadId = Number(b.lead_id);
+      const leadId = Number(b?.lead_id);
       if (!Number.isInteger(leadId) || leadId <= 0)
         return json({ error: "lead_id required" }, 400);
       return recordLeadEvidence(env, leadId, b);
     }
     case "/evidence/list": {
+      // The optional lead_id filters; the list route is a plain read of every
+      // lead's evidence — a body that is not an object just means "no filter".
       const b = await readBody<{ lead_id?: number } | null>(req).catch(() => null);
       if (b?.lead_id) return listLeadEvidence(env, Number(b.lead_id));
       return evidenceSummary(env);
@@ -335,7 +486,11 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
     case "/observer/review":
     case "/manifests/validate":
     case "/manifests/activate": {
-      const b = await readBody<Record<string, unknown>>(req).catch(() => ({}));
+      // Bodies are validated per handler (a rejected ledger row is 400); this
+      // only refuses a malformed body, which used to be silently `{}`.
+      const raw = await requireJsonBody(req);
+      if ("res" in raw) return raw.res;
+      const b = raw.body;
       const handled = await handleLedgerRoutes(env, path, b)
         ?? await handleObserverRoutes(env, path, b)
         ?? await handleManifestRoutes(env, path, b);
@@ -344,32 +499,39 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
 
     case "/bus/ack": {
       const b = await readBody<{ channel: string; group: string; ids: (string | number)[] }>(req);
-      if (!b.ids?.length) return json({ ok: true });
-      const marks = b.ids.map(() => "?").join(",");
+      if (!isObjectBody(b)) throw new HttpError("body must be a JSON object", 400);
+      const ids = optionalArray(b.ids, "ids");
+      if (!ids?.length) return json({ ok: true });
+      const channel = requireText(b.channel, "channel");
+      const group = requireText(b.group, "group");
+      const marks = ids.map(() => "?").join(",");
       await env.DB.prepare(
         `DELETE FROM bus_deliveries WHERE channel = ? AND group_name = ? AND message_id IN (${marks})`,
       )
-        .bind(b.channel, b.group, ...b.ids.map(Number))
+        .bind(channel, group, ...ids.map(Number))
         .run();
       return json({ ok: true });
     }
     case "/bus/pending": {
       const b = await readBody<{ channel: string; group?: string }>(req);
+      const channel = requireText(b?.channel, "channel");
       const sql = b.group
         ? "SELECT message_id, consumer, delivered_at FROM bus_deliveries WHERE channel = ? AND group_name = ?"
         : "SELECT message_id, group_name, consumer, delivered_at FROM bus_deliveries WHERE channel = ?";
       const stmt = b.group
-        ? env.DB.prepare(sql).bind(b.channel, b.group)
-        : env.DB.prepare(sql).bind(b.channel);
+        ? env.DB.prepare(sql).bind(channel, b.group)
+        : env.DB.prepare(sql).bind(channel);
       const { results } = await stmt.all();
       return json({ count: results.length, pending: results });
     }
     case "/bus/ensure": {
       const b = await readBody<{ channels: string[]; group: string }>(req);
+      if (!Array.isArray(b?.channels)) throw new HttpError("channels must be an array", 400);
+      const group = requireText(b.group, "group");
       const stmts = b.channels.map((c) =>
         env.DB.prepare(
           "INSERT OR IGNORE INTO bus_offsets (channel, group_name, last_id) VALUES (?, ?, 0)",
-        ).bind(c, b.group),
+        ).bind(c, group),
       );
       if (stmts.length) await env.DB.batch(stmts);
       return json({ ok: true });
@@ -377,29 +539,45 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
 
     case "/kv/get": {
       const b = await readBody<{ key: string }>(req);
-      const key = b.key ?? new URL(req.url).searchParams.get("key");
+      // KV tolerates a non-string key today, but a body-shaped caller that
+      // sent `{"key": {"a":1}}` silently read nothing — refuse it instead.
+      if (b?.key !== undefined && b?.key !== null && typeof b.key !== "string") {
+        throw new HttpError("key must be a string", 400);
+      }
+      const key = b?.key ?? new URL(req.url).searchParams.get("key");
       const value = key ? await env.EPHEMERAL.get(key) : null;
       return json({ value });
     }
     case "/kv/list": {
       const b = await readBody<{ prefix: string }>(req);
-      const keys = await listAll(env.EPHEMERAL, b.prefix ?? "");
+      if (b?.prefix !== undefined && b?.prefix !== null && typeof b.prefix !== "string") {
+        throw new HttpError("prefix must be a string", 400);
+      }
+      const keys = await listAll(env.EPHEMERAL, b?.prefix ?? "");
       return json({ keys: keys.map((k) => k.name) });
     }
     case "/kv/put": {
-      const b = await readBody<{ key: string; value: string; ttl?: number }>(req);
+      const b = await readBody<{ key: string; value: unknown; ttl?: number }>(req);
+      const key = requireText(b?.key, "key");
+      if (b.value === undefined || b.value === null) throw new HttpError("value required", 400);
+      // KV stores text or bytes; a first-party caller's JSON value is kept as
+      // JSON text (an object value used to reach put() and throw a 500).
+      const value = typeof b.value === "string" ? b.value : JSON.stringify(b.value);
+      if (b.ttl !== undefined && (typeof b.ttl !== "number" || !Number.isFinite(b.ttl))) {
+        throw new HttpError("ttl must be a number", 400);
+      }
       // ttl: 0 = persistent write; omitted/other values get a >=60s floor
       // so ephemeral route writes can't silently junk the namespace.
       await env.EPHEMERAL.put(
-        b.key,
-        b.value,
+        key,
+        value,
         b.ttl === 0 ? {} : { expirationTtl: Math.max(b.ttl ?? 60, 60) },
       );
       return json({ ok: true });
     }
     case "/kv/delete": {
       const b = await readBody<{ key: string }>(req);
-      await env.EPHEMERAL.delete(b.key);
+      await env.EPHEMERAL.delete(requireText(b?.key, "key"));
       return json({ ok: true });
     }
 
@@ -407,6 +585,14 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
       const b = await readBody<{
         vectors: { id: string; values: number[]; metadata?: Record<string, VectorizeVectorMetadata> }[];
       }>(req);
+      // A missing `vectors` used to throw on `.map` (500) and a malformed
+      // element on `v.id` — both are body shape, so name the field.
+      if (!Array.isArray(b?.vectors)) throw new HttpError("vectors must be an array", 400);
+      for (const [i, v] of b.vectors.entries()) {
+        if (!isObjectBody(v) || typeof v.id !== "string" || !Array.isArray(v.values)) {
+          throw new HttpError(`vectors[${i}] must be {id: string, values: number[]}`, 400);
+        }
+      }
       const inserted = await env.VECTORS.upsert(
         b.vectors.map((v) => ({ id: v.id, values: v.values, metadata: v.metadata ?? {} })),
       );
@@ -418,6 +604,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
         topK?: number;
         filter?: VectorizeVectorMetadataFilter;
       }>(req);
+      if (!Array.isArray(b?.vector)) throw new HttpError("vector must be a number array", 400);
       const matches = await env.VECTORS.query(b.vector, {
         topK: b.topK ?? 5,
         filter: b.filter,
@@ -427,23 +614,24 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
     }
     case "/vectorize/delete": {
       const b = await readBody<{ ids: string[] }>(req);
+      if (!Array.isArray(b?.ids)) throw new HttpError("ids must be an array", 400);
       const res = await env.VECTORS.deleteByIds(b.ids);
       return json(res);
     }
     case "/websearch": {
-      return handleWebSearch(req, env);
+      return handleJsonBody(handleWebSearch)(req, env);
     }
     case "/scrape": {
-      return handleScrape(req, env);
+      return handleJsonBody(handleScrape)(req, env);
     }
     case "/render": {
-      return handleRender(req, env);
+      return handleJsonBody(handleRender)(req, env);
     }
     case "/pdf": {
-      return handlePdf(req, env);
+      return handleJsonBody(handlePdf)(req, env);
     }
     case "/browse": {
-      return handleBrowse(req, env);
+      return handleJsonBody(handleBrowse)(req, env);
     }
     case "/exec": {
       if (!env.CODE_EXEC) return json({ error: "exec container not configured" }, 503);
@@ -510,6 +698,9 @@ export default {
       }
       return headEmpty(req, res);
     } catch (e) {
+      // A bad request body is the caller's fault (400, with the reason named);
+      // anything else is a genuine server fault and keeps its 500.
+      if (e instanceof HttpError) return json({ error: e.message }, e.status);
       return json({ error: e instanceof Error ? e.message : String(e) }, 500);
     }
   },
