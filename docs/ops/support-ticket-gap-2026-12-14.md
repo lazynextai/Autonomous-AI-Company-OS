@@ -128,3 +128,40 @@ signs in to `admin.google.com`, mail to `support@lazynext.com` still creates no
 ticket — the code now handles such mail correctly the moment it arrives, but
 nothing routes it there yet. Recommendation (a)'s `Reply-To` item is also
 unshipped and still needed for replies to thread.
+
+## End-to-end proof — 2026-12-14
+
+Real mail through Brevo inbound parse (webhook 2208042) into the deployed
+`2bc09378` handler. Baseline: `support_tickets` = 2 rows, `support.inbound` = 1
+row (30610), `support.inbound.skipped` = 0 rows.
+
+**Test A — skip path: PASS.** Sent from `no-reply@reply.lazynext.com` to
+`support@reply.lazynext.com`, subject `INBOUND-E2E-SKIP-2026-12-14`. Delivered
+15:38:42Z, handled 15:39:23Z. `bus_messages` row **34029**:
+`support.inbound.skipped` → `{"reason":"auto-sender","from":"no-reply@reply.lazynext.com","subject":"INBOUND-E2E-SKIP-2026-12-14","at":"2026-12-14T15:39:23.835Z"}`.
+Ticket count 3 → 3, no row for that subject. Route caveat: `/email/send` pins
+the sender to `support@lazynext.com`, so the auto-sender address was sent via
+the Brevo API directly with a verified-domain From; the same handler consumed
+it. (Two earlier attempts from `no-reply@example.com` never arrived — Brevo
+refused the unverified sender: *"the sender you used no-reply@example.com is
+not valid"*.)
+
+**Test B — widened ref regex: PASS.** Control mail (Test C) minted ticket **9**
+(`INBOUND-E2E-THREAD-2026-12-14`, 15:42:01Z, body_len 169, updated_at ==
+created_at). Then `Re: [## 9 ##] Test thread INBOUND-E2E-THREAD-2026-12-14`
+at 15:44:46Z. Count **4 → 4**; ticket 9 `body_len 169 → 355`,
+`updated_at 15:42:01.639Z → 15:45:06.267Z`, body tail `--- reply … --- /
+[bccdiifg…](…) zoho-form ref reply`. Bus row **34033**: `ticket_id:9,
+threaded:true`. No ack (`acked:false` — row count constant is the contract).
+
+**Test C — control: PASS.** Plain mail, no ref, 15:41:31Z → exactly one new
+row, ticket **9**, subject matches, count 3 → 4.
+
+**Still unproven: the ack branch.** Every send today arrived with
+`auth_mark: [unauthenticated-sender] no-auth-headers-present` (Brevo strips the
+auth headers on its own relay traffic), so no `ticket:N` ack was emitted and
+the authenticated-sender ack path has still never run in production.
+
+Test tickets kept as evidence, **not deleted**: **8** (skip-door probe that was
+minted because `/email/send` cannot forge a sender — low priority) and **9**
+(thread target, updated by Test B).
