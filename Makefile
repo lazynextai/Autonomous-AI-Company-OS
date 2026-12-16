@@ -2,7 +2,7 @@
 
 PY := $(shell [ -x .venv/bin/python ] && echo .venv/bin/python || echo python3)
 
-.PHONY: demo company-demo delivery-demo delivery-test delivery-drill delivery-benchmark delivery-ui-test site-test companion-test study-test release-demo owner-demo company-recovery local-test local-api-test preview-demo reviewer-demo
+.PHONY: demo company-demo delivery-demo delivery-test delivery-drill delivery-benchmark delivery-ui-test site-test companion-test study-test release-demo owner-demo company-recovery local-test local-api-test preview-demo reviewer-demo delivery-interruption
 demo: company-demo owner-demo company-recovery delivery-demo
 
 company-demo:
@@ -39,6 +39,9 @@ delivery-test:
 
 delivery-drill:
 	node worker/scripts/delivery-drill.mjs
+
+delivery-interruption:
+	PYTHONPATH=. $(PY) scripts/check_interrupted_delivery.py
 
 delivery-benchmark:
 	mkdir -p .delivery

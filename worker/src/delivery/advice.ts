@@ -6,6 +6,7 @@ const steps: Record<string, [string, string]> = {
   permission_required: ["Awaiting approval", "Confirm the test environment, controls, destination and reviewer with the client."],
   ready: ["Ready for a keyboard check", "Run the browser once against the approved release."],
   browser_pending: ["Browser claimed", "Wait for the runner. Never repeat an uncertain submission."],
+  unobserved: ["Browser report missing", "Only the inbox was observed. Reconcile these traces with the owner before arranging another check."],
   receipt_pending: ["Waiting for receipts", "Let the observation window close. Check each trace in the test destination."],
   exact_match: ["Ready for review", "Both sizes passed. Record the designated reviewer’s decision for this exact run."],
   signed_off: ["Accepted", "Retain the review reference and retest on the next approved change."],
@@ -35,7 +36,8 @@ export function guidance(t: Ticket, now: number) {
   const reconcile = needsReconciliation(t.run) && !["running", "awaiting"].includes(status);
   const [title, next] = status === "revoked" ? ["Access revoked", "No further submissions are permitted."]
     : status === "expired" ? ["Approval expired", "Obtain fresh permission for another check."]
-    : status === "unknown" && status !== t.status ? ["Observation timed out", "Reconcile any prior effects before reauthorizing."]
+    : status === "unknown" && status !== t.status ? ["Observation timed out", "Stop the runner. If the permit is open, check the original receipts. Reconcile any effects before reauthorizing."]
+    : status === "unknown" && t.run?.resolvedBy ? ["Reconciled, result still unknown", "Retain the reconciliation reference. Obtain fresh approval for any further run."]
     : steps[t.reason] ?? ["Review required", "Inspect this run before proceeding."];
   return { status, title, next, reconcile, checks: t.run?.probes.map(p => ({
     width: p.width, result: verdict(p, t.run!.release),

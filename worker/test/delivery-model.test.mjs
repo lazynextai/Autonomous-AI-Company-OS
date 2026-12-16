@@ -5,7 +5,7 @@ import ts from "typescript";
 
 const source = readFileSync(new URL("../src/delivery/model.ts", import.meta.url), "utf8");
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } });
-const { effective, evaluate, transition, needsReconciliation } = await import("data:text/javascript;base64," + Buffer.from(js.outputText).toString("base64"));
+const { effective, evaluate, transition, needsReconciliation, receiptWindow } = await import("data:text/javascript;base64," + Buffer.from(js.outputText).toString("base64"));
 
 const scope = { mode: "fixture", origin: "http://127.0.0.1:3001", space: "a", reviewer: "client1", destination: "sink", windowSeconds: 5 };
 const criteria = { ...{ reviewer: scope.reviewer }, kind: "newsletter", task: "lead", path: "/form", form: "id",
@@ -57,4 +57,40 @@ test("the observer cannot certify submissions which lack a one-time reservation"
   const tool = { runner: "1.0.0", browser: "Chromium-151.0" };
   assert.throws(() => transition(started, scope, "browser", { run, probes, tool }, start), /evidence/);
   assert.throws(() => transition(started, scope, "arm", { run, ...started.run.probes[0], release: "r2" }, start), /release/);
+});
+
+test("a lost browser report allows late receipt reads only, never approval or another claim", () => {
+  const run = allowed.run.id;
+  const started = transition(allowed, scope, "claim", { run }, start);
+  assert.equal(receiptWindow(started, start + 95000), undefined);
+  const armed = transition(started, scope, "arm", { run, ...started.run.probes[0], release: "r1" }, start + 50);
+  const latest = transition(armed, scope, "arm", { run, ...started.run.probes[1], release: "r1" }, start + 150);
+  const after = latest.run.leaseUntil + 5000;
+  const probes = started.run.probes.map(({ trace, width }, i) =>
+    ({ trace, width, available: true, matches: 1, other: 0, digest: String(i).repeat(64) }));
+  assert.equal(receiptWindow(latest, latest.run.leaseUntil - 1), undefined);
+  assert.equal(receiptWindow(latest, latest.run.leaseUntil), after);
+  assert.throws(() => transition(latest, scope, "receipts", { run, probes }, after - 1), /still open/);
+  assert.throws(() => transition(latest, scope, "receipts", { run:"other", probes }, after), /matching/);
+  const read = transition(latest, scope, "receipts", { run, probes }, after);
+  assert.equal(read.status, "unknown");
+  assert.equal(read.reason, "unobserved");
+  assert.equal(read.run.reportedAt, undefined);
+  assert.equal(read.run.observeAfter, after);
+  assert.equal(receiptWindow(read, after), after);
+  assert.ok(read.run.probes.every(p=>!p.browser && p.receipt.matches === 1));
+  assert.equal(needsReconciliation(read.run), true);
+  assert.throws(() => transition(read, scope, "claim", { run }, after), /stale/);
+  assert.throws(() => transition(read, scope, "accept", { run, reviewer: scope.reviewer, reference:"sign" }, after), /verified/);
+  assert.throws(() => transition(read, scope, "authorize", approval, after), /Reconcile/);
+  assert.equal(receiptWindow(read, read.run.expiresAt), undefined);
+  const cleared = transition(read, scope, "reconcile", { reference:"case1", confirmed:true }, after);
+  assert.equal(receiptWindow(cleared, after), undefined);
+  const revoked = transition(read, scope, "revoke", { reference:"stop" }, after);
+  assert.equal(receiptWindow(revoked, after), undefined);
+  assert.throws(() => transition(revoked, scope, "receipts", { run, probes }, after), /revoked/);
+  const changed = [{ ...probes[0], other:1, digest:"a".repeat(64) }, probes[1]];
+  const contradicted = transition(read, scope, "receipts", { run, probes: changed }, after + 1);
+  assert.equal(contradicted.status,"blocked");
+  assert.equal(contradicted.reason,"misrouted");
 });

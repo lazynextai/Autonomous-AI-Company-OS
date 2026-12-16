@@ -55,4 +55,6 @@ def observe(client: Client, issue: str, inbox: str, inbox_key: str, destination:
         observations.append({"width": pair["width"], "trace": trace, **result})
     ack = client.post(issue, job["revision"], "receipts", {"run": job["run"], "probes": observations})
     return {"id": issue, "revision": ack["revision"], "release": job["release"],
+            **({"interrupted": True, "next": "Missing browser report. Reconcile with the owner before another run."}
+               if job.get("interrupted") is True else {}),
             "receipts": [{k: p[k] for k in ("width", "available", "matches", "other")} for p in observations]}

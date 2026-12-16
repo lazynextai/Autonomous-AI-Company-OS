@@ -1,5 +1,5 @@
 import { authenticate, body } from "./http";
-import { actors, code, compatible, effective, integer, Invalid, object, PROTOCOL, requireThat } from "./model";
+import { actors, code, compatible, effective, integer, Invalid, object, PROTOCOL, receiptWindow, requireThat } from "./model";
 import type { Action, Actor, Scope, Ticket } from "./model";
 import { apply, current, erase, expire, history, list, snapshot, usage } from "./store";
 import type { EventRow } from "./store";
@@ -69,10 +69,10 @@ function observation(row: EventRow, t: Ticket, role: Actor, now: number) {
     return { ...common, origin, path, form, labels, button, confirmation, leaseUntil: run.leaseUntil };
   }
   requireThat(role === "receiver", "Observer credentials required.", 403);
-  requireThat(["awaiting", "unknown", "verified", "accepted"].includes(status) &&
-    !!run.observeAfter && !run.resolvedBy && now < run.expiresAt,
-    "No available observation.", 409);
-  return { ...common, destination: t.spec.destination, reportedAt: run.reportedAt, observeAfter: run.observeAfter,
+  const observeAfter = receiptWindow(t, now);
+  requireThat(observeAfter != null, "No available observation.", 409);
+  return { ...common, destination: t.spec.destination, reportedAt: run.reportedAt, observeAfter,
+    ...(run.reportedAt == null ? { interrupted: true } : {}),
     probes: run.probes.map(({ width, trace }) => ({ width, trace })) };
 }
 

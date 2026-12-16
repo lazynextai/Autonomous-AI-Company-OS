@@ -217,11 +217,25 @@ function browserResult(t: Ticket, run: Run, data: Payload, now: number) {
   t.reason = "receipt_pending";
 }
 
+// If a runner stopped after reserving a submission, the observer still
+// needs the original traces. Wait until the entire browser lease and then the
+// observation window have elapsed. This path creates no browser evidence.
+export function receiptWindow(t: Ticket, now: number): number | undefined {
+  const run = t.run;
+  if (!run || run.resolvedBy || now >= run.expiresAt ||
+      !["awaiting", "unknown", "verified", "accepted"].includes(effective(t, now))) return undefined;
+  if (run.reportedAt != null) return run.observeAfter;
+  if (run.leaseUntil == null || now < run.leaseUntil || !run.probes.some(p => p.armedAt != null)) return undefined;
+  const after = run.leaseUntil + t.spec.windowSeconds * 1000;
+  return after < run.expiresAt ? after : undefined;
+}
+
 function receiverResult(t: Ticket, run: Run, data: Payload, now: number) {
   only(data, "run", "probes");
-  requireThat(["awaiting", "unknown", "verified", "accepted"].includes(t.status) &&
-    run.id === data.run && run.observeAfter && !run.resolvedBy, "No matching receipt check.", 409);
-  requireThat(now >= run.observeAfter, "Observation window still open.", 409);
+  const after = receiptWindow(t, now);
+  requireThat(run.id === data.run && after != null, "No matching receipt check.", 409);
+  requireThat(now >= after, "Observation window still open.", 409);
+  run.observeAfter = after;
   const previouslyVerified = t.status === "verified" || t.status === "accepted";
   const before = JSON.stringify(run.probes);
   rowsFor(run, data, (probe, row) => {
