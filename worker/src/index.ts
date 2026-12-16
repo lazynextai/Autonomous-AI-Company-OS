@@ -30,6 +30,7 @@ import { handleObserverRoutes, listObserverReviews, observeTaskDispatch } from "
 import { handleManifestRoutes, listManifests, latestManifest } from "./manifests";
 import { listTemplatePacks } from "./templates";
 import { scanStatsHostViolation } from "./scanprovenance";
+import { isApiRoot, apiRootDescriptor } from "./root";
 
 export { Env };
 
@@ -688,6 +689,11 @@ export default {
           path.startsWith("/api/v1/ops") || path.startsWith("/api/v1/media"))
         res = cors(req, await handleServices(req, env, ctx, path));
       else if (path.startsWith("/api/")) res = cors(req, await handlePublicApi(req, env, ctx, path));
+      // Crawler-facing API root: the one URL on this host that cannot carry a
+      // credential. A bare 401 here is what Search Console reported as
+      // "Blocked due to unauthorised request" (2026-12-15) — answer GET/HEAD
+      // with a noindex descriptor instead. Every other path keeps the gate.
+      else if (isApiRoot(req.method, path)) res = apiRootDescriptor(json, url.origin);
       else {
         // Internal surface: shared-secret auth as before
         if (env.API_TOKEN) {

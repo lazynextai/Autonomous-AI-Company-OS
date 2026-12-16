@@ -1,3 +1,32 @@
-User-agent: *
+# Googlebot, named explicitly (2026-12-15).
+#
+# Cloudflare prepends its managed content (which carries the AI-crawler
+# `Disallow: /` groups) to this file at the edge, so a repo edit cannot place
+# this group ahead of that block — verified live 2026-12-15: the served file is
+# the managed block followed by exactly this asset file. That is not a problem.
+# robots.txt selects a group by user-agent match, not by position (RFC 9309
+# §2.2.1: a crawler obeys the group matching its product token, and only falls
+# back to `*` when no specific group exists), so this group is what Googlebot
+# resolves to.
+#
+# It exists because Search Console reported "Blocked due to unauthorised
+# request" on 2026-12-15. That reason is a 401/403, and the only genuine
+# Googlebot 401/403 in the logs was an API host's root (fixed in
+# worker/src/root.ts) — so this is hardening, not the root cause. The one
+# crawler that decides whether the site is indexable should still not be
+# governed only by a wildcard group that sits among `Disallow: /` entries.
+#
+# Content-Signal is repeated here on purpose: a crawler that resolves to this
+# group no longer reads the wildcard group's signal, and the search/AI-training
+# reservation must not lapse for Googlebot just because it now has its own
+# group. Google-Extended (AI training) is deliberately NOT allowed here — that
+# token stays disallowed in the managed block, an operator decision.
+User-agent: Googlebot
+Content-Signal: search=yes,ai-train=no,use=reference
 Allow: /
+
+User-agent: *
+Content-Signal: search=yes,ai-train=no,use=reference
+Allow: /
+
 Sitemap: https://lazynext.com/sitemap.xml
