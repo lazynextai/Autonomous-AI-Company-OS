@@ -82,3 +82,4 @@ Lazynext-OS-Devin-Import-2026-10-09/
 /.delivery/
 worker/wrangler.delivery.toml
 worker/wrangler.inbox.toml
+worker/wrangler.company.toml

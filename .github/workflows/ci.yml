@@ -37,7 +37,7 @@ jobs:
         run: npx tsc --noEmit
       - working-directory: worker
         run: node --test
-      - run: make company-demo delivery-drill
+      - run: make company-demo owner-demo company-recovery delivery-drill
 
   dashboard:
     runs-on: ubuntu-latest
@@ -45,8 +45,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
       - working-directory: dashboard
         run: npm ci
       - working-directory: dashboard
-        run: npm run build
+        run: node --test && npm run lint && npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --prefix worker
+      - run: python -m pip install 'playwright>=1.48,<2'
+      - run: python -m playwright install --with-deps chromium
+      - run: PYTHONPATH=. python scripts/check_delivery_dashboard.py

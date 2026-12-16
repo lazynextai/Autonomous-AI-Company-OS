@@ -8,7 +8,9 @@
  * Sales reads the selected customer profile via /manifests/latest.
  */
 import { Env, json } from "./gateway";
-import { CONNECTOR_IDS } from "./services";
+// The static catalogue has tested parity with services.ts. Starter installations
+// must not import connector transports or the company fleet.
+import { CONNECTOR_CAPABILITY_IDS as CONNECTOR_IDS } from "./capabilities";
 import { AUTHORITY_CLASSES } from "./decisions";
 
 export const MANIFEST_NAME_RE = /^[a-z][a-z0-9-]{0,39}$/;
@@ -201,10 +203,11 @@ export function validateManifest(body: unknown): ManifestValidation {
   };
 }
 
-let manifestSchemaReady = false;
+type ManifestEnv = Pick<Env, "DB" | "EPHEMERAL">;
+const manifestSchemaReady = new WeakSet<D1Database>();
 
-export async function ensureManifestSchema(env: Env): Promise<void> {
-  if (manifestSchemaReady) return;
+export async function ensureManifestSchema(env: ManifestEnv): Promise<void> {
+  if (manifestSchemaReady.has(env.DB)) return;
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS company_manifests (
        id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -221,11 +224,11 @@ export async function ensureManifestSchema(env: Env): Promise<void> {
   await env.DB.prepare(
     "CREATE INDEX IF NOT EXISTS idx_company_manifests_active ON company_manifests(name, activated, id)",
   ).run();
-  manifestSchemaReady = true;
+  manifestSchemaReady.add(env.DB);
 }
 
 /** Validate + store a new version (invalid attempts are kept for the diff trail). */
-export async function validateAndStoreManifest(env: Env, body: unknown): Promise<Response> {
+export async function validateAndStoreManifest(env: ManifestEnv, body: unknown): Promise<Response> {
   const result = validateManifest(body);
   await ensureManifestSchema(env);
   const manifest = (result.manifest ?? (isObj(body) ? body : {})) as Record<string, unknown>;
@@ -257,7 +260,7 @@ export async function validateAndStoreManifest(env: Env, body: unknown): Promise
   }, result.ok ? 200 : 400);
 }
 
-export async function activateManifest(env: Env, body: Record<string, unknown>): Promise<Response> {
+export async function activateManifest(env: ManifestEnv, body: Record<string, unknown>): Promise<Response> {
   await ensureManifestSchema(env);
   const name = String(body.name ?? "company");
   const version = Number(body.version);
@@ -295,7 +298,7 @@ export async function activateManifest(env: Env, body: Record<string, unknown>):
   return json({ ok: true, name, version, authority: "d1", mirrored, intent_surface: "kv:config:manifest:active", pointer });
 }
 
-export async function listManifests(env: Env, url: URL): Promise<Response> {
+export async function listManifests(env: ManifestEnv, url: URL): Promise<Response> {
   await ensureManifestSchema(env);
   const name = url.searchParams.get("name");
   const includeBody = url.searchParams.get("include_body") === "1";
@@ -308,7 +311,7 @@ export async function listManifests(env: Env, url: URL): Promise<Response> {
   return json({ manifests: results ?? [] });
 }
 
-export async function latestManifest(env: Env): Promise<Response> {
+export async function latestManifest(env: ManifestEnv): Promise<Response> {
   await ensureManifestSchema(env);
   const row = await env.DB.prepare(
     `SELECT id, name, version, body, valid, activated, created_at,
@@ -322,7 +325,7 @@ export async function latestManifest(env: Env): Promise<Response> {
   return json({ active: row, authority: "d1" });
 }
 
-export async function handleManifestRoutes(env: Env, path: string, body: Record<string, unknown>): Promise<Response | null> {
+export async function handleManifestRoutes(env: ManifestEnv, path: string, body: Record<string, unknown>): Promise<Response | null> {
   if (path === "/manifests/validate") return validateAndStoreManifest(env, body);
   if (path === "/manifests/activate") return activateManifest(env, body);
   return null;

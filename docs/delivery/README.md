@@ -11,6 +11,8 @@ Follow the [local setup](../../README.md#start-with-a-disposable-agency) and run
 | Command | What it exercises |
 | --- | --- |
 | `make company-demo` | Fresh in-memory OS schema, integrity, profile activation, rollback and empty outbound state |
+| `make owner-demo` | [Owner-only install](owner-setup.md), isolated settings and a profile switch using disposable D1 and KV |
+| `make company-recovery` | Interrupted local upgrade, retry, digest comparison and disconnected restore |
 | `make delivery-demo` | A dropped submission, draft repair reference, changed preview, reacquired permission, independent inbox and simulated review |
 | `make release-demo` | One changed form, two regression paths, two releases and private handovers under `.delivery/`. |
 | `make delivery-drill` | 30 sequential and 120 burst proposals, paging, contention, replay refusal, restore, revocation, a missed sweep and cleanup |

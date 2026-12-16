@@ -1,0 +1,28 @@
+# Optional owner review only. Create NEW dedicated D1 and KV under the
+# owner's account. Initialize only ../db/company/001_review.sql.
+# Set COMPANY_OWNER_TOKEN as a secret containing 32 random bytes in hex.
+# No public routes, cron triggers, queues, provider keys or account IDs.
+name = "owner-review-replace"
+main = "src/company-worker.ts"
+compatibility_date = "2025-10-01"
+preview_urls = false
+workers_dev = false
+
+[vars]
+COMPANY_INSTANCE = "replace-studio"
+COMPANY_NAME = "Demonstration Studio"
+COMPANY_SENDER = "team@demo.invalid"
+COMPANY_TEST_DESTINATION = "demo-inbox"
+COMPANY_PRODUCT_ORIGIN = "https://product.demo.invalid"
+COMPANY_API_ORIGIN = "https://api.demo.invalid"
+COMPANY_PLAN = "owner-review"
+COMPANY_MONTHLY_CAP_CENTS = "0"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "private-owner-review-replace"
+database_id = "REPLACE_WITH_NEW_DATABASE"
+
+[[kv_namespaces]]
+binding = "EPHEMERAL"
+id = "REPLACE_WITH_NEW_NAMESPACE"

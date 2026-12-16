@@ -18,7 +18,7 @@ make demo
 
 If an appropriate Chrome installation already exists, set `BROWSER_EXE` to its absolute executable path and skip the browser download. The runner also recognizes standard Chrome locations on macOS and Linux. Installations can use the network. The demo itself uses loopback, temporary databases and fresh test credentials. It reads no fleet secrets. Run it from the checkout, without sourcing a company environment file.
 
-1. Check a fresh company schema and switch between two starter profiles. The local company has no active jobs.
+1. Check a fresh company schema, switch between two starter profiles, inspect the owner-only settings and restore an interrupted local upgrade. The local company has no active jobs.
 2. Reproduce a visible confirmation with two missing test records.
 3. Reconcile the original traces. Simulate a narrow repair, obtain a new test permission and retest at 390 and 1280 pixels.
 4. Verify the independent receipt counts and record a clearly simulated review. No production changes, campaigns or charges occur.
@@ -35,6 +35,8 @@ mkdir -p .delivery
 | --- | --- |
 | Prepare a supervised pilot | [Operator and reviewer handbook](docs/delivery/README.md) |
 | Compare checks and measure costs | [Evaluation and decision rules](docs/delivery/evaluation.md) |
+| Review a private installation | [Owner setup and recovery](docs/delivery/owner-setup.md) |
+| Test three forms as a group | [Issue through two releases](docs/delivery/release.md) |
 | Review goals and limits | [Company profiles](templates/README.md) |
 | Prepare an approved pilot scope | [Field guide](docs/delivery/field-guide.md) |
 | Understand the original implementation | [OS architecture](#system-architecture) |

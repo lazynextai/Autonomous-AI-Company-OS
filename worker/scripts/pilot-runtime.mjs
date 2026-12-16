@@ -35,6 +35,18 @@ export async function inbox(settings = {}) {
     schemaPath: "../../db/inbox/001_inbox.sql", keys: inboxRoles, prefix: "/" });
 }
 
+export async function starter(settings={}, {seed}={}) {
+  const bindings = {
+    COMPANY_OWNER_TOKEN: generated(),
+    COMPANY_INSTANCE: "demo-studio", COMPANY_NAME: "Demonstration Studio",
+    COMPANY_SENDER: "team@demo.invalid", COMPANY_TEST_DESTINATION: "demo-inbox",
+    COMPANY_API_ORIGIN: "https://api.demo.invalid", COMPANY_PRODUCT_ORIGIN: "https://product.demo.invalid",
+    COMPANY_PLAN: "owner-review", COMPANY_MONTHLY_CAP_CENTS:"0", ...settings,
+  };
+  return instance({bindings, seed, database:"company-review",kind:"company",binding:"DB",
+    schemaPath:"../../db/company/001_review.sql", keys:{owner:"COMPANY_OWNER_TOKEN"},prefix:"/"});
+}
+
 async function instance({ bindings, seed, database, kind, binding, schemaPath, keys, prefix }) {
   if (!scripts[kind]) {
     const built = await build({
@@ -55,6 +67,7 @@ async function instance({ bindings, seed, database, kind, binding, schemaPath, k
       resourcePersistencePath: join(storage, "resources"),
       isolatedResourcePersistencePath: join(storage, "isolated"),
       resourceTmpPath: join(storage, "tmp"),
+      ...(kind === "company" ? { kvNamespaces:["EPHEMERAL"] } : {}),
       compatibilityDate: "2025-10-01", bindings, d1Databases: { [binding]: database + "-" + generated().slice(0, 12) },
     }));
     const db = await mf.getD1Database(binding);
