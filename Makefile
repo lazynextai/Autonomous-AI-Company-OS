@@ -55,6 +55,7 @@ site-test:
 	cd marketing && node --test
 	node scripts/slop_gate.mjs
 	PYTHONPATH=. $(PY) scripts/check_delivery_site.py
+	PYTHONPATH=. $(PY) scripts/check_copy_offline.py
 
 study-test:
 	PYTHONPATH=. $(PY) -m pytest tests/delivery/test_study.py

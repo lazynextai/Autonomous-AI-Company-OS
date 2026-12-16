@@ -1,7 +1,7 @@
 :root{
   color-scheme:light dark;
-  --paper:#fcfcfa;--surface:#fff;--ink:#101d2d;--faded:#46586d;--line:#cfd8e1;
-  --blue:#0356d0;--muted:#eef4fa;--panel:#09223f;--cyan:#75dfff;
+  --paper:#fcfcfa;--surface:#fff;--ink:#101d2d;--faded:#405269;--line:#cfd8e1;
+  --blue:#034bb9;--muted:#eef4fa;--panel:#09223f;--cyan:#75dfff;
   --radius:18px;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace;
 }
 @media (prefers-color-scheme:dark){
@@ -24,6 +24,7 @@ button,summary,label:has(input){cursor:pointer}
 .wordmark,.top nav a,.foot nav a,.bottom a{color:inherit;text-decoration:none;font-weight:550}
 .wordmark{font-size:1.42rem;font-weight:750;letter-spacing:-.045em;gap:.58rem;width:max-content}
 .top nav{font-size:.95rem}
+.wordmark,.top nav a,.foot nav a,.bottom a{display:flex;align-items:center;min-width:44px;min-height:44px}
 .top nav a{padding:.5rem 0}
 .top nav a:last-child{padding:.55rem 1.05rem;border:1px solid var(--blue);border-radius:.65rem;color:var(--blue)}
 nav a:hover,.bottom a:hover,nav a[aria-current="page"]{text-decoration:underline}
@@ -48,7 +49,8 @@ p+p,p+ul,h3+p,h2+p,p+.more,p+.button,.measure{margin-top:1.15rem}
 .actions{margin-top:2rem}
 .button,.more{font-weight:650;font-size:1rem}
 .more{display:inline-block}
-.button{display:inline-flex;justify-content:center;max-width:100%;text-align:center;gap:.9rem;background:#0356d0;color:white;border-radius:.65rem;min-height:3.4rem;padding:.8rem 1.24rem;text-decoration:none}
+a.more{min-width:44px;min-height:44px;padding-block:.625rem}
+.button{display:inline-flex;justify-content:center;max-width:100%;text-align:center;gap:.9rem;background:#034bb9;color:white;border-radius:.65rem;min-height:3.4rem;padding:.8rem 1.24rem;text-decoration:none}
 .button:hover{background:#0346ac}
 .button span{font-size:1.3rem;line-height:1}
 .ticket{max-width:34rem;justify-self:stretch}
@@ -93,7 +95,7 @@ a.tile:hover strong{text-decoration:underline;text-underline-offset:.18em}
 .intro{padding:clamp(3.6rem,6vw,6rem) 0;max-width:55rem}
 .intro h1,.subhero h1{font-size:clamp(2.75rem,5vw,4.8rem)}
 .foot{grid-template-columns:2fr repeat(3,1fr);border-top:1px solid var(--line);font-size:.95rem;padding-block:3.3rem;gap:2rem}
-.foot nav{display:grid;align-content:start;gap:.7rem}
+.foot nav{display:grid;align-content:start;justify-items:start;gap:.1rem}
 .foot nav a,.bottom a,.bottom{color:var(--faded);font-weight:400}
 .foot p{margin:1rem 0 .3rem}
 .bottom{border-top:1px solid var(--line);padding:1.4rem 0 2.7rem;font-size:.9rem}
@@ -111,7 +113,7 @@ a.tile:hover strong{text-decoration:underline;text-underline-offset:.18em}
 pre,code{font-family:var(--mono);font-size:.94em}
 pre{padding:1.45rem;overflow:auto;line-height:1.8}
 details{border-top:1px solid var(--line);padding:1.35rem 0}
-summary{font-size:1.14rem;font-weight:600}
+summary{font-size:1.14rem;font-weight:600;min-height:44px;padding-block:.5rem}
 details p{margin:1rem 0 0;max-width:46rem}
 .offer{align-self:start}
 .offer h2{font-size:clamp(3rem,5vw,4.5rem);margin-top:1rem}
@@ -154,7 +156,6 @@ thead{background:var(--muted)}
   .sheet-body,.sheet-head,.tile,.offer,.request{padding:1.2rem}
   .sheet-head{padding-block:.95rem}
   .foot{grid-template-columns:1fr}
-  .foot nav{gap:.6rem}
   .bottom{gap:.8rem}
   .bottom span{display:none}
   .sheet .tag,.mono,.eyebrow{font-size:.74rem}

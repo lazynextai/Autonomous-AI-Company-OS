@@ -48,6 +48,14 @@ def check(images: Path | None = None):
             for path in PAGES:
                 page.goto(ORIGIN + "/" + path)
                 assert page.locator("main h1").count() == 1
+                small = page.locator("header a, footer nav a, .bottom a, a.more, a.button, summary").evaluate_all(
+                    """items => items.filter(el => {
+                        const box = el.getBoundingClientRect();
+                        return el.getClientRects().length && (box.width < 44 || box.height < 44);
+                    }).map(el => el.textContent.trim())"""
+                )
+                if small:
+                    failures.append((width, path, "small targets", small))
                 if images and width in [390,1440] and path in ["","sample","pilot","benchmark"]:
                     page.screenshot(path=images / f"{path or 'home'}-{width}.png", full_page=True)
                     if path == "":
@@ -93,7 +101,9 @@ def check(images: Path | None = None):
                 # Embedded axe is test-only. No browser fetches third-party scripts.
                 if width in [390,1440]:
                     page.add_script_tag(path=str(AXE))
-                    results = page.evaluate("""async () => (await axe.run(document)).violations.map(
+                    results = page.evaluate("""async () => (await axe.run(document, {
+                        rules: {"color-contrast-enhanced": {enabled: true}},
+                    })).violations.map(
                         item => [item.id, item.nodes.map(node => node.target).slice(0,4)])""")
                     if results:
                         failures.append((width, path, results))

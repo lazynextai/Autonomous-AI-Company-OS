@@ -8,30 +8,36 @@
  * web root — not just from the origin root.
  *
  * Strategy:
- *   - Page (index.html + navigations): NETWORK-FIRST — always try the live
+ *   - Page (root + index.html): NETWORK-FIRST — always try the live
  *     page so users get fresh copy; fall back to the cached shell offline.
  *   - Versioned assets (engine modules, app script, styles, manifest,
  *     icons): CACHE-FIRST — the engine never changes URL, so a stale copy
  *     is still consistent and the whole checker keeps working offline.
  *
- * The cache is versioned (CACHE_NAME) so a new release naturally orphans
- * the old cache, which we sweep in `activate`.
+ * A new version replaces this scope’s shell only after every required asset
+ * is available. Never store scans, reports, requests with arguments or API data.
  *
  * CSP note: the checker page's CSP stays intact; this worker only reads
  * requests via the fetch event and never injects scripts.
  */
 
-const CACHE_NAME = "lazynext-slop-checker-v4";
+const SCOPE = new URL(self.registration.scope);
+const PREFIX = "lazynext-slop-checker-" + encodeURIComponent(SCOPE.pathname) + "-v";
+const CACHE_NAME = PREFIX + "5";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
+  "./register-sw.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/maskable-512.png",
   "../assets/icon-192.png",
+  "../assets/favicon.png",
+  "../assets/favicon.svg",
+  "../assets/apple-touch-icon.png",
 ];
 
 // Versioned engine modules (UMD, no cache-busting query strings — the file
@@ -48,77 +54,49 @@ const ENGINE_ASSETS = [
   "../src/project-scanner-browser.js",
 ];
 
-const ALL_ASSETS = [...SHELL_ASSETS, ...ENGINE_ASSETS];
-
-function scopeUrl(relative) {
-  // Keep scope-relative URLs resolvable from the SW's own scope, whether the
-  // app is served at /, /checker/, or /foo/bar/.
-  try {
-    return new URL(relative, self.registration.scope).href;
-  } catch {
-    return relative;
-  }
-}
-
-const SHELL_URLS = SHELL_ASSETS.map(scopeUrl);
+const PAGES = new Set([SCOPE.href, new URL("index.html", SCOPE).href]);
+const STATIC = new Set([...SHELL_ASSETS, ...ENGINE_ASSETS].map(path => new URL(path, SCOPE).href));
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) =>
-        Promise.allSettled(
-          ALL_ASSETS.map((rel) => cache.add(scopeUrl(rel)).catch(() => null))
-        )
-      )
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    // An incomplete update must leave the previous working version in control.
+    await cache.addAll([...STATIC].map(url => new Request(url, { cache: "reload" })));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("lazynext-slop-checker-") && k !== CACHE_NAME).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const old = (await caches.keys()).filter(key =>
+      (key.startsWith(PREFIX) && key !== CACHE_NAME) || /^lazynext-slop-checker-v[1-4]$/.test(key)
+    );
+    await Promise.all(old.map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
-
   const url = new URL(req.url);
-  // Never cache cross-origin requests (scans hit the target server directly).
-  if (url.origin !== self.registration.scope.origin) return;
+  if (url.origin !== SCOPE.origin) return;
 
-  const isPage = req.mode === "navigate" || (req.destination === "document" && SHELL_URLS.includes(url.href));
-
-  if (isPage) {
-    // Network-first for the page: always try fresh, fall back offline.
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(url.href, copy));
-          return res;
-        })
-        .catch(() => caches.match(url.href).then((hit) => hit || caches.match(scopeUrl("./index.html"))))
-    );
+  // A bookmarked page with a query may open offline, but never cache its URL.
+  const page = url.origin + url.pathname;
+  if (PAGES.has(page) && (req.mode === "navigate" || req.destination === "document")) {
+    event.respondWith(fetch(req).catch(async () => {
+      const cache = await caches.open(CACHE_NAME);
+      return (await cache.match(page)) || Response.error();
+    }));
     return;
   }
 
-  // Cache-first for everything else (assets).
-  event.respondWith(
-    caches.match(req).then((hit) => {
-      if (hit) return hit;
-      return fetch(req).then((res) => {
-        if (res && res.ok && url.origin === self.registration.scope.origin) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(url.href, copy));
-        }
-        return res;
-      });
-    })
-  );
+  // Only the exact listed files belong to the static cache. Let the browser
+  // handle every other request, including same-origin API reads and writes.
+  if (!STATIC.has(url.href) || PAGES.has(url.href)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    return (await cache.match(req)) || fetch(req);
+  })());
 });

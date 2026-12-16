@@ -62,7 +62,7 @@ test("sw.js: parses as a classic script and defines a fetch handler", () => {
   assert.match(src, /addEventListener\("install"/, "install handler registered");
   assert.match(src, /registration\.scope/, "scope-relative URL resolution used");
   assert.match(src, /network-first|fetch\(req\)/, "page is network-first");
-  assert.match(src, /caches\.match\(req\)/, "assets are cache-first");
+  assert.match(src, /cache\.match\(req\)/, "assets are cache-first");
 });
 
 test("sw.js: never injects scripts or violates the page CSP", () => {
@@ -94,4 +94,75 @@ test("index.html: links the manifest and loads register-sw.js additively", () =>
   // The existing app script and tabs remain untouched (smoke-test stability).
   assert.match(html, /src="\.\/app\.js"/, "app script still loads");
   assert.match(html, /id="tab-text"/, "checker markup untouched");
+});
+// The browser exposes registration.scope as a string. Exercise the handlers
+// with that shape so an installed worker cannot silently skip every request.
+function loadOfflineShell(scope, broken = false) {
+  const events = {};
+  const stored = new Map();
+  const deleted = [];
+  let ready = false;
+  const worker = {
+    registration: { scope },
+    addEventListener(name, listener) { events[name] = listener; },
+    skipWaiting() { ready = true; },
+    clients: { claim() {} },
+  };
+  const cache = {
+    async addAll(requests) {
+      if (broken) throw new Error("unavailable script");
+      for (const req of requests) {
+        assert.equal(req.cache, "reload");
+        stored.set(req.url, { url: req.url });
+      }
+    },
+    async match(req) { return stored.get(req.url || req); },
+  };
+  const storage = {
+    async open() { return cache; },
+    async keys() { return ["lazynext-slop-checker-v4", "lazynext-slop-checker-%2Fother%2F-v5", "another-app"]; },
+    async delete(key) { deleted.push(key); },
+  };
+  const offline = () => Promise.reject(new Error("offline"));
+  new Function("self", "caches", "fetch", fs.readFileSync(swPath, "utf8"))(worker, storage, offline);
+  function emit(type, request) {
+    let pending;
+    events[type]({
+      request,
+      waitUntil(promise) { pending = promise; },
+      respondWith(promise) { pending = promise; },
+    });
+    return pending;
+  }
+  return { emit, deleted, stored, ready: () => ready };
+}
+
+for (const scope of ["https://example.test/", "https://example.test/preview/web/"]) {
+  test("offline navigation, engine and registration work under " + scope, async () => {
+    const { emit, deleted, stored, ready } = loadOfflineShell(scope);
+    const url = path => new URL(path, scope).href;
+    await emit("install");
+    assert.equal(ready(), true);
+    await emit("activate");
+    assert.deepEqual(deleted, ["lazynext-slop-checker-v4"]);
+    for (const path of ["./", "./index.html"]) {
+      const reply = await emit("fetch", { method: "GET", mode: "navigate", url: url(path + "?from=bookmark") });
+      assert.equal(reply.url, url(path));
+    }
+    for (const path of ["./app.js", "./register-sw.js", "../src/scanner.js", "../src/claim-review.js", "../src/render-checks.js"]) {
+      const reply = await emit("fetch", new Request(url(path)));
+      assert.equal(reply.url, url(path));
+    }
+    for (const path of ["./a2a/tasks/demo", "./health", "./app.js?draft=private", "https://other.example/app.js"]) {
+      assert.equal(emit("fetch", new Request(url(path))), undefined);
+    }
+    assert.equal(emit("fetch", new Request(url("./"), { method: "POST" })), undefined);
+    assert.ok([...stored.keys()].every(href => !href.includes("?") && new URL(href).origin === new URL(scope).origin));
+  });
+}
+
+test("incomplete updates never take control of an installed checker", async () => {
+  const { emit, ready } = loadOfflineShell("https://example.test/", true);
+  await assert.rejects(emit("install"), /unavailable script/);
+  assert.equal(ready(), false);
 });
