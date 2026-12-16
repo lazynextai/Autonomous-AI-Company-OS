@@ -136,3 +136,23 @@ def test_revocation_between_page_and_submit_stops_the_test(monkeypatch):
             run_browser(f.client("browser"), issue, f.preview)
         assert f.site.observed_requests == 0
         assert f.client("operator").get("tickets", issue)["status"] == "revoked"
+
+
+def test_offline_review_cannot_submit_or_approve_a_copy():
+    from playwright.sync_api import sync_playwright
+    from verification.frontend import inspect_copy
+    from verification.fixtures import page_html
+
+    with sync_playwright() as api:
+        browser = launch(api)
+        try:
+            copy = page_html("control") + '<script>document.body.remove()</script>'
+            report = inspect_copy(browser, copy, "newsletter", "Email", "Subscribe")
+            assert [x["keyboard"] for x in report["states"]] == ["controls_reachable"] * 2
+            assert report["delivery"] == "unknown" and report["client_acceptance"] == "unavailable"
+            report = inspect_copy(browser, page_html("external"), "newsletter", "Email", "Subscribe")
+            assert all(x["resources_skipped"] == 1 for x in report["states"])
+            report = inspect_copy(browser, page_html("wrong_order"), "newsletter", "Email", "Subscribe")
+            assert all(x["keyboard"] == "review_tab_order" for x in report["states"])
+        finally:
+            browser.close()
