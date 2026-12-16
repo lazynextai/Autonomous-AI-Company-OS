@@ -103,6 +103,8 @@ def check(root: Path, images: Path | None):
             assert "Rendered" in page.locator("#status").inner_text()
             assert requests == [{"url":"https://example.org/","email_report":False,"viewport":"mobile"}]
             assert "Ruleset" in page.locator("#out").inner_text()
+            assert "Automated observation" in page.locator("#out").inner_text()
+            assert "Manual review" in page.locator("#out").inner_text()
             assert len(page.get_by_role("link", name="Open report").all()) == 2
             link = page.locator("#status a").get_attribute("href")
             if images and width in (390, 1280):
@@ -118,6 +120,8 @@ def check(root: Path, images: Path | None):
             assert requests[-1].get("site")
             assert not page.get_by_text("trial", exact=False).count()
             page.goto(link)
+            assert "Automated observation" in page.locator("main").inner_text()
+            assert page.get_by_role("link",name="CSV with evidence type").count()==1
             assert "Conformance remains undetermined" in page.locator("main").inner_text()
             assert page.get_by_role("link", name="Discuss a redacted ticket").count() == 1
             if images and width in (390, 1280):
