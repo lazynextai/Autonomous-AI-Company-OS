@@ -15,6 +15,7 @@ Follow the [local setup](../../README.md#start-with-a-disposable-agency) and run
 | `make company-recovery` | Interrupted local upgrade, retry, digest comparison and disconnected restore |
 | `make delivery-demo` | A dropped submission, draft repair reference, changed preview, reacquired permission, independent inbox and simulated review |
 | `make preview-demo` | [Private preview adapter](preview-adapter.md), two visually identical confirmations and independent receipt checks |
+| `make reviewer-demo` | A local reviewer sheet with keyboard controls for a practice decision. The resulting draft has no authority. |
 | `make release-demo` | One changed form, two regression paths, two releases and private handovers under `.delivery/`. |
 | `make delivery-drill` | 30 sequential and 120 burst proposals, paging, contention, replay refusal, restore, revocation, a missed sweep and cleanup |
 | `make delivery-benchmark` | Published fixture comparisons. The sibling scanner is included if its checkout exists. |
@@ -98,6 +99,8 @@ For the sample proposal use `/landing`, form ID `newsletter`, label `Email` or `
 </form>
 ```
 
+After Tab moves focus, the runner checks the effective opacity of the field, its visible label and the button, including their parent elements. It samples the visible area to detect possible clipping or overlays. A CSS hit test is a heuristic. A transparent overlay can trigger review and some low-contrast, hidden or visually confusing states may escape detection. A background request cannot stand in for native navigation. The confirmation must be visible on the returned document. Review focus appearance, readable text and assistive technology behavior separately.
+
 The runner accepts a single email value of the form `<trace>@lazynext.invalid`, encoded as a native URL-encoded POST. Return a 200 HTML document with a new visible `<p role="status">Subscribed</p>` after the handler finishes. No live forms, cookies, trackers, redirects, personal data, attachments or payment forms are supported. Keep scripts, styles and images inline or in up to 12 marked assets under `/_lazynext/assets/`. See [the exact allowlist](../../verification/browser.py) for file types and MIME values. The maximum response size is 512 KiB per resource. This narrow adapter intentionally limits what can be tested.
 
 The preview's terminal operation writes a real **test** record into the client-owned inbox. Send `POST /records` with the writer secret via server-side bearer auth. The body accepts exactly four identifiers. The record ID identifies the logical destination record. Reuse that ID for retries of the same record. A genuinely second record must have a different ID.
@@ -141,6 +144,26 @@ python -m verification verify .delivery/private.json --head "$CURRENT_TRUSTED_HE
 ```
 
 Share only an approved, reviewed copy of the report. The private export contains references, test traces and the complete history. The report omits raw traces and credentials, but can still identify the preview and reviewer code. The hash chain detects changed, reordered and missing events relative to an independently saved digest. It cannot authenticate a database administrator who rewrites the whole chain and the reference together.
+
+### Optional decision page for the reviewer
+
+Run `make reviewer-demo` for the local example. Open the new HTML file under `.delivery/`. Use the page to check the exact labels and counts, choose a response and save a draft JSON file. No data is submitted. A practice file cannot be used for a client. A held, incomplete or expired check offers no acceptance action.
+
+For a real review only the designated reviewer uses the following commands in a separate, authorized environment. Prepare the sheet personally from the trusted service. Keep an independent copy of the returned digest and verify the agreed build with the release owner. A downloaded file alone cannot authenticate a reviewer. Anyone who holds a file can modify its contents.
+
+```sh
+python -m verification.reviewer prepare check-41 --out .delivery/reviewer.html
+```
+
+Before recording anything, review the draft and independently confirm the decision, reference, reviewer code and evidence digest. Substitute the saved file path and the specific choice `accept`, `reject` or `reopen`. This command **writes a reviewer decision** with the reviewer credential. It checks the current release, digest, revision, role and choice again. A change, including a new cost entry, requires a fresh sheet. If a response is missing, read the current state before any further action.
+
+```sh
+python -m verification.reviewer record "$PRIVATE_DRAFT_PATH" \
+  --head "$CURRENT_TRUSTED_HEAD" --reviewer "$REVIEWER_CODE" \
+  --reference "$DECISION_ID" --confirm "$REVIEWER_CHOICE"
+```
+
+Store the page and any downloads privately. Browser downloads may land outside the pilot directory. Remove them when review and retention rules require. Use the text-only review process above if file downloads are unsuitable.
 
 ## 6. Review a complete release
 
