@@ -1,0 +1,402 @@
+/**
+ * Evidence for one opt-in preview workflow. Pure transitions, no network or
+ * database access. A browser and a receipt observer cannot sign for each other.
+ */
+export const WIDTHS = [390, 1280] as const;
+export const PROTOCOL = "journey/1";
+export type Actor = "operator" | "browser" | "receiver" | "reviewer";
+export interface Scope {
+  space: string;
+  origin: string;
+  destination: string;
+  mode: "fixture" | "pilot";
+  windowSeconds: number;
+  reviewer: string;
+}
+export type Payload = Record<string, unknown>;
+export class Invalid extends Error {
+  status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function requireThat(value: unknown, message: string, status = 400): asserts value {
+  if (!value) throw new Invalid(message, status);
+}
+
+export function object(value: unknown): Payload {
+  requireThat(value && typeof value === "object" && !Array.isArray(value), "Expected an object.");
+  return value as Payload;
+}
+
+function only(row: Payload, ...keys: string[]) {
+  requireThat(Object.keys(row).every(k => keys.includes(k)), "Unexpected data. Remove extra fields.");
+}
+export function code(value: unknown, key: string): string {
+  requireThat(typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$/.test(value),
+    key + " must be a short identifier. Do not enter personal data.");
+  return value;
+}
+export function integer(value: unknown, min: number, max: number, key: string): number {
+  requireThat(typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max,
+    key + " must be a whole number from " + min + " to " + max + ".");
+  return value;
+}
+function label(value: unknown, key: string): string {
+  requireThat(typeof value === "string" && value === value.trim() && value.length <= 80 &&
+    /^[\p{L}\p{N}][\p{L}\p{M}\p{N} '’.,?!()_&-]*$/u.test(value), "Use a short, exact " + key + ".");
+  return value;
+}
+function choice<T extends string>(value: unknown, keys: readonly T[], key: string): T {
+  requireThat(typeof value === "string" && keys.includes(value as T), "Invalid " + key + ".");
+  return value as T;
+}
+
+export interface Spec extends Scope {
+  kind: "newsletter" | "inquiry" | "booking" | "support";
+  task: string;
+  path: string;
+  form: string;
+  labels: string[];
+  button: string;
+  confirmation: string;
+  reviewer: string;
+  maxRuns: number;
+  retainDays: number;
+}
+function specification(b: Payload, scope: Scope): Spec {
+  only(b, "kind", "task", "path", "form", "labels", "button", "confirmation", "reviewer", "maxRuns", "retainDays");
+  requireThat(typeof b.path === "string" && b.path.length <= 150 &&
+    /^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]*$/.test(b.path), "Enter a preview path without a host or query.");
+  requireThat(Array.isArray(b.labels) && b.labels.length > 0 && b.labels.length <= 3, "Specify 1 to 3 field labels.");
+  const labels = b.labels.map(s => label(s, "field label"));
+  requireThat(new Set(labels).size === labels.length, "Remove repeated field labels.");
+  return {
+    ...scope, task: code(b.task, "Issue"), path: b.path, form: code(b.form, "Form"),
+    kind: choice(b.kind, ["newsletter", "inquiry", "booking", "support"], "journey"),
+    labels, button: label(b.button, "button name"), confirmation: label(b.confirmation, "confirmation"),
+    reviewer: code(b.reviewer, "Reviewer code"), maxRuns: integer(b.maxRuns, 1, 30, "Run limit"),
+    retainDays: integer(b.retainDays, 1, 90, "Retention days"),
+  };
+}
+
+const browserStates = ["confirmed", "missing_form", "wrong_form", "missing_field", "ambiguous",
+  "unreachable", "disabled", "hidden_control", "visibility_unknown", "no_confirmation", "version_mismatch", "outside_scope", "unavailable"] as const;
+type Signal = typeof browserStates[number];
+export interface PageCheck {
+  signal: Signal;
+  elapsedMs: number;
+  release: string | null;
+  labelIndex: number | null;
+  // Computed only from approved controls, never raw HTML, screenshots or lead data.
+  fingerprint: string | null;
+}
+export interface Receipt { available: boolean; matches: number; other: number; digest: string | null; conflict?: true }
+export interface Probe {
+  width: number;
+  trace: string;
+  armedAt?: number;
+  browser?: PageCheck;
+  receipt?: Receipt;
+}
+type Phase = "proposed" | "authorized" | "running" | "awaiting" | "verified" | "blocked" |
+  "unknown" | "accepted" | "reopened" | "revoked" | "expired";
+export interface Run {
+  id: string;
+  release: string;
+  permission: string;
+  authorizedAt: number;
+  expiresAt: number;
+  startedAt?: number;
+  leaseUntil?: number;
+  reportedAt?: number;
+  tool?: { runner: string; browser: string };
+  observeAfter?: number;
+  observedAt?: number;
+  resolvedBy?: string;
+  probes: Probe[];
+}
+export interface Ticket {
+  protocol: typeof PROTOCOL;
+  spec: Spec;
+  status: Phase;
+  createdAt: number;
+  retainUntil: number;
+  attempts: number;
+  run?: Run;
+  review?: { reference: string; at: number; accepted: boolean; reason: string };
+  lastAccepted?: { release: string; at: number; reference: string };
+  firstFailure?: { release: string; reason: string };
+  reopenCount: number;
+  reason: string;
+  repair?: { reference: string; release: string };
+  costs: { humanMinutes: number; directCents: number; recordedRuns: number };
+  costRun?: string;
+}
+export function effective(t: Ticket, now: number): Phase {
+  if (now >= t.retainUntil) return "expired";
+  if (t.status === "running" && now >= (t.run?.leaseUntil ?? 0)) return "unknown";
+  if (!t.run || now < t.run.expiresAt) return t.status;
+  if (t.status === "authorized" || t.status === "verified") return "expired";
+  if (t.status === "running" || t.status === "awaiting") return "unknown";
+  return t.status;
+}
+
+export function compatible(spec: Scope, scope: Scope) {
+  return spec.mode === scope.mode && spec.space === scope.space && spec.origin === scope.origin &&
+    spec.reviewer === scope.reviewer && spec.destination === scope.destination && spec.windowSeconds === scope.windowSeconds;
+}
+
+export function verdict(p: Probe, release: string): string {
+  if (p.receipt?.conflict) return "receipt_changed";
+  if (p.receipt?.available && p.receipt.other > 0) return "misrouted";
+  if (p.receipt?.available && p.receipt.matches > 1) return "duplicate";
+  const b = p.browser;
+  if (!b) return "unobserved";
+  if (b.signal === "outside_scope" || b.signal === "version_mismatch" || b.signal === "unavailable") return b.signal;
+  if (b.release !== release) return "version_mismatch";
+  if (b.signal !== "confirmed") return b.signal;
+  if (!p.receipt?.available) return "receipt_unknown";
+  return p.receipt.matches === 1 ? "pass" : "missing_receipt";
+}
+const inconclusive = new Set(["receipt_unknown", "unobserved", "unavailable", "version_mismatch", "outside_scope", "visibility_unknown"]);
+export function evaluate(probes: Probe[], release: string): { status: "blocked" | "unknown" | "verified"; reason: string } {
+  const values = probes.map(p => verdict(p, release));
+  const failure = values.find(s => s !== "pass" && !inconclusive.has(s));
+  if (failure) return { status: "blocked", reason: failure };
+  const pending = values.find(s => s !== "pass");
+  if (pending || probes.length !== WIDTHS.length) return { status: "unknown", reason: pending ?? "unobserved" };
+  return { status: "verified", reason: "exact_match" };
+}
+export function needsReconciliation(run?: Run): boolean {
+  if (!run?.startedAt || run.resolvedBy) return false;
+  return run.probes.some(p => !p.browser || !p.receipt?.available ||
+    p.browser.signal === "outside_scope" || p.browser.signal === "unavailable" ||
+    p.receipt.conflict || p.receipt.matches > 1 || p.receipt.other > 0 ||
+    (p.armedAt && (p.receipt.matches !== 1 || p.browser.signal !== "confirmed")) ||
+    (!p.armedAt && p.receipt.matches > 0));
+}
+
+
+function rowsFor(run: Run, data: Payload, update: (p: Probe, row: Payload) => void) {
+  const rows = data.probes;
+  requireThat(Array.isArray(rows) && rows.length === WIDTHS.length, "Two viewport observations required.");
+  for (const [index, probe] of run.probes.entries()) {
+    const row = object(rows[index]);
+    requireThat(row.width === probe.width && row.trace === probe.trace, "Observation does not match this run.", 409);
+    update(probe, row);
+  }
+}
+
+function browserResult(t: Ticket, run: Run, data: Payload, now: number) {
+  only(data, "run", "probes", "tool");
+  requireThat(t.status === "running" && run.id === data.run, "No matching browser claim.", 409);
+  const tool = object(data.tool);
+  only(tool, "runner", "browser");
+  requireThat(typeof tool.runner === "string" && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(tool.runner)
+    && typeof tool.browser === "string" && /^Chromium-\d{1,4}(?:\.\d{1,8}){1,4}$/.test(tool.browser),
+    "Browser and runner versions required.");
+  run.tool = { runner: tool.runner, browser: tool.browser };
+  rowsFor(run, data, (probe, row) => {
+    only(row, "width", "trace", "signal", "elapsedMs", "release", "labelIndex", "fingerprint");
+    const signal = choice(row.signal, browserStates, "browser result");
+    const release = row.release === null ? null : code(row.release, "Observed release");
+    if (!inconclusive.has(signal)) requireThat(release === run.release, "Release mismatch.");
+    const labelIndex = row.labelIndex === null ? null : integer(row.labelIndex, 0, t.spec.labels.length - 1, "Label");
+    const fingerprint = row.fingerprint;
+    requireThat(fingerprint === null || (typeof fingerprint === "string" && /^[a-f0-9]{64}$/.test(fingerprint)),
+      "Invalid control fingerprint.");
+    if (signal === "confirmed") requireThat(probe.armedAt && fingerprint && labelIndex != null, "Control evidence required.");
+    probe.browser = { signal, release, labelIndex, fingerprint, elapsedMs: integer(row.elapsedMs, 0, 120000, "Elapsed ms") };
+  });
+  run.reportedAt = now;
+  run.observeAfter = now + t.spec.windowSeconds * 1000;
+  t.status = "awaiting";
+  t.reason = "receipt_pending";
+}
+
+// If a runner stopped after reserving a submission, the observer still
+// needs the original traces. Wait until the entire browser lease and then the
+// observation window have elapsed. This path creates no browser evidence.
+export function receiptWindow(t: Ticket, now: number): number | undefined {
+  const run = t.run;
+  if (!run || run.resolvedBy || now >= run.expiresAt ||
+      !["awaiting", "unknown", "verified", "accepted"].includes(effective(t, now))) return undefined;
+  if (run.reportedAt != null) return run.observeAfter;
+  if (run.leaseUntil == null || now < run.leaseUntil || !run.probes.some(p => p.armedAt != null)) return undefined;
+  const after = run.leaseUntil + t.spec.windowSeconds * 1000;
+  return after < run.expiresAt ? after : undefined;
+}
+
+function receiverResult(t: Ticket, run: Run, data: Payload, now: number) {
+  only(data, "run", "probes");
+  const after = receiptWindow(t, now);
+  requireThat(run.id === data.run && after != null, "No matching receipt check.", 409);
+  requireThat(now >= after, "Observation window still open.", 409);
+  run.observeAfter = after;
+  const previouslyVerified = t.status === "verified" || t.status === "accepted";
+  const before = JSON.stringify(run.probes);
+  rowsFor(run, data, (probe, row) => {
+    only(row, "width", "trace", "available", "matches", "other", "digest");
+    requireThat(typeof row.available === "boolean", "Receipt availability required.");
+    const matches = integer(row.matches, 0, 10000, "Matching events");
+    const other = integer(row.other, 0, 10000, "Unexpected events");
+    requireThat(row.available || (matches === 0 && other === 0), "Unavailable observations cannot assert counts.");
+    const digest = row.digest;
+    requireThat((row.available && typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest)) ||
+      (!row.available && digest === null), "A digest of the observed event identifiers is required.");
+    // A complete contradictory reading must remain visible, including replacement
+    // of the only record with a different identifier. Preserve both via history.
+    const old = probe.receipt;
+    if (!old?.available || row.available) {
+      const conflict = old?.available && (old.conflict || matches < old.matches || other < old.other ||
+        ((matches === old.matches && other === old.other) !== (digest === old.digest)));
+      probe.receipt = { available: row.available, matches, other, digest, ...(conflict ? { conflict: true as const } : {}) };
+    }
+  });
+  const seen = run.probes.map(p => p.receipt?.digest).filter(Boolean);
+  requireThat(seen.length === new Set(seen).size, "Different traces need distinct receipt evidence.");
+  requireThat(before !== JSON.stringify(run.probes), "No additional receipt evidence.", 409);
+  run.observedAt = now;
+  const decision = evaluate(run.probes, run.release);
+  if (previouslyVerified) requireThat(decision.status === "blocked", "No new contradictory evidence.", 409);
+  t.status = decision.status;
+  t.reason = decision.reason;
+  if (decision.status === "blocked") {
+    t.firstFailure ??= { release: run.release, reason: decision.reason };
+    if (t.lastAccepted) {
+      t.status = "reopened";
+      t.reopenCount++;
+    }
+  }
+}
+
+export const actors = {
+  propose: "operator", authorize: "operator", reconcile: "operator", repair: "operator",
+  accept: "reviewer", reject: "reviewer", reopen: "reviewer", cost: "operator", revoke: "operator",
+  claim: "browser", arm: "browser", browser: "browser", receipts: "receiver",
+} as const;
+export type Action = keyof typeof actors;
+
+export function transition(
+  previous: Ticket | null, scope: Scope, action: Action, data: Payload, now: number,
+  random: () => string = () => crypto.randomUUID().replaceAll("-", ""),
+): Ticket {
+  if (action === "propose") {
+    requireThat(!previous, "Issue already exists.", 409);
+    const spec = specification(data, scope);
+    requireThat(spec.reviewer === scope.reviewer, "The configured reviewer must match the approved reviewer.", 409);
+    return {
+      protocol: PROTOCOL, spec, status: "proposed", createdAt: now, retainUntil: now + spec.retainDays * 86400000,
+      attempts: 0, reopenCount: 0, reason: "permission_required",
+      costs: { humanMinutes: 0, directCents: 0, recordedRuns: 0 },
+    };
+  }
+  requireThat(previous, "Issue not found.", 404);
+  requireThat(now < previous.retainUntil && previous.status !== "revoked", "Expired or revoked.", 410);
+  const t = structuredClone(previous);
+  const status = effective(t, now);
+  if (action === "revoke") {
+    only(data, "reference");
+    t.status = "revoked";
+    t.reason = code(data.reference, "Revocation reference");
+    return t;
+  }
+  requireThat(compatible(t.spec, scope), "Pilot settings changed. Revoke and propose a new issue.", 409);
+  const run = t.run;
+  if (action === "authorize") {
+    only(data, "release", "permission", "minutes", "sandboxConfirmed");
+    requireThat(!["authorized", "running", "awaiting", "verified"].includes(status),
+      "Finish or revoke the current review first.", 409);
+    requireThat(!needsReconciliation(run), "Reconcile any prior effects before another submission.", 409);
+    requireThat(!run?.startedAt || t.costRun === run.id, "Record the prior run’s delivery costs first.", 409);
+    requireThat(t.attempts < t.spec.maxRuns, "Run limit reached.", 409);
+    requireThat(data.sandboxConfirmed === true, "Approve an isolated preview and synthetic destination.");
+    const minutes = integer(data.minutes, 5, 1440, "Authorization minutes");
+    const release = code(data.release, "Release");
+    const permission = code(data.permission, "Approval reference");
+    requireThat(!run || run.permission !== permission, "A new authorization reference is required.", 409);
+    t.run = {
+      id: random(), release, permission, authorizedAt: now,
+      expiresAt: Math.min(t.retainUntil, now + minutes * 60000), probes: [],
+    };
+    t.status = "authorized";
+    t.reason = "ready";
+    delete t.review;
+    return t;
+  }
+  requireThat(run, "Approval required.", 409);
+  if (action === "reconcile") {
+    only(data, "reference", "confirmed");
+    requireThat(needsReconciliation(run) && !["running", "awaiting"].includes(status) &&
+      data.confirmed === true, "No unresolved run or confirmation missing.", 409);
+    run.resolvedBy = code(data.reference, "Reconciliation reference");
+    t.status = status;
+    return t;
+  }
+  if (action === "cost") {
+    only(data, "run", "humanMinutes", "directCents");
+    requireThat(!["running", "awaiting"].includes(status), "Wait for the current observations.", 409);
+    requireThat(data.run === run.id && !!run.startedAt && t.costRun !== run.id, "Costs already recorded or wrong run.", 409);
+    t.costs.humanMinutes += integer(data.humanMinutes, 0, 10080, "Labor minutes");
+    t.costs.directCents += integer(data.directCents, 0, 10000000, "Non-labor cents");
+    t.costs.recordedRuns++;
+    t.costRun = run.id;
+    return t;
+  }
+  if (action === "reopen") {
+    only(data, "reference");
+    requireThat(status === "accepted", "Only an accepted issue can reopen.", 409);
+    t.status = "reopened";
+    t.reason = "reviewer_reopened";
+    t.reopenCount++;
+    t.review = { accepted: false, reference: code(data.reference, "Reopen reference"), at: now, reason: t.reason };
+    return t;
+  }
+  if (action === "repair") {
+    only(data, "reference");
+    requireThat(status === "blocked" || status === "reopened", "Reproduce the problem first.", 409);
+    t.repair = { reference: code(data.reference, "Draft repair"), release: run.release };
+    return t;
+  }
+  requireThat(now < run.expiresAt, "Approval expired.", 410);
+  if (action === "claim") {
+    only(data, "run");
+    requireThat(status === "authorized" && data.run === run.id, "Claim is stale or already used.", 409);
+    requireThat(run.expiresAt - now > (t.spec.windowSeconds + 90) * 1000, "Insufficient time left.", 409);
+    run.probes = WIDTHS.map(width => ({ width, trace: random() }));
+    run.startedAt = now;
+    run.leaseUntil = now + 90000;
+    t.attempts++;
+    t.status = "running";
+    t.reason = "browser_pending";
+  } else if (action === "arm") {
+    only(data, "run", "width", "trace", "release");
+    requireThat(status === "running" && run.id === data.run && run.release === data.release,
+      "The browser lease or release changed.", 409);
+    const probe = run.probes.find(p => p.trace === data.trace && p.width === data.width);
+    requireThat(probe && !probe.armedAt, "Submission already reserved or outside scope.", 409);
+    requireThat(run.expiresAt - now > (t.spec.windowSeconds + 15) * 1000, "Insufficient time left.", 409);
+    probe.armedAt = now;
+    run.leaseUntil = Math.min(run.expiresAt, now + 90000);
+  } else if (action === "browser") {
+    requireThat(status === "running", "Browser lease expired. Reconcile before another run.", 409);
+    browserResult(t, run, data, now);
+  } else if (action === "receipts") {
+    receiverResult(t, run, data, now);
+  } else {
+    only(data, "reviewer", "reference", "run");
+    requireThat(status === "verified" && run.id === data.run && data.reviewer === t.spec.reviewer,
+      "A current verified run and the designated reviewer are required.", 409);
+    const reference = code(data.reference, "Review reference");
+    requireThat(reference !== run.permission, "Provide independent review evidence.");
+    const accepted = action === "accept";
+    t.review = { reference, at: now, accepted, reason: accepted ? "signed_off" : "review_declined" };
+    t.status = accepted ? "accepted" : "blocked";
+    t.reason = t.review.reason;
+    if (accepted) t.lastAccepted = { release: run.release, at: now, reference };
+  }
+  return t;
+}

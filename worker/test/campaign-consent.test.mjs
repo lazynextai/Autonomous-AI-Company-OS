@@ -1,14 +1,4 @@
-// Marketing-footer consent regressions (2026-11-04).
-//
-// The old footer hardcoded one sentence: "You're receiving this because you
-// signed up at Accessibility Checker…". TRUE for sequence/waitlist recipients,
-// FALSE for cold campaign audiences (Serper-discovered prospects whose
-// addresses were published on company websites — they never signed up). A
-// false consent line is exactly what a spam complaint cites, so the footer now
-// takes a consent basis: 'opt_in' (byte-identical to the original) or
-// 'prospect' (accurate source line, no consent claim, same unsubscribe +
-// postal block). Functions are lifted out of src/services.ts like
-// campaign-segment.test.mjs — the test cannot drift.
+// A waitlist is not a campaign audience. Keep operator consent and opt-out handling distinct.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -63,13 +53,11 @@ const envNoAddr = {
   EPHEMERAL: { get: async () => null },
 };
 
-test("opt_in footer is byte-identical to the pre-change output", async () => {
+test("opt_in footer makes no claim about checkout, a discount or a particular account", async () => {
   const url = await lifted.unsubUrl(envWithAddr, EMAIL);
   const expected = `<hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0 12px">` +
-    `<p style="font-size:12px;color:#64748b;line-height:1.5">You're receiving ` +
-    `this because you signed up at Accessibility Checker for product updates ` +
-    `and a discount code. <a href="${url}">Unsubscribe</a> anytime — these ` +
-    `emails stop immediately.<br>Lazynext · ${ADDR}</p>`;
+    `<p style="font-size:12px;color:#64748b;line-height:1.5">You requested product updates. ` +
+    `<a href="${url}">Unsubscribe</a> at any time.<br>Lazynext · ${ADDR}</p>`;
   const got = await lifted.marketingFooter(envWithAddr, EMAIL);
   assert.equal(got, expected);
   // Explicitly: the opt_in sentence must not leak the prospect wording.
@@ -78,7 +66,7 @@ test("opt_in footer is byte-identical to the pre-change output", async () => {
 
 test("opt_in is the default when no basis is passed", async () => {
   const got = await lifted.marketingFooter(envNoAddr, EMAIL);
-  assert.ok(got.includes("you signed up at Accessibility Checker for product updates"));
+  assert.ok(got.includes("You requested product updates."));
   assert.ok(!got.includes("Lazynext · ")); // no address configured -> no block
 });
 
@@ -86,7 +74,7 @@ test("prospect footer states the real source, keeps unsubscribe and postal addre
   const url = await lifted.unsubUrl(envWithAddr, EMAIL);
   const got = await lifted.marketingFooter(envWithAddr, EMAIL, "prospect");
   // Accurate source line — factual, no consent claim, no urgency.
-  assert.ok(got.includes("A short outreach note, not a newsletter."));
+  assert.ok(got.includes("This is a business inquiry."));
   assert.ok(got.includes("your business email is published on your company's website"));
   // Same opt-out affordance and same legal postal block as opt_in.
   assert.ok(got.includes(`<a href="${url}">Unsubscribe</a>`));
@@ -112,14 +100,34 @@ test("send loop passes the persisted consent_basis to the footer", () => {
   assert.match(src, /consent_basis: consentBasis/); // echoed in the send response
 });
 
-test("sequence callers keep the no-basis call — opt_in by default", () => {
-  // enrollLead (services.ts) sends sequence stage 0; index.ts stage 2/3.
-  assert.ok(src.includes("SEQUENCE[0].html + await marketingFooter(env, email)"));
-  assert.ok(indexSrc.includes("SEQUENCE[stage].html + await marketingFooter(env, email)"));
-  // No sequence call site passes a basis — they must stay byte-identical.
-  assert.equal((src.match(/marketingFooter\(env, email\)/g) ?? []).length, 1);
-  assert.equal((src.match(/marketingFooter\(env, email, /g) ?? []).length, 0);
-  assert.equal((indexSrc.match(/marketingFooter\(env, email, /g) ?? []).length, 0);
+test("a request for information does not grant a marketing subscription", async () => {
+  const { loadModule } = await import("./helpers/lift.mjs");
+  const { enrollLead } = loadModule("services.ts", {}, ["enrollLead"]);
+  const writes = [];
+  const env = {
+    EPHEMERAL: { get: async () => null },
+    DB: { prepare(sql) { return { bind(...params) { return { run() { writes.push({ sql, params }); } }; } }; } },
+  };
+  const result = await enrollLead(env, "TEST@example.invalid", "form");
+  assert.deepEqual(result, { ok: true, brevo: false, seq_sent: false });
+  assert.equal(writes.length, 1);
+  assert.match(writes[0].sql, /^INSERT OR IGNORE INTO waitlist/);
+  assert.deepEqual(writes[0].params, ["test@example.invalid", "form"]);
+  env.EPHEMERAL.get = async () => "1";
+  assert.equal((await enrollLead(env, "suppressed@example.invalid")).suppressed, true);
+  assert.equal(writes.length, 1);
+  assert.doesNotMatch(indexSrc, /advanceLeadSequence|trial:reminder/);
+  const publicApi = readFileSync(new URL("../src/public_api.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(publicApi, /enrollLead|brevoSend/);
+});
+
+test("a separate company can select its own product host and display name", async () => {
+  const env = { ...envWithAddr, COMPANY_PRODUCT_ORIGIN: "https://qa.example.org", COMPANY_NAME: "A & B" };
+  const html = await lifted.marketingFooter(env, EMAIL);
+  assert.match(html, /https:\/\/qa.example.org\/unsubscribe/);
+  assert.match(html, /A &amp; B/);
+  assert.doesNotMatch(html, /Lazynext|discount|signup/);
+  await assert.rejects(lifted.unsubUrl({ ...env, COMPANY_PRODUCT_ORIGIN: "https://example.org/other" }, EMAIL));
 });
 
 test("campaign creation stamps consent_basis and rejects unknown values", () => {

@@ -2,6 +2,69 @@
 
 PY := $(shell [ -x .venv/bin/python ] && echo .venv/bin/python || echo python3)
 
+.PHONY: demo company-demo delivery-demo delivery-test delivery-drill delivery-benchmark delivery-ui-test site-test companion-test study-test release-demo owner-demo company-recovery local-test local-api-test preview-demo reviewer-demo delivery-interruption
+demo: company-demo owner-demo company-recovery delivery-demo
+
+company-demo:
+	node worker/scripts/company-demo.mjs
+
+owner-demo:
+	node worker/scripts/owner-demo.mjs
+
+company-recovery:
+	node worker/scripts/company-recovery.mjs
+
+delivery-demo:
+	PYTHONPATH=. $(PY) -m verification demo
+
+preview-demo:
+	PYTHONPATH=. $(PY) -m verification.rehearsal --out .delivery/routing-$$(date +%Y%m%d-%H%M%S)
+
+reviewer-demo:
+	mkdir -p .delivery
+	PYTHONPATH=. $(PY) -m verification.reviewer demo --out .delivery/reviewer-$$(date +%Y%m%d-%H%M%S).html
+
+release-demo:
+	PYTHONPATH=. $(PY) -m verification.release demo --out .delivery/review-$$(date +%Y%m%d-%H%M%S)
+
+local-test:
+	node worker/scripts/local-tests.mjs "$(PY)"
+
+local-api-test:
+	node worker/scripts/local-tests.mjs "$(PY)" --api-only
+
+delivery-test:
+	PYTHONPATH=. $(PY) -m pytest tests/delivery
+	cd worker && node --test test/delivery*.test.mjs test/owner-review.test.mjs
+
+delivery-drill:
+	node worker/scripts/delivery-drill.mjs
+
+delivery-interruption:
+	PYTHONPATH=. $(PY) scripts/check_interrupted_delivery.py
+
+delivery-benchmark:
+	mkdir -p .delivery
+	PYTHONPATH=. $(PY) -m verification.benchmark $(if $(wildcard products/accessibility-checker/src/scan_pipeline.js),--checker products/accessibility-checker) --output .delivery/benchmark-$$(date +%Y%m%d-%H%M%S).json
+
+delivery-ui-test:
+	npm run build --prefix dashboard
+	PYTHONPATH=. $(PY) scripts/check_delivery_dashboard.py
+
+site-test:
+	cd marketing && node --test
+	node scripts/slop_gate.mjs
+	PYTHONPATH=. $(PY) scripts/check_delivery_site.py
+
+study-test:
+	PYTHONPATH=. $(PY) -m pytest tests/delivery/test_study.py
+	PYTHONPATH=. $(PY) scripts/check_fieldbook.py
+
+companion-test:
+	cd ai-slop-checker && node --test
+	cd products/accessibility-checker && node --test
+	PYTHONPATH=. $(PY) scripts/check_companion.py
+
 validate-env:
 	@echo "Validating .env and API keys..."
 	PYTHONPATH=. $(PY) scripts/validate_env.py

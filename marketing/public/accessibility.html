@@ -10,8 +10,8 @@
 <meta property="og:description" content="Lazynext's accessibility statement for lazynext.com: WCAG 2.1 Level AA target, measures taken, known limitations, and how to report a barrier."/>
 <meta property="og:url" content="https://lazynext.com/accessibility"/>
 <meta property="og:type" content="website"/>
-<meta property="og:image" content="https://lazynext.com/og.png"/>
-<meta name="twitter:card" content="summary_large_image"/>
+<meta property="og:image" content="https://lazynext.com/favicon.png"/>
+<meta name="twitter:card" content="summary"/>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg"/><link rel="icon" type="image/png" sizes="128x128" href="/favicon.png"/><link rel="apple-touch-icon" href="/favicon.png"/>
 <style>
 :root{--bg:#0A0A0B;--card:#141419;--border:#26262E;--accent:#0468F8;--accentSoft:#04B4FC;--accentBg:#0C1A33;--text:#FAFAFA;--muted:#9C9CAA}
@@ -54,6 +54,7 @@ footer a:hover{color:var(--text)}
 pre{overflow-x:auto;max-width:100%}
 .skip{position:absolute;left:-9999px;top:0;background:#0468F8;color:#fff;padding:10px 18px;border-radius:0 0 10px 0;font-size:13px;font-weight:700;z-index:999}.skip:focus{left:0}
 @media(max-width:700px){h1{font-size:28px}}
+body,.name,.desc{overflow-wrap:anywhere}.svc{flex-wrap:wrap;gap:.5rem}a:focus-visible{outline:3px solid #75dfff;outline-offset:3px}
 </style>
 </head>
 <body>
@@ -88,15 +89,15 @@ pre{overflow-x:auto;max-width:100%}
 
 <section id="commitment">
 <h2>Our commitment</h2>
-<p>Lazynext is an accessibility company: our product is a WCAG scanner. We hold this website to the same standard we sell, and we would rather state our gaps plainly than publish a claim we have not earned.</p>
+<p>We build release checks for web agencies and offer a free automated accessibility scanner. We use the site ourselves and welcome reports from visitors.</p>
 <p>We want everyone to be able to read this site and use it, including people who find their way around it with a keyboard, use a screen reader, magnify the screen, dictate instead of type, or turn off animation. Accessibility is treated as a defect class here, not a feature request.</p>
 </section>
 
 <section id="conformance">
 <h2>Conformance target</h2>
-<p><strong>This site aims to conform to WCAG 2.1 Level AA, and we are committed to reaching it; we do not claim verified conformance.</strong></p>
-<p>WCAG 2.1 is the standard referenced by the European Accessibility Act, the US Section 508 refresh, and most public-sector procurement questionnaires. We have not yet completed an independent third-party audit, so any statement that this site "conforms" today would overstate what we know. What we can document is below: the target, the measures in place, and the specific shortcomings we have found ourselves.</p>
-<p>Assessment approach: self-evaluation. Each page is checked automatically on a daily schedule by our own Accessibility Checker (which tests 74 WCAG criteria plus a rendered keyboard and focus trace, not only static markup), and new page patterns are reviewed manually before they ship. Where an automated check and a human judgement disagree, the human judgement is recorded in the limitations section below.</p>
+<p><strong>We aim for WCAG 2.1 Level AA. Independent conformance has yet to be established.</strong></p>
+<p>We have not completed an independent audit. A passing scan cannot establish whether the site works for everyone.</p>
+<p>We use automated checks and browser walkthroughs for self-evaluation. The pilot pages are newer than our last formal review. Manual testing with people who use assistive technology remains necessary.</p>
 </section>
 
 <section id="scope">
@@ -110,24 +111,24 @@ pre{overflow-x:auto;max-width:100%}
 <h2>Measures taken</h2>
 <ul>
   <li><strong>Semantic structure.</strong> HTML5 landmarks (<code>header</code>, <code>nav</code>, <code>main</code>, <code>footer</code>), one <code>h1</code> per page, headings in logical order, and a real <code>lang</code> attribute on every page.</li>
-  <li><strong>Keyboard access.</strong> Everything can be reached and operated without a pointer, a visible skip link is the first focusable element, and focus is drawn with a 3px outline that is never removed without replacement.</li>
-  <li><strong>Contrast.</strong> Body text, links and interface text are set above the 4.5:1 minimum for normal text; decorative colour is never the only way information is conveyed.</li>
+  <li><strong>Keyboard access.</strong> A skip link comes first. We test focus and keyboard operation on the main pages.</li>
+  <li><strong>Contrast.</strong> We aim for a contrast ratio of at least 4.5 to 1 for normal text. Status messages include text.</li>
   <li><strong>Reflow and zoom.</strong> The layout is responsive down to 320px, text can be resized to 200% without loss, and wide tables scroll inside their own container rather than forcing the page sideways.</li>
   <li><strong>No motion or distraction.</strong> No autoplaying media, no carousels, no animation on this site, and no time limits on any page.</li>
-  <li><strong>Plain language.</strong> Page titles, link text and form labels describe their destination or purpose; navigation is consistent across pages.</li>
-  <li><strong>Continuous checking.</strong> The site is rescanned daily by our own monitoring, and issues it reports are triaged like any other bug. This statement is reviewed at the same time.</li>
+  <li><strong>Navigation.</strong> Page titles, links and labels describe the destination or purpose. Some older pages still use a different navigation layout.</li>
+  <li><strong>Checking changes.</strong> We test the sample report and pilot request in a local browser before release.</li>
 </ul>
 </section>
 
 <section id="limitations">
 <h2>Known limitations</h2>
-<p>These are the gaps we know about as of 21 November 2026. They are listed rather than hidden, and each has an owner.</p>
+<p>The following limitations include changes since the last formal review.</p>
 <ul>
   <li><strong>Live status needs JavaScript.</strong> <code>lazynext.com/status</code> lists every service in the page itself. Without JavaScript each row reads "needs JavaScript" and recent changes stay empty. The page does not store or draw a 90-day uptime history. The rest of the site's content does not depend on scripting.</li>
-  <li><strong>The waitlist form has no non-JavaScript fallback.</strong> On the home page, submitting the form sends a request with JavaScript; the result message is announced to screen reader users via a live region, but there is no fallback when scripting is off. If the form does not work for you, email <a href="mailto:support@lazynext.com">support@lazynext.com</a> and we will add you to the list by hand.</li>
+  <li><strong>Pilot request.</strong> The interactive checklist needs JavaScript. The email address and instructions for requesting a discussion remain available without scripts.</li>
   <li><strong>Data tables and code samples can require horizontal scrolling.</strong> On the documentation page, wide tables and long code lines scroll inside their container. This is deliberate for tabular data, but it means some content is not fully readable at 400% zoom on a narrow viewport.</li>
   <li><strong>Email and linked third-party services are outside our control.</strong> We send transactional mail through Brevo and link to GitHub and Penpot; we cannot guarantee the accessibility of interfaces we do not build.</li>
-  <li><strong>Some content is still being audited.</strong> Older pages have not all been through a manual review. Pages reviewed so far: this statement, home, pricing, docs, status, changelog, legal, privacy, terms, and the blog post. The status page was reviewed again on 21 November 2026; the others were last reviewed on 14 November 2026.</li>
+  <li><strong>Manual review.</strong> We have more work to do on assistive technology coverage, including the sample report, benchmark and pilot request.</li>
 </ul>
 </section>
 
@@ -159,7 +160,7 @@ pre{overflow-x:auto;max-width:100%}
 </section>
 
 </main>
-<footer>◆ Lazynext / Accessibility / lazynext.com / <a href="/">Home</a> / <a href="/legal">Legal</a> / <a href="/sitemap.xml">Sitemap</a> / <a href="https://slop.lazynext.com/">Slop Checker</a><a href="https://www.directree.io" target="_blank" rel="noopener"><img src="https://www.directree.io/badge/directree-badge-lightmode.svg" alt="Verified on directree" width="200" height="37" style="display:block;margin:14px auto 0;opacity:.9" /></a> </footer>
+<footer>◆ Lazynext / Accessibility / lazynext.com / <a href="/">Home</a> / <a href="/legal">Legal</a> / <a href="/sitemap.xml">Sitemap</a> / <a href="https://slop.lazynext.com/">Slop Checker</a> / <a href="https://www.directree.io" rel="noopener">Directree</a> </footer>
 </div>
 </body>
 </html>

@@ -1,108 +1,108 @@
 {
   "name": "agency-accessibility",
-  "description": "Accessibility consulting agency: client audit and remediation delivery, stricter client-facing review thresholds, mapped onto the same real agents and connector families.",
-  "version": 1,
+  "description": "Web agency checking client forms on approved previews, with independent receipt evidence and client review.",
+  "version": 2,
   "goals": [
-    "Deliver a WCAG 2.2 audit report to every client on the agreed date.",
-    "Remediate client findings and re-verify each fix with evidence before handover.",
-    "Keep every client-facing document reviewed by a human before it is sent.",
-    "Convert completed audits into recurring accessibility retainers."
+    "Scope one recurring client journey with an authorized test destination and an independent reviewer.",
+    "Check the exact release at two widths and verify one synthetic receipt per submission.",
+    "Record investigation, draft repair, effort, retest, unresolved cases and client review separately.",
+    "Measure reviewer time and reopened issues against the agency’s existing method."
   ],
   "roles": [
     {
       "id": "ceo",
       "title": "Agency Director",
       "mission": "Own client commitments, delivery capacity and the audit-to-retainer pipeline.",
-      "autonomy": "approval"
+      "autonomy": "human_only"
     },
     {
       "id": "cto",
       "title": "Delivery Lead",
-      "mission": "Scope each client audit into tasks and guard report quality before handover.",
+      "mission": "Break an approved issue into verifiable tasks and draft repairs. Preserve the original acceptance criteria.",
       "autonomy": "approval"
     },
     {
       "id": "marketing",
       "title": "Agency Marketing Lead",
       "mission": "Publish case studies and service pages only after delivery sign-off.",
-      "autonomy": "approval"
+      "autonomy": "human_only"
     },
     {
       "id": "sales",
       "title": "Business Development Lead",
-      "mission": "Qualify audit requests and draft proposals that a human reviews before send.",
-      "autonomy": "approval"
+      "mission": "Evaluate documented demand and draft an offer for human review. Never send outreach as part of setup.",
+      "autonomy": "human_only"
     },
     {
       "id": "customer_success",
       "title": "Client Success Manager",
-      "mission": "Run client check-ins and turn audit follow-ups into tracked support tickets.",
-      "autonomy": "auto"
+      "mission": "Prepare a handover draft from observed evidence. Ask the designated reviewer before communicating externally.",
+      "autonomy": "human_only"
     },
     {
       "id": "backend",
       "title": "Remediation Engineer",
       "mission": "Fix server-side accessibility defects in client stacks with tests on a branch.",
-      "autonomy": "auto"
+      "autonomy": "approval"
     },
     {
       "id": "frontend",
       "title": "Accessibility Engineer",
       "mission": "Fix markup, focus-order and contrast findings to WCAG 2.2 AA.",
-      "autonomy": "auto"
+      "autonomy": "approval"
     },
     {
       "id": "qa",
       "title": "Accessibility Auditor",
-      "mission": "Run manual and automated WCAG checks and record per-criterion evidence.",
-      "autonomy": "auto"
+      "mission": "Check the authorized version, field labels, focus, keyboard path and test destination. Record any gaps for manual review.",
+      "autonomy": "approval"
     },
     {
       "id": "devops",
       "title": "Delivery Operations",
       "mission": "Manage client staging environments and release windows under approval.",
-      "autonomy": "approval"
+      "autonomy": "human_only"
     },
     {
       "id": "code_review",
       "title": "Report Reviewer",
       "mission": "Review client-facing reports and remediation diffs before they reach a client.",
-      "autonomy": "auto"
+      "autonomy": "approval"
     },
     {
       "id": "knowledge",
       "title": "Accessibility Knowledge Lead",
       "mission": "Maintain the WCAG reference library and reusable audit templates.",
-      "autonomy": "auto"
+      "autonomy": "approval"
     },
     {
       "id": "hr",
       "title": "Resourcing Coordinator",
       "mission": "Track specialist capacity and flag delivery bottlenecks early.",
-      "autonomy": "auto"
+      "autonomy": "approval"
     },
     {
       "id": "finance",
       "title": "Client Finance Analyst",
-      "mission": "Reconcile retainers, invoices and cost per engagement in the outcome ledger.",
-      "autonomy": "auto"
+      "mission": "Measure all direct costs and verify collections separately from test-mode activity.",
+      "autonomy": "human_only"
     }
   ],
   "connector_permissions": {
-    "x": "dispatch",
-    "brevo": "dispatch",
-    "listmonk": "dispatch",
-    "github": "dispatch",
-    "gitlab": "read",
-    "mattermost": "dispatch",
-    "telegram": "dispatch",
-    "postiz": "dispatch",
-    "ayrshare": "dispatch",
-    "buffer": "dispatch",
-    "wordpress": "dispatch",
-    "discord": "dispatch",
-    "slack": "dispatch",
-    "webhook": "dispatch"
+    "x": "none",
+    "brevo": "none",
+    "listmonk": "none",
+    "github": "none",
+    "gitlab": "none",
+    "mattermost": "none",
+    "telegram": "none",
+    "postiz": "none",
+    "ayrshare": "none",
+    "buffer": "none",
+    "wordpress": "none",
+    "discord": "none",
+    "slack": "none",
+    "webhook": "none"
   },
   "review_thresholds": {
     "cost_cents": 1000,
@@ -113,17 +113,17 @@
     {
       "id": "agent_tick",
       "cron": "*/10 * * * *",
-      "enabled": true
+      "enabled": false
     },
     {
       "id": "daily_maintenance",
       "cron": "0 3 * * *",
-      "enabled": true
+      "enabled": false
     },
     {
       "id": "weekly_backup",
       "cron": "0 3 * * 0",
-      "enabled": true
+      "enabled": false
     }
   ],
   "icp": {
@@ -131,12 +131,12 @@
       "industry": [
         "web agency",
         "digital consultancy",
-        "higher education",
-        "public sector"
+        "website maintenance",
+        "accessibility services"
       ],
       "size": [
-        "10-50 employees",
-        "50-250 employees"
+        "20-100 maintained client sites",
+        "10+ similar forms"
       ],
       "region": [
         "global"
@@ -148,5 +148,5 @@
       "timing": 0.6
     }
   },
-  "notes": "Agency flavour of the lean pack: client-facing work needs a human review before anything leaves the building, so all three review thresholds are stricter than the lean-startup defaults."
+  "notes": "Use make demo first. A template changes lead qualification only. It cannot start runners, approve external actions, configure accounts or provide client access. Review each permission separately."
 }

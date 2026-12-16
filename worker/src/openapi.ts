@@ -1,3 +1,10 @@
+const deliveryId = [{ in: "path", name: "id", required: true, schema: { type: "string", pattern: "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$" } }];
+function deliveryRead(summary: string, roles: string[] = ["deliveryOperator"]) {
+  return { summary, "x-internal": true, security: roles.map(role => ({ [role]: [] })),
+    responses: { "200": { description: "Authorized projection" }, "403": { description: "Wrong role" },
+      "409": { description: "State changed" }, "410": { description: "Expired" }, "503": { description: "Unavailable" } } };
+}
+
 /** OpenAPI 3.1 spec for the public Lazynext API + MCP endpoint. */
 export const OPENAPI_SPEC = {
   openapi: "3.1.0",
@@ -10,7 +17,7 @@ export const OPENAPI_SPEC = {
       "(or `X-API-Key` header). Keys are scoped `read`/`write`/`admin` and rate-limited per minute. " +
       "GET routes need `read`; mutations need `write`; routes that act as the company " +
       "(connector dispatch, scheduled posts, ticket replies) need `admin`. " +
-      "Paths marked `x-internal` use the operator bearer token, not `lzk_` keys.",
+      "Internal paths require the operator bearer token. The optional /delivery/ service uses separate role credentials.",
   },
   servers: [{ url: "https://ai-company.lazynext.com" }],
   components: {
@@ -18,16 +25,49 @@ export const OPENAPI_SPEC = {
       bearerAuth: { type: "http", scheme: "bearer", description: "lzk_ API key" },
       apiKey: { type: "apiKey", in: "header", name: "X-API-Key" },
       internalAuth: { type: "http", scheme: "bearer", description: "Operator token (env.API_TOKEN) — not an lzk_ key" },
+      deliveryOperator: { type: "http", scheme: "bearer", description: "Scoped pilot operator" },
+      deliveryReviewer: { type: "http", scheme: "bearer", description: "Designated reviewer only" },
+      deliveryBrowser: { type: "http", scheme: "bearer", description: "Isolated browser runner" },
+      deliveryReceiver: { type: "http", scheme: "bearer", description: "Read-only destination observer" },
     },
   },
   security: [{ bearerAuth: [] }, { apiKey: [] }],
   paths: {
+    "/delivery/board": {
+      get: { ...deliveryRead("Pilot configuration and up to 50 ticket summaries"),
+        parameters: [{ in: "query", name: "after", schema: { type: "string" } }] },
+    },
+    "/delivery/tickets/{id}": {
+      parameters: deliveryId,
+      get: deliveryRead("Ticket evidence and activity"),
+      post: {
+        ...deliveryRead("Append one revision under the action-specific role",
+          ["deliveryOperator", "deliveryReviewer", "deliveryBrowser", "deliveryReceiver"]),
+        requestBody: { required: true, content: { "application/json": { schema: {
+          type: "object", additionalProperties: false, required: ["operation", "action", "revision", "data"],
+          properties: { operation: { type: "string", minLength: 16, maxLength: 63 },
+            revision: { type: "integer", minimum: 0, maximum: 500 },
+            action: { type: "string", enum: ["propose","authorize","claim","arm","browser","receipts",
+              "accept","reject","reopen","cost","repair","reconcile","revoke"] }, data: { type: "object" } },
+        } } } },
+      },
+    },
+    "/delivery/jobs/{id}": { parameters: deliveryId, get: deliveryRead("One approved job for this observer", ["deliveryBrowser","deliveryReceiver"]) },
+    "/delivery/review/{id}": { parameters: deliveryId, get: deliveryRead("Scoped handover for the named reviewer", ["deliveryReviewer"]) },
+    "/delivery/export/{id}": { parameters: deliveryId, get: deliveryRead("Complete private chain with revision hashes") },
+    "/delivery/erase/{id}": {
+      parameters: deliveryId,
+      post: { ...deliveryRead("Erase a revoked issue after confirming its ID and revision"),
+        requestBody: { required: true, content: { "application/json": { schema: {
+          type: "object", required: ["revision", "confirm"], properties: { revision: { type: "integer" }, confirm: { type: "string" } },
+        } } } } },
+    },
     "/api/v1/health": {
       get: { summary: "Service health (public)", security: [], responses: { "200": { description: "ok" } } },
     },
     "/api/v1/waitlist": {
       post: {
-        summary: "Join the public waitlist (no key) — enrolls as a lead and starts the email sequence",
+        summary: "Record waitlist interest only. No marketing enrollment or email.",
         security: [],
         requestBody: { content: { "application/json": { schema: { type: "object", required: ["email"], properties: { email: { type: "string", format: "email" } } } } } },
         responses: { "200": { description: "Joined" }, "400": { description: "Invalid email" }, "429": { description: "Rate limit exceeded (5/day per IP)" } },
@@ -500,7 +540,7 @@ export const OPENAPI_SPEC = {
     },
     "/api/v1/billing/webhook": {
       post: {
-        summary: "Dodo Payments event ingress — Standard Webhooks HMAC (public)",
+        summary: "Test billing event ingress — Standard Webhooks HMAC (public)",
         security: [],
         description: "Signs `${webhook-id}.${webhook-timestamp}.${body}`; accepts the KV-registered secret or env.DODO_WEBHOOK_SECRET. Activates licenses/subscriptions on payment.succeeded.",
         responses: { "200": { description: "Processed" }, "401": { description: "bad signature" } },
@@ -508,16 +548,16 @@ export const OPENAPI_SPEC = {
     },
     "/api/v1/billing/checkout": {
       post: {
-        summary: "Create a Dodo checkout session",
+        summary: "Create a Dodo sandbox checkout session",
         "x-internal": true,
         security: [{ internalAuth: [] }],
         requestBody: { content: { "application/json": { schema: { type: "object", required: ["product_id"], properties: { product_id: { type: "string" }, plan: { type: "string" }, trial_days: { type: "integer" } } } } } },
-        responses: { "200": { description: "{checkout_url, session_id}" }, "401": { description: "unauthorized" } },
+        responses: { "200": { description: "{mode: test, checkout_url, session_id}" }, "401": { description: "unauthorized" } },
       },
     },
     "/api/v1/billing/products": {
       post: {
-        summary: "Create a Dodo product",
+        summary: "Create a Dodo sandbox product",
         "x-internal": true,
         security: [{ internalAuth: [] }],
         responses: { "200": { description: "{product_id}" }, "401": { description: "unauthorized" } },
@@ -525,20 +565,20 @@ export const OPENAPI_SPEC = {
     },
     "/api/v1/billing/cancel": {
       post: {
-        summary: "Cancel a subscription",
+        summary: "Cancel a test subscription",
         "x-internal": true,
         security: [{ internalAuth: [] }],
         responses: { "200": { description: "Cancelled" }, "401": { description: "unauthorized" } },
       },
     },
     "/api/v1/billing/subscriptions": {
-      get: { summary: "List subscriptions", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Subscriptions" } } },
+      get: { summary: "List test subscriptions", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Subscriptions" } } },
     },
     "/api/v1/billing/plan": {
-      get: { summary: "Current plan + entitlement state", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Plan" } } },
+      get: { summary: "Current sandbox plan and test entitlement", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Plan" } } },
     },
     "/api/v1/billing/funnel": {
-      get: { summary: "Billing funnel counters", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Funnel" } } },
+      get: { summary: "Activity counts with different denominators. Test subscriptions do not represent revenue.", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Funnel" } } },
     },
     "/api/v1/billing/discounts": {
       get: { summary: "List Dodo discounts", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Discounts" } } },
@@ -684,7 +724,7 @@ export const OPENAPI_SPEC = {
       post: { summary: "Transactional email via Brevo (verify/reset/alerts)", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "{id}" } } },
     },
     "/leads": {
-      post: { summary: "Lead intake — product workers relay signups; enrolls + starts email sequence", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Enrolled" } } },
+      post: { summary: "Record a product interest request without sending mail or enrolling in campaigns", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Interest recorded" } } },
     },
     "/unsubscribe": {
       post: { summary: "Unsubscribe mutation — KV flag + D1 opt-out + Brevo blacklist (called by product worker after signed-link verify)", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "ok" } } },
@@ -803,7 +843,7 @@ export const OPENAPI_SPEC = {
     "/manifests/activate": {
       post: {
         summary: "Activate a validated manifest version",
-        description: "Writes only the KV intent pointer (config:manifest:active); the live company_brain row the fleet reads is never mutated. Reversible by activating a previous version.",
+        description: "Selects one validated template across all names in this company database. Sales reads its customer profile. KV is a compatibility mirror. Does not rewrite company_brain.",
         "x-internal": true,
         security: [{ internalAuth: [] }],
         responses: { "200": { description: "Activated" }, "400": { description: "invalid or unvalidated" }, "404": { description: "not found" } },

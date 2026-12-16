@@ -10,8 +10,8 @@
 <meta property="og:description" content="Everything new in the Lazynext platform, live from the repo."/>
 <meta property="og:url" content="https://lazynext.com/changelog"/>
 <meta property="og:type" content="website"/>
-<meta property="og:image" content="https://lazynext.com/og.png"/>
-<meta name="twitter:card" content="summary_large_image"/>
+<meta property="og:image" content="https://lazynext.com/favicon.png"/>
+<meta name="twitter:card" content="summary"/>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg"/><link rel="icon" type="image/png" sizes="128x128" href="/favicon.png"/><link rel="apple-touch-icon" href="/favicon.png"/>
 <style>
 :root{--bg:#0A0A0B;--card:#141419;--border:#26262E;--accent:#0468F8;--accentSoft:#04B4FC;--accentBg:#0C1A33;--text:#FAFAFA;--muted:#9C9CAA;--ok:#22C55E}
@@ -35,14 +35,8 @@ h1{font-size:34px;font-weight:800;margin-bottom:10px}
 footer{border-top:1px solid var(--border);padding:28px 0;color:var(--muted);font-size:12px;text-align:center}
 footer a{display:inline-block;min-height:24px;padding:9px 6px;margin:-9px -2px;text-underline-offset:3px}
 .skip{position:absolute;left:-9999px;top:0;background:#0468F8;color:#fff;padding:10px 18px;border-radius:0 0 10px 0;font-size:13px;font-weight:700;z-index:999}.skip:focus{left:0}
+body,.name,.desc{overflow-wrap:anywhere}.svc{flex-wrap:wrap;gap:.5rem}a:focus-visible{outline:3px solid #75dfff;outline-offset:3px}
 </style>
-<script type="text/javascript">
-    (function(c,l,a,r,i,t,y){
-        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-    })(window, document, "clarity", "script", "ytpahxzsqc");
-</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -55,7 +49,7 @@ footer a{display:inline-block;min-height:24px;padding:9px 6px;margin:-9px -2px;t
 <main id="main">
 <header>
   <h1>Changelog</h1>
-  <p class="sub">Everything new in the platform, live from the repo.</p>
+  <p class="sub">Selected milestones and recent commits, when GitHub is available. A commit can precede deployment.</p>
 </header>
 
 <div id="live"></div>
@@ -81,7 +75,7 @@ footer a{display:inline-block;min-height:24px;padding:9px 6px;margin:-9px -2px;t
 </div></div>
 
 </main>
-<footer>◆ Lazynext / Changelog / lazynext.com / <a href="/sitemap.xml" style="color:var(--muted)">Sitemap</a> / <a href="/blog/three-times-our-own-metrics-lied-to-us/" style="color:var(--muted)">Blog</a> / <a href="https://slop.lazynext.com/" style="color:var(--muted)">Slop Checker</a><a href="https://www.directree.io" target="_blank" rel="noopener"><img src="https://www.directree.io/badge/directree-badge-lightmode.svg" alt="Verified on directree" width="200" height="37" style="display:block;margin:14px auto 0;opacity:.9" /></a> </footer>
+<footer>◆ Lazynext / Changelog / lazynext.com / <a href="/sitemap.xml" style="color:var(--muted)">Sitemap</a> / <a href="/blog/three-times-our-own-metrics-lied-to-us/" style="color:var(--muted)">Blog</a> / <a href="https://slop.lazynext.com/" style="color:var(--muted)">Slop Checker</a> / <a href="https://www.directree.io" rel="noopener">Directree</a> </footer>
 </div>
 <script>
 // Live commits from the public repo, newest first, deduped against the
@@ -99,7 +93,7 @@ fetch("https://api.github.com/repos/lazynextai/Autonomous-AI-Company-OS/commits?
       el.className = "entry";
       el.innerHTML =
         `<div class="date">${date}</div><div class="body">` +
-        `${tag}<h3 style="display:inline">${msg.replace(/</g,"&lt;")}</h2>` +
+        `${tag}<h2 style="display:inline">${msg.replace(/</g,"&lt;")}</h2>` +
         `<p><a href="${c.html_url}" style="color:var(--accentSoft)">${c.sha.slice(0,7)}</a> by ${c.commit.author.name.replace(/</g,"&lt;")}</p></div>`;
       host.appendChild(el);
     });

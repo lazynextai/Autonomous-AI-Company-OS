@@ -18,11 +18,12 @@
       <img src="../assets/icon-192.png" alt="Lazynext logo" class="brand-logo" width="52" height="52" />
       <div>
         <h1 class="brand-name">Lazynext <span class="brand-sub">AI Slop Checker</span></h1>
-        <p class="brand-tagline">Catch AI tells before they ship. Deterministic, offline, no LLM.</p>
+        <p class="brand-tagline">Review writing and design patterns. A score cannot tell you who wrote a page.</p>
       </div>
     </div>
     <nav class="site-nav" aria-label="Page sections">
       <a href="#checker">Checker</a>
+      <a href="#team-review">Compare drafts</a>
       <a href="#about">About</a>
       <a href="#attribution">Sources</a>
     </nav>
@@ -169,6 +170,22 @@
       </section>
     </section>
 
+    <section id="team-review" class="panel">
+      <h2>Review a change before release</h2>
+      <p>Try a sample pull request using four Lazynext wording rules. Edit either draft to compare phrase counts in this browser. Nothing here saves, sends or approves the drafts.</p>
+      <label for="claim-base">Earlier copy</label>
+      <textarea id="claim-base" rows="3" maxlength="50000" spellcheck="false">Get unlimited scans. Start your free trial.</textarea>
+      <label for="claim-proposed">Proposed copy</label>
+      <textarea id="claim-proposed" rows="3" maxlength="50000" spellcheck="false">Run three free URL scans per IP per UTC day. A score cannot establish accessibility.</textarea>
+      <div class="actions"><button type="button" class="btn-primary" id="claim-compare">Compare drafts locally</button></div>
+      <p role="status" id="claim-summary"></p>
+      <ul class="feature-list" id="claim-rows"></ul>
+      <p class="hint">A reviewer checks the evidence behind each claim. Changing words can hide a claim from a phrase rule.</p>
+      <p><a href="https://github.com/lazynextai/Autonomous-AI-Company-OS/tree/main/ai-slop-checker/docs/review" rel="noreferrer">Team policy example in the repository</a>
+      · <a href="mailto:support@lazynext.com?subject=Team%20copy%20review">Request a team review by email</a></p>
+      <p class="hint">Share only the type of rule you need. Leave out private drafts, keys and client details.</p>
+    </section>
+
     <section id="about" class="panel">
       <h2>What this checks</h2>
       <p>The Lazynext AI Slop Checker merges the ideas behind five open-source anti-slop projects into one deterministic engine:
@@ -179,7 +196,7 @@
         <li><strong>Text tells:</strong> 21 categories of AI-dialect words, filler phrases, binary contrasts, and rhythm crutches.</li>
         <li><strong>Design tells:</strong> 6 categories of machine-default UI: indigo-violet gradients, kickers, glassmorphism, badge spam, invented stat rows and more.</li>
         <li><strong>Safe rewrites:</strong> conservative before/after suggestions for the most fixable patterns.</li>
-        <li><strong>Runs anywhere:</strong> this page runs the whole engine in your browser; no server required.</li>
+        <li><strong>Local work.</strong> Pasted text and folder scans run in your browser. URL checks can involve our server and the site you request.</li>
       </ul>
     </section>
 
@@ -204,6 +221,8 @@
 
   <script src="../data/slop-patterns.js"></script>
   <script src="../src/scanner.js"></script>
+  <script src="../src/rules-loader.js"></script>
+  <script src="../src/claim-review.js"></script>
   <script src="../src/rewriter.js"></script>
   <script src="../src/project-scanner-browser.js"></script>
   <script src="../src/judge-browser.js"></script>

@@ -48,7 +48,8 @@ export async function proxy(req: NextRequest) {
   ) {
     return nonIndexable(NextResponse.next());
   }
-  const owner = req.cookies.get("lazynext_session")?.value === process.env.DASHBOARD_SESSION_TOKEN;
+  const owner = !!process.env.DASHBOARD_SESSION_TOKEN &&
+    req.cookies.get("lazynext_session")?.value === process.env.DASHBOARD_SESSION_TOKEN;
   const member = await verifySession(
     req.cookies.get("lz_user_session")?.value,
     process.env.DASHBOARD_SESSION_TOKEN

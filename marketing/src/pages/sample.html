@@ -1,0 +1,52 @@
+<div class="hero subhero">
+  <div class="pitch">
+    <p class="eyebrow">Sample report · WEB-41</p>
+    <h1>Two confirmations. <em>An empty inbox.</em></h1>
+    <p class="lead">The original signup showed “Subscribed” at both widths. Neither test record arrived in the expected list. We kept the ticket open.</p>
+    <p>This walkthrough uses a local test page and a separate disposable inbox. The repair and reviewer decision are simulated.</p>
+    <a class="more" href="/sample.json">Open the sample JSON <span aria-hidden="true">↗</span></a>
+  </div>
+  {{report}}
+</div>
+<section class="section" id="evidence" aria-labelledby="before">
+  <h2 id="before">Before and after</h2>
+  <p class="measure">Each approved version must show a named field, permit keyboard submission and display a fresh confirmation. The test list must receive one unique record per width within the observation window.</p>
+  <div class="tablebox" tabindex="0" role="region" aria-label="Scrollable evidence by release">
+    <table><caption>Local Chromium preview · one-second test window</caption>
+      <thead><tr><th scope="col">Observation</th><th scope="col">Build 101</th><th scope="col">Build 102</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Visible field label</th><td>Email</td><td>Work email</td></tr>
+        <tr><th scope="row">Keyboard submit</th><td>Both widths</td><td>Both widths</td></tr>
+        <tr><th scope="row">Confirmation</th><td>Subscribed</td><td>Subscribed</td></tr>
+        <tr><th scope="row">390 px receipt</th><td>0 matches</td><td>1 match</td></tr>
+        <tr><th scope="row">1280 px receipt</th><td>0 matches</td><td>1 match</td></tr>
+        <tr><th scope="row">Verdict</th><td><strong>Blocked</strong></td><td><strong>Verified for this version</strong></td></tr>
+        <tr><th scope="row">Review</th><td>Keep open</td><td>Simulated sign-off only</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="tiles">
+    <div class="tile"><h3>What changed</h3><p>After reconciling the initial test records, we switched the fixture from discarding submissions to delivering them. The revised label was already allowed. A fresh authorization covered the retest.</p></div>
+    <div class="tile"><h3>What remains unknown</h3><p>If the inbox cannot be read or the version changes during testing, stop and reconcile before another submission. A real reviewer must decide if the result is enough for release.</p></div>
+  </div>
+  <p class="measure">These checks cover one scripted task in two browser viewports. Production routing, spam filters, physical devices, screen reader usability, other forms and future releases remain untested.</p>
+  <div class="actions"><a class="button" href="/pilot">Request a supervised pilot</a><a class="more" href="/benchmark">Compare six decision rules</a></div>
+</section>
+<section class="section two routing" aria-labelledby="routing">
+  <figure>
+    <img width="374" height="349" src="/confirmation.png" alt="The local newsletter preview displays Subscribed after a synthetic signup.">
+    <figcaption>Same confirmation in two separate test installations. Shown at 390 pixels.</figcaption>
+  </figure>
+  <div>
+    <p class="eyebrow">Another failure · Wrong destination</p>
+    <h2 id="routing">Would you close this ticket?</h2>
+    <p>Both forms saved a record and showed the same confirmation. We compared the confirmation images at 390 and 1280 pixels. Each pair was identical.</p>
+    <details>
+      <summary>Reveal the inbox results</summary>
+      <p><strong>First installation · Hold.</strong> At each width, one record reached a different test list. The intended list received none.</p>
+      <p><strong>Second installation · Review.</strong> At each width, the intended list received one record. No other list in the test inbox received a copy.</p>
+      <p>The destination check distinguished the two. This is a local rehearsal. No real account, customer or reviewer was involved.</p>
+    </details>
+    <a class="more" href="/routing.json">Inspect the counts and image hashes</a>
+  </div>
+</section>

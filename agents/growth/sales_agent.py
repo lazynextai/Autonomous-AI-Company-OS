@@ -111,9 +111,8 @@ Return plain text with:
             if not rows:
                 return 0
             brain = await self.company_brain.get()
-            icp = await self._get_active_icp()
+            selection, icp = await self._active_profile()
             updates: list[tuple[str, list]] = []
-            qualified = 0
             for lead in rows:
                 icp_section = ""
                 if icp:
@@ -149,11 +148,18 @@ Return plain text with:
                     status, why = "nurture", ""
                 updates.append((
                     "UPDATE crm_leads SET status = ?, "
-                    "notes = COALESCE(notes,'') || ? WHERE id = ?",
-                    [status, f" | q:{score} {why}".strip(), lead["id"]],
+                    "notes = COALESCE(notes,'') || ? WHERE id = ? AND status = 'lead' "
+                    "AND (SELECT CASE WHEN COUNT(*) = 0 THEN 0 "
+                    "WHEN COUNT(*) = 1 AND MAX(valid) = 1 THEN MAX(id) ELSE -1 END "
+                    "FROM company_manifests WHERE activated = 1) = ?",
+                    [status, f" | q:{score} {why}".strip(), lead["id"], selection],
                 ))
-                qualified += status == "qualified"
-            await self._cf.abatch(updates)
+            # A template change during model inference invalidates the whole batch.
+            results = await self._cf.abatch(updates)
+            qualified = sum(
+                1 for (_, args), result in zip(updates, results, strict=True)
+                if args[0] == "qualified" and result.get("meta", {}).get("changes") == 1
+            )
             self.logger.info("leads_qualified", batch=len(rows), qualified=qualified)
             await self.episodic_memory.add_event(
                 self.agent_id, "leads_qualified",
@@ -164,34 +170,39 @@ Return plain text with:
             self.logger.warning("lead_qualification_failed", error=str(e))
             return 0
 
+    async def _active_profile(self) -> tuple[int, dict | None]:
+        """Read authoritative D1 selection. A missing choice differs from an unreadable one."""
+        payload = await self._cf.aget("/manifests/latest")
+        active = payload["active"]
+        if payload.get("error"):
+            raise ValueError("Ambiguous company template")
+        if active is None:
+            return 0, None
+        if active["activated"] != 1 or active["valid"] != 1 or active.get("active_count", 1) != 1:
+            raise ValueError("No unique validated template")
+        profile = self._profile_body(active)
+        return int(active["id"]), profile
+
+    @staticmethod
+    def _profile_body(active: dict) -> dict | None:
+        body = active["body"]
+        if isinstance(body, str):
+            body = json.loads(body)
+        if not isinstance(body, dict) or any(
+            key in body and body[key] != active.get(key) for key in ("name", "version")
+        ):
+            raise ValueError("Template body does not match selection")
+        icp = body.get("icp")
+        if icp is not None and not isinstance(icp, dict):
+            raise ValueError("Invalid customer profile")
+        return icp or None
+
     async def _get_active_icp(self) -> dict | None:
-        """Read the active company manifest's `icp` block, if any.
-
-        The real response shape of ``GET /manifests/latest`` is
-        ``{"active": {id, name, version, body, valid, activated, created_at}}``
-        where **``body`` is the manifest as a JSON string** (it is stored that
-        way in D1). Reading the wrong key or skipping the second parse silently
-        returns ``None`` — the first version of this helper did exactly that and
-        was caught only by an end-to-end check against the live route, not by
-        the unit test (whose mock had invented the shape). Keep this aligned
-        with ``latestManifest`` in ``worker/src/manifests.ts``.
-
-        Absent, empty, or unreadable ⇒ ``None``, which keeps the qualification
-        prompt byte-identical to the pre-ICP behaviour. This helper never
-        raises: a manifest read failure must not stop lead qualification.
-        """
+        """Best-effort display helper. Qualification uses the strict read above."""
         try:
             payload = await self._cf.aget("/manifests/latest")
-            active = (payload or {}).get("active")
-            if not isinstance(active, dict):
-                return None
-            body = active.get("body")
-            if isinstance(body, str):
-                body = json.loads(body)
-            if not isinstance(body, dict):
-                return None
-            icp = body.get("icp")
-            return icp if isinstance(icp, dict) and icp else None
+            active = payload.get("active")
+            return self._profile_body(active) if active and not payload.get("error") else None
         except Exception:
             return None
 

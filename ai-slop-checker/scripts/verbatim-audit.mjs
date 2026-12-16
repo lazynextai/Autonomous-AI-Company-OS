@@ -135,6 +135,11 @@ const TRACKED = [
   "CHANGELOG.md",
   "ROADMAP.md",
   "docs/usage.md",
+  "docs/review/README.md",
+  "docs/review/before.txt",
+  "docs/review/proposed.txt",
+  "docs/review/revised.txt",
+  "docs/review/agency.json",
 ];
 
 // ---------------------------------------------------------------------------

@@ -1,16 +1,60 @@
-# Lazynext — The Autonomous AI Company OS
+# Lazynext | Supervised release checks and company operations
 
-A production, self-running organization of AI agents that builds, deploys, markets, sells, and supports a real software product with zero human intervention after setup. The fleet currently operates the **Accessibility Checker** — a live WCAG scanning product at [checker.lazynext.com](https://checker.lazynext.com) — handling the full lifecycle from free scans through reports, upgrade checkout, billing, email sequences, and support.
+Lazynext helps a delivery team answer a specific question. After a change to a form, can a keyboard user submit it and does the intended test inbox receive exactly one record?
 
-The entire backend runs on Cloudflare's serverless platform (Workers, D1, Workers KV, Vectorize, Pages, Containers, Cron) and Cloudflare Workers AI for LLM inference — no local services required beyond the agent runner.
+The first workflow is a supervised preview pilot for web agencies. The existing company OS coordinates internal work. A separate evidence service observes an approved release and records the review. A passed test cannot stand in for client acceptance.
+
+## Start with a disposable agency
+
+Use Node 24, Python 3.11 or 3.12, Make and a Chromium browser. In a fresh checkout, install only the demo dependencies first.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install 'playwright>=1.48,<2'
+.venv/bin/python -m playwright install chromium
+npm ci --prefix worker
+make demo
+```
+
+If an appropriate Chrome installation already exists, set `BROWSER_EXE` to its absolute executable path and skip the browser download. The runner also recognizes standard Chrome locations on macOS and Linux. Installations can use the network. The demo itself uses loopback, temporary databases and fresh test credentials. It reads no fleet secrets. Run it from the checkout, without sourcing a company environment file.
+
+1. Check a fresh company schema, switch between two starter profiles, inspect the owner-only settings and restore an interrupted local upgrade. The local company has no active jobs.
+2. Reproduce a visible confirmation with two missing test records.
+3. Reconcile the original traces. Simulate a narrow repair, obtain a new test permission and retest at 390 and 1280 pixels.
+4. Verify the independent receipt counts and record a clearly simulated review. No production changes, campaigns or charges occur.
+
+To keep a local handover, choose new private filenames. The exporter refuses to overwrite prior evidence.
+
+```sh
+mkdir -p .delivery
+.venv/bin/python -m verification demo --report .delivery/example.html --audit .delivery/example.json
+.venv/bin/python -m verification verify .delivery/example.json
+```
+
+| Task | Guide |
+| --- | --- |
+| Trace the founder recommendations and remaining work | [Implementation and limits](docs/delivery/implementation.md) |
+| Prepare a supervised pilot | [Operator and reviewer handbook](docs/delivery/README.md) |
+| Compare checks and measure costs | [Evaluation and decision rules](docs/delivery/evaluation.md) |
+| Review a private installation | [Owner setup and recovery](docs/delivery/owner-setup.md) |
+| Test three forms as a group | [Issue through two releases](docs/delivery/release.md) |
+| Review goals and limits | [Company profiles](templates/README.md) |
+| Prepare an approved pilot scope | [Field guide](docs/delivery/field-guide.md) |
+| Understand the original implementation | [OS architecture](#system-architecture) |
+
+**Operational boundary.** `make dev` starts the company fleet and can act on configured systems. The live fleet is separate from the pilot. A member login, a stored template, a clean scan and a sandbox checkout each have a limited meaning. None authorizes testing a client site.
+
+## Check the branch locally
+
+Run `make local-test` from a clean checkout after installing the worker, Python test and browser dependencies. This compiles a local Worker bundle in dry-run mode with a disposable configuration, initializes local D1 and KV, and runs the Python suite including authenticated integration and API checks. It rejects a checkout containing a root `.env`. Use `make local-api-test` for only the API and integration checks. Neither target deploys the application. Running `pytest tests/e2e` directly uses its configured network endpoint.
 
 ## Live platform
 
 | Surface | URL | What it is |
 |---------|-----|------------|
 | Marketing site | [lazynext.com](https://lazynext.com) | Company site + status page |
-| Product app | [checker.lazynext.com](https://checker.lazynext.com) | Accessibility Checker — scan UI, reports, checkout (installable PWA) |
-| Product API | [api.lazynext.com](https://api.lazynext.com) | Scan/report/badge/checkout API + `/mcp` + `/a2a` + `widget.js` |
+| Product app | [checker.lazynext.com](https://checker.lazynext.com) | Accessibility Checker — scan UI and reports (installable PWA) |
+| Product API | [api.lazynext.com](https://api.lazynext.com) | Scan/report/badge API and test billing + `/mcp` + `/a2a` + `widget.js` |
 | AI Slop Checker | [slop-checker.lazynext.com](https://slop-checker.lazynext.com) | AI slop scanner — text/HTML/project + render checks, judge, `/mcp` + `/a2a` + `/rules` (279 patterns) |
 | Founder dashboard | [dashboard.lazynext.com](https://dashboard.lazynext.com) | Next.js ops console (passphrase + optional TOTP; installable PWA) |
 | Platform worker | `ai-company-os.dry-hall-6a50.workers.dev` | Internal state API — token-gated (returns 401 unauthenticated) |
@@ -20,12 +64,11 @@ The entire backend runs on Cloudflare's serverless platform (Workers, D1, Worker
 
 The company's first product is a WCAG accessibility scanner (`products/accessibility-checker/`, mirrored at [github.com/Lazynext-AI/accessibility-checker](https://github.com/Lazynext-AI/accessibility-checker)):
 
-- **Scan → report → upgrade loop**: free tier 3 scans/day per site; full reports with per-rule findings; report pages carry the upgrade CTA into checkout
-- **75-rule manifest** (`GET /rules`): WCAG 2.x criteria + best-practice checks, including *interactive* rendered-scan checks — real Tab/Shift+Tab keyboard-trap traces, Escape probes, click-opened dialog traps, target-size, focus-obscured, and non-text-contrast detection
-- **Billing**: Dodo Payments — **permanent test mode** (founder decision 2026-09-29; no live KYC/webhook migration) — Pro subscription, 14-day trial (extendable via `config:trial_offer`, currently 30 days ON), `WELCOME20` discount (basis-points `2000` = 20%), webhook-verified entitlement, SignWell legal signing on activation (template unset, mechanism exists)
+- The public checker is a useful first pass. Check `GET /rules` for current rule coverage. A 100 score describes the checks that ran on that state. It does not certify conformance or test an inbox.
+- Dodo is permanently in test mode. Use synthetic data only. Test licenses and checkout events never establish collected revenue.
 - **Agent surfaces**: `POST /mcp` (JSON-RPC tools `scan_url`/`scan_html`/`get_report`/`list_rules`), `POST /a2a` (`tasks/send`/`tasks/get`), `GET /.well-known/agent.json`, `GET /widget.js` (Shadow-DOM embed) — all sharing the same quota-enforced scan pipeline
 - **SDKs**: `sdk/js` (`@lazynext/accessibility-checker`), `sdk/go`, `sdk/python` (with `python -m` CLI: scan/site/report/csv/rules/badge/card)
-- **Email**: Brevo sequences + waitlist confirms (HMAC-verified unsubscribe) + engagement tracking feeding CRM campaigns
+- The waitlist records interest without adding campaign contacts. Separate operational integrations support messages under operator controls.
 
 ## Table of Contents
 
@@ -46,26 +89,11 @@ The company's first product is a WCAG accessibility scanner (`products/accessibi
 
 ## Overview
 
-Lazynext is a multi-agent system that runs a complete startup organization. Specialized AI agents — CEO, CTO, engineering, growth, and infrastructure roles — collaborate through a D1-backed event bus to operate the company's product end to end: shipping code, deploying to Cloudflare, drafting and sending campaigns, handling support, reconciling billing, and monitoring production. The fleet runs under launchd on a Mac runner with hard safety gates (protected files, test gate, fitness review, revert-on-failure, dead-corpus dedup) documented in `AGENTS.md`.
+The OS has internal planning, knowledge, coding, review and support roles. Python processes and cloud jobs have different availability. Both depend on credentials, runtime settings and approved actions. A powered-off runner can interrupt local work. Measure availability and support time for the deployment in use.
 
-### Key Capabilities
+The pilot operates with a much smaller set of components. The browser can reserve one submission per width. The test inbox can independently confirm the resulting records. A separate reviewer can accept a verified run, reject it or reopen a prior decision. The operator can stop the check, export the chain or erase a revoked ticket. The bridge to an agency issue tracker is an explicit issue ID and a redacted report.
 
-- **Autonomous Product Development**: Agents generate, validate, test, and commit code automatically
-- **Strategic Planning**: CEO agent sets strategic direction based on company state and market analysis
-- **Task Orchestration**: CTO agent decomposes strategic goals into executable technical tasks
-- **Code Generation**: Engineering agents write production-quality code with validation and testing
-- **Automatic Deployment**: DevOps agents deploy frontends to Cloudflare Pages and JS/TS backends to Cloudflare Workers, with verification
-- **Quality Assurance**: Continuous testing and health monitoring with automatic remediation
-- **Performance Tracking**: Comprehensive scoring and reward system for agent improvement
-- **Knowledge Management**: RAG-powered knowledge base for context-aware decision making
-
-### Core Principles
-
-- **Separation of Concerns**: Product code lives in a separate repository (`./products/<slug>/`, e.g. `products/accessibility-checker`) isolated from the agent system
-- **Event-Driven Architecture**: D1-backed message streams ensure reliable, exactly-once message delivery
-- **Tiered Model Selection**: Cost-optimized LLM usage based on task importance
-- **Fail-Safe Operations**: Automatic retries, rollbacks, and escalation protocols
-- **Production-Ready**: Code validation, file backups, conflict detection, and git branch management
+Keep the original fleet, company storage, pilot storage and test inbox isolated. The code does not automatically create customer organizations or provision their access. A template describes the work and sets the buyer profile used in lead scoring. It does not grant credentials.
 
 ## System Architecture
 
@@ -418,11 +446,14 @@ Frontends deploy to Cloudflare Pages, backends to Workers (JS/TS) or Containers
 
 ## Installation
 
+The following sections are for an operator preparing a separate company OS. The release demo and the narrow hosted pilot do not require a fleet. Before enabling any live runtime, replace organization-specific account IDs, database names, product origins, sender addresses and connector destinations with reviewed settings for the authorized environment. The existing infrastructure configuration belongs to the original installation.
+
+
 ### Prerequisites
 
 - **Operating System**: macOS or Linux
 - **Python**: 3.11 or 3.12 (3.13+ untested with sentence-transformers)
-- **Node.js**: 18 or higher (for worker + dashboard)
+- **Node.js**: 24 recommended for the worker, dashboard and local test harness
 - **Cloudflare account**: For D1, KV, Vectorize, and Workers
 - **Git**: For version control
 
@@ -439,11 +470,11 @@ Frontends deploy to Cloudflare Pages, backends to Workers (JS/TS) or Containers
 
 ```bash
 # Clone repository
-git clone https://github.com/Lazynext-AI/Autonomous-AI-Company-Operating-System.git
-cd Autonomous-AI-Company-Operating-System
+git clone https://github.com/lazynextai/Autonomous-AI-Company-OS.git
+cd Autonomous-AI-Company-OS
 
 # Copy environment template
-cp .env.example .env
+test -e .env || cp .env.example .env
 
 # Edit .env: CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_DEPLOY_TOKEN
 
@@ -520,7 +551,7 @@ Apply `db/migrations/001_initial.sql` to D1 (`make worker-migrate`). Creates:
 
 ## Running the System
 
-### Development Mode
+### Authorized fleet operation
 
 ```bash
 # Start all agents (talks to the deployed Worker)
@@ -606,7 +637,7 @@ autonomous-ai-company/
 
 **Message Bus**:
 - ~3-second long-poll balances responsiveness and request volume
-- Consumer-group emulation ensures exactly-once delivery
+- Acknowledge processed messages and reconcile ambiguous effects before retrying. The bus cannot prove exactly one downstream change.
 - Horizontal scaling via multiple consumer instances
 
 **Status Updates**:
@@ -623,11 +654,7 @@ Workers AI brain runs via the company worker /agent/generate:
 
 ### Cost Optimization
 
-**Estimated Monthly Costs** (1000 tasks/day):
-
-- Llama-3.3-70b (all agents): free Workers AI tier
-- Cloudflare (D1 + KV + Vectorize + Workers): free tier covers most workloads
-- **Total**: ~$25-65/month
+Account for browser time, storage, message delivery, monitoring, failed attempts, rework and staff time. Report cost per independently accepted check alongside total costs. A provider estimate alone omits the labor and exceptions.
 
 **Optimization Tips**:
 - Increase `CEO_LOOP_INTERVAL` and `CTO_LOOP_INTERVAL` for production
@@ -641,7 +668,7 @@ Workers AI brain runs via the company worker /agent/generate:
 
 **Minimum**:
 - 2 CPU cores, 4GB RAM for the agent runner
-- Cloudflare account (free tier sufficient)
+- Cloudflare account with the required services, limits and budget reviewed
 
 **Recommended**:
 - 4 CPU cores, 8GB RAM
@@ -702,6 +729,6 @@ Agents are stateless and can scale horizontally:
 - **Health Checks**: Deadlock detector monitors agent health
 - **Deployment Verification**: Automatic smoke tests after deployments
 
-## License
+## License and provenance
 
-MIT
+The historical README referred to MIT. This root checkout does not include an accompanying OS license file. Confirm rights with the relevant owners before redistributing the OS or relicensing contributions. The companion checker has separate terms in its own checkout. The copy checker has its own [license](ai-slop-checker/LICENSE), [notice](ai-slop-checker/NOTICE.md) and [attributions](ai-slop-checker/ATTRIBUTIONS.md). Check each component separately.

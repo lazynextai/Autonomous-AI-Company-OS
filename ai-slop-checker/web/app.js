@@ -1175,3 +1175,33 @@ low-hanging fruit. Let's dive in!`;
 
   document.addEventListener("DOMContentLoaded", init);
 })();
+document.addEventListener("DOMContentLoaded", function teamReview() {
+  const button = document.getElementById("claim-compare");
+  if (!button) return;
+  const earlier = document.getElementById("claim-base");
+  const proposed = document.getElementById("claim-proposed");
+  const summary = document.getElementById("claim-summary");
+  const rows = document.getElementById("claim-rows");
+  function reset() {
+    summary.textContent = "Drafts changed. Compare again to refresh.";
+    rows.replaceChildren();
+  }
+  earlier.addEventListener("input", reset);
+  proposed.addEventListener("input", reset);
+  button.addEventListener("click", () => {
+    rows.replaceChildren();
+    try {
+      const result = window.ClaimReview.review(earlier.value, proposed.value);
+      summary.textContent = result.increases + " additional matches. " + result.remaining + " in the proposed copy. Human review required.";
+      for (const rule of result.rows) {
+        if (!rule.before && !rule.after) continue;
+        const definition = window.ClaimReview.policy.find(p => p.id === rule.id);
+        const item = document.createElement("li");
+        item.textContent = "“" + definition.phrase + "” · " + rule.before + " → " + rule.after + ". " + definition.action;
+        rows.appendChild(item);
+      }
+    } catch {
+      summary.textContent = "The comparison could not run. Check the draft lengths and local engine files.";
+    }
+  });
+});

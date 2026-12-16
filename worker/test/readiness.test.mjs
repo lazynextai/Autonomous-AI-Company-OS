@@ -1,3 +1,4 @@
+import { readFileSync as readCatalogue } from "node:fs";
 // Capability / readiness matrix (roadmap P3) — honest states, zero-side-effect
 // probe targets, the 6h refresh gate, and the breadcrumb roll-up. The probe
 // loop itself is only ever exercised with stubbed fetch; no live probes in CI.
@@ -10,7 +11,7 @@ const jsonFn = (data, status = 200) =>
 
 const stubServices = {
   CONNECTOR_IDS: ["x", "brevo", "github", "gitlab", "telegram", "linkedin", "slack"],
-  connCred: async (_env, id) => (id === "slack" ? null : `cred:${id}`),
+  connCred: async (_env, id) => (id === "slack" ? null : id === "telegram" ? "123:fixture:-5" : `cred:${id}`),
   brevoCred: async () => ({ from: "support@lazynext.com", key: "k" }),
 };
 
@@ -31,8 +32,9 @@ test("probe targets are read-only GETs that never touch a credential store", () 
   assert.equal(mod.probeFor("slack", ""), null, "a write-only connector has no probe");
   assert.equal(mod.probeFor("linkedin", "x"), null);
   assert.equal(mod.probeFor("telegram", ""), null, "a malformed telegram cred yields no probe");
-  assert.ok(mod.probeFor("telegram", "123:abc").url.includes("/getMe"));
-  for (const target of ["x", "brevo", "github", "gitlab", "telegram"].map((c) => mod.probeFor(c, "c"))) {
+  assert.equal(mod.probeFor("telegram", "123:fixture"), null);
+  assert.equal(mod.probeFor("telegram", "123:fixture:@sample").url,"https://api.telegram.org/bot123:fixture/getMe");
+  for (const target of ["x", "brevo", "github", "gitlab", "telegram"].map((c) => mod.probeFor(c, c === "telegram" ? "123:fixture:-5" : "c"))) {
     assert.ok(target && !/:\/\/.*(set|post|create|send)/i.test(target.url), "probes never mutate");
   }
 });
@@ -216,13 +218,13 @@ test("a fresh sweep probes configured connectors and records failures without cr
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), headers: init?.headers });
     if (String(url).includes("api.brevo.com")) return new Response("nope", { status: 401 });
-    if (String(url).includes("telegram.org")) return new Response("{}", { status: 200 });
+    if (String(url).includes("telegram.org")) return Response.json({ok:true, result:{is_bot:true}});
     return new Response("ok", { status: 200 });
   };
   const db = fakeDb();
   try {
     const out = await mod.refreshCapabilityReadiness({ DB: db, EPHEMERAL: kv });
-    // x, brevo, github, gitlab probe; telegram cred "cred:telegram" → token "cred" → probe with getMe; slack unconfigured.
+    // Five read-only targets with valid fixture shapes. Slack stays unconfigured.
     assert.equal(out.probed, 5);
     assert.equal(out.ok, 4);
     assert.equal(out.failed, 1);
@@ -282,4 +284,37 @@ test("the matrix joins the readiness table with live credential presence", async
   assert.equal(slack.documented, true);
   assert.equal(slack.state, "documented-only");
   assert.ok(Array.isArray(body.services), "the breadcrumb surfaces ride along");
+});
+test("identity checks require a valid result and redact transport errors", async t => {
+  const old = globalThis.fetch;
+  t.after(() => { globalThis.fetch=old; });
+  for (const response of ["changed", "failed"]) {
+    const db = fakeDb();
+    const api = modWithCreds({ telegram: "123:fixture:-42" });
+    globalThis.fetch = async (url, init) => {
+      assert.equal(init.method,"GET");
+      assert.equal(init.redirect,"manual");
+      if (response === "failed") throw new Error("Request failed at " + url);
+      return Response.json({ ok:false });
+    };
+    const result=await api.refreshCapabilityReadiness({ DB:db, EPHEMERAL:fakeKv() });
+    assert.equal(result.failed,1);
+    assert.equal(result.ok,0);
+    assert.doesNotMatch(JSON.stringify(db.calls),/fixture|getMe|123:|telegram\.org/);
+  }
+});
+test("future and unsupported readings cannot look successful", () => {
+  const facts={ configured:true, documented:true, probe_supported:true, last_probe_ok:1,
+                last_probe_at:new Date(20000).toISOString() };
+  assert.equal(mod.classifyCapability(facts,10000),"stale");
+  assert.equal(mod.classifyCapability({...facts,probe_supported:false},20001),"configured-unprobed");
+});
+
+test("every listed read capability matches the implemented methods", () => {
+  const source = readCatalogue(new URL("../../marketing/public/connectors.json",import.meta.url),"utf8");
+  const {connectors}=JSON.parse(source);
+  for(const c of connectors) {
+    const credential = c.id === "telegram" ? "123:fixture:-1" : "fixture";
+    assert.equal(mod.probeSupport(c.id,credential).supported,Boolean(c.read_check),c.id);
+  }
 });

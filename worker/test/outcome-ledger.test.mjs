@@ -66,7 +66,7 @@ test("task rows carry duration, retries, provider and acceptance", () => {
   assert.equal(rows.length, 3, "pending rows are not outcomes");
   assert.equal(rows[0].duration_ms, 90_000);
   assert.equal(rows[0].retries, 2, "attempts - 1");
-  assert.equal(rows[0].acceptance, "passed");
+  assert.equal(rows[0].acceptance, "n/a", "execution does not prove acceptance");
   assert.equal(rows[0].provider, "workers-ai");
   assert.equal(rows[0].model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
   assert.match(rows[0].downstream_note, /pull\/12/);
@@ -99,7 +99,7 @@ test("campaign rows join engagement by tag and cost by recipients", () => {
   );
   assert.equal(rows.length, 2, "drafts are not outcomes");
   assert.equal(rows[0].est_cost_cents, 9);
-  assert.equal(rows[0].acceptance, "passed");
+  assert.equal(rows[0].acceptance, "n/a", "execution does not prove acceptance");
   assert.match(rows[0].downstream_note, /sent 9; opens 6; clicks 2/);
   assert.equal(rows[0].dedupe_key, "campaign:7");
   assert.equal(rows[1].acceptance, "failed", "a send that reached nobody is not a pass");
@@ -143,7 +143,7 @@ test("a live dispatch row is recorded best-effort and never throws", async () =>
   assert.ok(insert);
   assert.equal(insert.params[0], "connector");
   assert.equal(insert.params[1], "brevo");
-  assert.equal(insert.params[8], "passed");
+  assert.equal(insert.params[8], "n/a", "dispatch is not delivery");
   // A D1 failure is swallowed: the send already happened.
   await mod.recordDispatchLedger({ DB: { prepare() { throw new Error("boom"); } } }, "brevo", { ok: false });
 });

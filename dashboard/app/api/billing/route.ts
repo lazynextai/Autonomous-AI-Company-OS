@@ -3,19 +3,18 @@ import { workerFetch } from "@/lib/worker";
 
 export const dynamic = "force-dynamic";
 
-// Plan → Dodo product_id. Real test-mode products on the Lazynext Dodo account;
-// override via env (DODO_PRODUCT_*) when switching to live-mode product IDs.
-const PLAN_PRODUCTS: Record<string, string> = {
-  Team: process.env.DODO_PRODUCT_TEAM ?? "pdt_0NoB2NaRPoCtVXR2nTiTE",
-  Scale: process.env.DODO_PRODUCT_SCALE ?? "pdt_0NoB2ZWMcG7EfBv589KeJ",
-};
+// Never inherit another company's product identifiers.
+const PLAN_PRODUCTS = new Map([
+  ["Team", process.env.DODO_PRODUCT_TEAM],
+  ["Scale", process.env.DODO_PRODUCT_SCALE],
+]);
 
 export async function POST(req: NextRequest) {
   const { plan } = await req.json();
-  const product_id = PLAN_PRODUCTS[plan];
-  if (!product_id) {
+  const product_id = PLAN_PRODUCTS.get(plan);
+  if (!product_id || !/^pdt_[a-zA-Z0-9]+$/.test(product_id)) {
     return Response.json(
-      { error: `No Dodo product configured for "${plan}"` },
+      { error: `No test product configured for "${plan}"` },
       { status: 400 },
     );
   }

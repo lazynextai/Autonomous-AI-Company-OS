@@ -76,3 +76,11 @@ Lazynext-OS-Devin-Import-2026-10-09/
 .recheck-*.db*
 .browse_session
 .browse.py
+
+# Keep local reviews, pilot evidence, roles and study data private.
+/output/
+/.delivery/
+worker/wrangler.delivery.toml
+worker/wrangler.inbox.toml
+worker/wrangler.company.toml
+worker/wrangler.preview.toml

@@ -18,8 +18,49 @@
 const CANONICAL_HOST = "lazynext.com";
 const REDIRECT_HOST = "marketing.lazynext.com";
 
+// These public HTML pages cannot be read cross-origin from the status tab.
+// Issue fresh HEAD requests without any browser headers or credentials.
+const PUBLIC_PAGES = [
+  "https://dashboard.lazynext.com/login",
+  "https://checker.lazynext.com/",
+  "https://slop-checker.lazynext.com/",
+  "https://penpot.lazynext.com/",
+];
+
+async function publicReadings(request, ctx) {
+  const url = new URL(request.url);
+  if (url.search) return new Response(null, { status: 400 });
+  if (!["GET", "HEAD"].includes(request.method)) {
+    return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+  }
+  const key = new Request("https://lazynext.com/status/pages.json");
+  const cache = caches.default;
+  let response = await cache.match(key).catch(() => null);
+  if (!response) {
+    const checkedAt = new Date().toISOString();
+    const pages = await Promise.all(PUBLIC_PAGES.map(async (target) => {
+      try {
+        const res = await fetch(target, {
+          method: "HEAD", redirect: "manual", cache: "no-store",
+          signal: AbortSignal.timeout(5000),
+        });
+        const redirect = res.status >= 300 && res.status < 400;
+        return { url: target, status: redirect ? null : res.status };
+      } catch {
+        return { url: target, status: null };
+      }
+    }));
+    response = Response.json({ checkedAt, pages }, { headers: {
+      "Cache-Control": "public, max-age=0, s-maxage=45",
+      "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex",
+    } });
+    ctx.waitUntil(cache.put(key, response.clone()).catch(() => {}));
+  }
+  return request.method === "HEAD" ? new Response(null, { headers: response.headers }) : response;
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     // A redirect never carries a body, so only GET/HEAD are eligible. A 301 on
@@ -36,6 +77,8 @@ export default {
         headers: { Location: target.toString() },
       });
     }
+    if ((url.hostname === CANONICAL_HOST || url.hostname === "www.lazynext.com")
+        && url.pathname === "/status/pages.json") return publicReadings(request, ctx);
 
     // Apex, www, preview hosts and non-GET requests: serve assets exactly as
     // the assets-only worker did before (which applies _headers/_redirects).

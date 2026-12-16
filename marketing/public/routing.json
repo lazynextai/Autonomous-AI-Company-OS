@@ -1,0 +1,60 @@
+{
+  "scope": "Two separate synthetic installations of the preview adapter",
+  "customers": 0,
+  "reviewers": 0,
+  "cases": [
+    {
+      "case": "wrong",
+      "status": "blocked",
+      "browser": [
+        "confirmed",
+        "confirmed"
+      ],
+      "confirmation_images": {
+        "390": "cab3318cbd03b29b354f211b30a36ba53bcbc18ae55e7dca3b870f12b5a53636",
+        "1280": "113759ad2a095851ca41da66f7747946afff9de35c4cd3d11635024e0106a306"
+      },
+      "receipts": [
+        {
+          "width": 390,
+          "available": true,
+          "matches": 0,
+          "other": 1
+        },
+        {
+          "width": 1280,
+          "available": true,
+          "matches": 0,
+          "other": 1
+        }
+      ]
+    },
+    {
+      "case": "matched",
+      "status": "verified",
+      "browser": [
+        "confirmed",
+        "confirmed"
+      ],
+      "confirmation_images": {
+        "390": "cab3318cbd03b29b354f211b30a36ba53bcbc18ae55e7dca3b870f12b5a53636",
+        "1280": "113759ad2a095851ca41da66f7747946afff9de35c4cd3d11635024e0106a306"
+      },
+      "receipts": [
+        {
+          "width": 390,
+          "available": true,
+          "matches": 1,
+          "other": 0
+        },
+        {
+          "width": 1280,
+          "available": true,
+          "matches": 1,
+          "other": 0
+        }
+      ]
+    }
+  ],
+  "same_visible_result": true
+}

@@ -7,17 +7,17 @@ import { CreditCard, Activity, Key, Rocket, BookOpen, TrendingUp } from "lucide-
 import { toast } from "@/components/Toast";
 
 const PLANS = [
-  { name: "Founder", price: "$0", desc: "Self-hosted on your own credentials. Current plan." },
-  { name: "Team", price: "$49/mo", desc: "Multi-seat access, shared agents, priority support." },
-  { name: "Scale", price: "$199/mo", desc: "Multi-company fleets, SLA, dedicated infra." },
+  { name: "Founder", desc: "Reset the local plan label. Existing test subscriptions remain unchanged." },
+  { name: "Team", desc: "Exercise the Team sandbox product with test data." },
+  { name: "Scale", desc: "Exercise the Scale sandbox product with test data." },
 ];
 
 export default function BillingPage() {
   const [m, setM] = useState({ tasks: 0, keys: 0, deploys: 0, chunks: 0, messages: 0 });
-  const [plan, setPlan] = useState("Founder");
+  const [plan, setPlan] = useState("Unavailable");
   const [planOpen, setPlanOpen] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [subs, setSubs] = useState<any[]>([]);
+  const [subs, setSubs] = useState<any[] | null>(null);
   const [funnel, setFunnel] = useState<any>(null);
 
   useEffect(() => {
@@ -58,7 +58,7 @@ export default function BillingPage() {
   }, []);
 
   const changePlan = async (name: string) => {
-    // Free plan → record locally. Paid plans → real Dodo checkout.
+    // Local label or explicitly configured test products only.
     if (name === "Founder") {
       const r = await fetch("/api/kv", {
         method: "POST",
@@ -75,10 +75,10 @@ export default function BillingPage() {
       body: JSON.stringify({ plan: name }),
     });
     const d = await r.json();
-    if (r.ok && d.checkout_url) {
-      window.location.href = d.checkout_url; // real Dodo checkout
+    if (r.ok && d.mode === "test" && d.checkout_url) {
+      window.location.href = d.checkout_url; // sandbox only
     } else {
-      toast(d.error ?? "Billing not configured: set DODO_API_KEY and the product IDs");
+      toast(d.error ?? "The sandbox product is unavailable.");
     }
   };
 
@@ -92,24 +92,23 @@ export default function BillingPage() {
 
   return (
     <>
-      <PageHeader title="Billing" subtitle="Plan and usage. The company runs on your infrastructure credits." />
+      <PageHeader title="Billing" subtitle="Dodo is in test mode. Trials, checkouts and test subscriptions do not represent collected revenue." />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 max-w-4xl">
         <Card>
-          <h2 className="text-sm font-semibold mb-3">Plan</h2>
+          <h2 className="text-sm font-semibold mb-3">Sandbox plan</h2>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-bold text-fg">{plan}</span>
-            <span className="text-xs font-semibold text-accentSoft bg-accentBg px-2 py-1 rounded-md">current</span>
+            <span className="text-xs font-semibold text-accentSoft bg-accentBg px-2 py-1 rounded-md">test data</span>
           </div>
           <p className="text-xs text-muted mt-2">
-            Self-hosted runtime on your own credentials: Cloudflare (brain and infrastructure),
-            Cloudflare containers (sandboxes), Brevo (email). Costs are your provider usage.
+            Use test data only. Your own hosting, compute and email providers can still charge for usage.
           </p>
           <button
             onClick={() => setPlanOpen(true)}
             className="mt-4 text-xs text-accentSoft hover:underline font-medium"
           >
-            Change plan →
+            Open sandbox →
           </button>
         </Card>
 
@@ -127,8 +126,8 @@ export default function BillingPage() {
         </Card>
 
         <Card className="lg:col-span-2">
-          <h2 className="text-sm font-semibold mb-3">Active subscriptions</h2>
-          {subs.length === 0 ? (
+          <h2 className="text-sm font-semibold mb-3">Test subscriptions</h2>
+          {subs === null ? <p className="text-sm">No provider data available.</p> : subs.length === 0 ? (
             <p className="text-xs text-muted">None active.</p>
           ) : (
             <div className="space-y-2.5">
@@ -139,7 +138,7 @@ export default function BillingPage() {
                   {s.trial_period_days > 0 && (
                     <span className="text-accentSoft bg-accentBg px-1.5 py-0.5 rounded">{s.trial_period_days}d trial</span>
                   )}
-                  <span className="text-muted">renews {s.next_billing_date ? new Date(s.next_billing_date).toLocaleDateString() : "n/a"}</span>
+                  <span className="text-muted">test renewal {s.next_billing_date ? new Date(s.next_billing_date).toLocaleDateString() : "n/a"}</span>
                   <span className="text-accentSoft font-semibold">{s.status}</span>
                 </div>
               ))}
@@ -149,51 +148,30 @@ export default function BillingPage() {
 
         <Card className="lg:col-span-2">
           <h2 className="text-sm font-semibold mb-3 flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-accentSoft" /> Conversion funnel
+            <TrendingUp className="w-4 h-4 text-accentSoft" /> Product activity
           </h2>
           {!funnel ? (
-            <p className="text-xs text-muted">Loading funnel…</p>
+            <p className="text-sm opacity-80">No activity snapshot available.</p>
           ) : (
             <>
-              <div className="space-y-2">
-                {(() => {
-                  const stages = [
-                    { label: "Scans (30d)", value: funnel.scans_30d ?? 0 },
-                    { label: "Leads", value: funnel.leads ?? 0 },
-                    { label: "In trial", value: funnel.trials_active ?? 0 },
-                    { label: "Customers", value: funnel.subscriptions_active ?? 0 },
-                  ];
-                  const top = Math.max(stages[0].value, 1);
-                  return stages.map((s, i) => {
-                    const prev = i > 0 ? stages[i - 1].value : null;
-                    const pct = prev != null && prev > 0 ? Math.round((s.value / prev) * 100) : null;
-                    return (
-                      <div key={s.label} className="flex items-center gap-3">
-                        <span className="text-xs text-muted w-24 shrink-0">{s.label}</span>
-                        <div className="flex-1 h-5 bg-input rounded-md overflow-hidden">
-                          <div
-                            className="h-full bg-accent/70 rounded-md"
-                            style={{ width: `${s.value > 0 ? Math.max((s.value / top) * 100, 4) : 0}%` }}
-                          />
-                        </div>
-                        <span className="text-sm font-semibold text-fg w-12 text-right">{s.value}</span>
-                        <span className="text-[10px] text-muted w-10 text-right">
-                          {pct != null ? `${pct}%` : ""}
-                        </span>
-                      </div>
-                    );
-                  });
-                })()}
-              </div>
-              <div className="flex flex-wrap gap-x-5 gap-y-1 mt-4 text-[10px] text-muted">
-                <span>Licenses: <b className="text-fg">{funnel.licenses_pro ?? 0} pro</b> / {funnel.licenses_free ?? 0} free</span>
-                <span>Waitlist: <b className="text-fg">{funnel.waitlist ?? 0}</b></span>
-                <span>Email contacts: <b className="text-fg">{funnel.email_contacts ?? 0}</b></span>
-                <span>CRM leads: <b className="text-fg">{funnel.crm_leads ?? 0}</b></span>
-                <span>Monitors: <b className="text-fg">{funnel.monitors ?? 0}</b></span>
-              </div>
-              <p className="text-[10px] text-muted mt-2">
-                Current-state counts. KV records expire by TTL, so scans cover the stored-report window (30d).
+              <dl className="grid sm:grid-cols-2 gap-4">
+                {[
+                  ["Stored reports, 30 days", funnel.scans_30d],
+                  ["Reports for external hosts", funnel.scans_external_30d],
+                  ["Waitlist entries", funnel.waitlist],
+                  ["Historical lead records", funnel.leads],
+                  ["Test trials", funnel.trials_active],
+                  ["Test subscriptions", funnel.subscriptions_active],
+                ].map(([label, count]) => (
+                  <div key={label} className="rounded-lg p-3 border border-border">
+                    <dt className="text-xs opacity-80">{label}</dt>
+                    <dd className="font-semibold text-xl">{count ?? "Unavailable"}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-4 text-sm opacity-80">
+                A host can appear many times. These counts cover different groups and time periods.
+                Measure paying renewals separately with reconciled collections and direct delivery costs.
               </p>
             </>
           )}
@@ -203,7 +181,7 @@ export default function BillingPage() {
       {planOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setPlanOpen(false)}>
           <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-lg font-bold text-fg mb-5">Change plan</h2>
+            <h2 className="text-lg font-bold text-fg mb-5">Choose a test plan</h2>
             <div className="space-y-3">
               {PLANS.map((p) => (
                 <button
@@ -217,13 +195,13 @@ export default function BillingPage() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-semibold text-fg">{p.name}</span>
-                    <span className="text-sm font-bold text-accentSoft">{p.price}</span>
+                    <span className="text-sm font-bold text-accentSoft">Test only</span>
                   </div>
                   <p className="text-xs text-muted mt-1">{p.desc}</p>
                 </button>
               ))}
             </div>
-            <p className="text-[10px] text-muted mt-4">Paid plans check out via <b>Dodo Payments</b>, the merchant of record, which handles tax.</p>
+            <p className="text-[10px] text-muted mt-4">Only Dodo test products are supported. Use sandbox payment details only.</p>
           </div>
         </div>
       )}

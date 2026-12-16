@@ -27,27 +27,24 @@
   --text: #FAFAFA;
 }
 
-/* Light theme — matches Penpot Light Theme spec */
+/* Light theme. Small status labels need enough contrast on their tinted backgrounds. */
 [data-theme="light"] {
   --bg: #FAFAFA;
   --card: #FFFFFF;
   --cardHover: #F4F4F5;
   --border: #E4E4E7;
   --input: #F4F4F5;
-  /* Light theme brand scale. --accent darkens to #0356D0 so it clears 4.5:1
-   * on both #FAFAFA (6.20:1) and #FFFFFF (6.47:1); the brand blue #0468F8 is
-   * used for --accentSoft (4.64:1). --accentDim #2563EB clears the 3:1
-   * non-text floor at 4.95:1. */
+  /* Keep text accents legible on --accentBg as well as on plain cards. */
   --accent: #0356D0;
-  --accentSoft: #0468F8;
+  --accentSoft: #0356D0;
   --accentDim: #2563EB;
   --accentBg: #E8F1FE;
-  --muted: #71717A;
-  --ok: #16A34A;
+  --muted: #5C5C65;
+  --ok: #156437;
   --okBg: #DCFCE7;
-  --warn: #D97706;
+  --warn: #92400E;
   --warnBg: #FEF3C7;
-  --bad: #DC2626;
+  --bad: #B91C1C;
   --badBg: #FEE2E2;
   --text: #18181B;
 }

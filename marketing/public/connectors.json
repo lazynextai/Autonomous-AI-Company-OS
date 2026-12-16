@@ -1,0 +1,321 @@
+{
+  "scope": "Company OS source catalogue. No installation settings or live results.",
+  "purpose": "A read check cannot establish permission to write or prove an action was delivered.",
+  "connectors": [
+    {
+      "id": "ayrshare",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "beehiiv",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "bluesky",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "brevo",
+      "read_check": "Account details",
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "buffer",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "devto",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "discord",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "facebook",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "ghost",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "github",
+      "read_check": "Account profile",
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "gitlab",
+      "read_check": "Account profile",
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "gmb",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "hashnode",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "instagram",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "lemmy",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "letmepost",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "line",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "linkedin",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "listmonk",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "mastodon",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "matrix",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "mattermost",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "medium",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "meta",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "nostr",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "pinterest",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "postiz",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "reddit",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "signwell",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "slack",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "snapchat",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "teams",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "telegram",
+      "read_check": "Bot identity with a configured bot and chat",
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "threads",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "tiktok",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "tumblr",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "twilio",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "viber",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "vk",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "webhook",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "whatsapp",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "wordpress",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "x",
+      "read_check": "User profile with a compatible bearer credential",
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "youtube",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    },
+    {
+      "id": "zulip",
+      "read_check": null,
+      "installation": "unknown",
+      "delivery": "unverified",
+      "included_in_pilot": false
+    }
+  ]
+}

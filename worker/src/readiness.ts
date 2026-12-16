@@ -29,7 +29,7 @@ export function isXAuth1Quad(cred: string): boolean {
 export const X_AUTH1_PROBE_REASON =
   "x probe skipped: credential is an OAuth1 user quad (ck|cs|at|ats), which needs an OAuth1-signed request — " +
   "the readiness pass only sends a bearer header, so probing it would report a false 401; " +
-  "dispatch is verified separately through the gated connector path";
+  "dispatch needs independent evidence";
 
 /**
  * Zero-side-effect GET probes only. Anything that would post, send mail, or
@@ -51,9 +51,11 @@ export function probeFor(connector: string, cred: string): ProbeTarget | null {
     case "gitlab":
       return { url: "https://gitlab.com/api/v4/user", headers: { "private-token": cred } };
     case "telegram": {
-      const token = cred.split(":")[0];
-      if (!token) return null;
-      return { url: `https://api.telegram.org/bot${token}/getMe`, headers: {} };
+      // The credential convention is id:secret:chat. The colon between id
+      // and secret belongs to the token. Never copy the chat into this URL.
+      const parts = /^(\d+:[a-zA-Z0-9_-]+):(?:-?\d+|@[a-zA-Z0-9_]+)$/.exec(cred);
+      if (!parts) return null;
+      return { url: `https://api.telegram.org/bot${parts[1]}/getMe`, headers: {} };
     }
     default:
       // Webhook-shaped and OAuth-write connectors would need a POST to prove
@@ -78,6 +80,8 @@ export interface ProbeSupport {
 export function probeSupport(connector: string, cred: string | null): ProbeSupport {
   if (!cred) return { supported: false, reason: null };
   if (connector === "x" && isXAuth1Quad(cred)) return { supported: false, reason: X_AUTH1_PROBE_REASON };
+  if (connector === "telegram" && !probeFor(connector, cred))
+    return { supported: false, reason: "Telegram identity probe skipped. Check the bot and chat configuration." };
   return { supported: probeFor(connector, cred) != null, reason: null };
 }
 
@@ -95,11 +99,9 @@ export interface CapabilityFacts {
 export function classifyCapability(facts: CapabilityFacts, nowMs = Date.now(), staleMs = STALE_MS): CapabilityState {
   if (!facts.configured && !facts.documented) return "absent";
   if (!facts.configured) return "documented-only";
-  if (facts.last_probe_at == null) {
-    return facts.probe_supported ? "configured-unprobed" : "configured-unprobed";
-  }
+  if (!facts.probe_supported || facts.last_probe_at == null) return "configured-unprobed";
   const age = nowMs - Date.parse(facts.last_probe_at);
-  if (!Number.isFinite(age) || age > staleMs) return "stale";
+  if (!Number.isFinite(age) || age < 0 || age > staleMs) return "stale";
   if (facts.last_probe_ok === 1) return "probe-ok";
   if (facts.last_probe_ok === 0) return "probe-failed";
   return "configured-unprobed";
@@ -155,7 +157,8 @@ export async function readinessBreadcrumbs(env: Env, nowMs = Date.now()): Promis
   const out: Record<string, unknown>[] = [];
   for (const b of BREADCRUMBS) {
     const raw = await env.EPHEMERAL.get(b.key).catch(() => null);
-    const at = breadcrumbTime(raw);
+    const parsed = breadcrumbTime(raw);
+    const at = parsed != null && parsed >= 0 && parsed <= nowMs ? parsed : null;
     out.push({
       key: b.key,
       label: b.label,
@@ -168,10 +171,10 @@ export async function readinessBreadcrumbs(env: Env, nowMs = Date.now()): Promis
   return out;
 }
 
-let readinessSchemaReady = false;
+const readinessSchemaReady = new WeakSet<D1Database>();
 
 export async function ensureReadinessSchema(env: Env): Promise<void> {
-  if (readinessSchemaReady) return;
+  if (readinessSchemaReady.has(env.DB)) return;
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS capability_readiness (
        id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -186,7 +189,7 @@ export async function ensureReadinessSchema(env: Env): Promise<void> {
        updated_at TEXT
      )`,
   ).run();
-  readinessSchemaReady = true;
+  readinessSchemaReady.add(env.DB);
 }
 
 /** 6h gate — the probe sweep rides the existing every-10-min cron tick, not a new scheduler. */
@@ -212,15 +215,23 @@ export async function refreshCapabilityReadiness(env: Env): Promise<{ skipped?: 
       probedAt = new Date().toISOString();
       try {
         const res = await fetch(target.url, {
-          method: "GET",
+          method: "GET", redirect: "manual",
           headers: target.headers,
           signal: AbortSignal.timeout(6000),
         });
         probeOk = res.ok ? 1 : 0;
         if (!res.ok) error = `HTTP ${res.status}`;
+        if (id === "telegram" && res.ok) {
+          const info = await res.json<{ ok?: boolean; result?: { is_bot?: boolean } }>();
+          if (info?.ok !== true || info.result?.is_bot !== true) {
+            probeOk = 0;
+            error = "Unexpected identity response";
+          }
+        }
       } catch (err) {
+        // Transport exceptions may include a request URL with a private path.
         probeOk = 0;
-        error = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+        error = err instanceof Error && err.message === "ECONNREFUSED" ? "ECONNREFUSED" : "Read probe unavailable";
       }
       probed++;
       if (probeOk === 1) ok++; else failed++;
@@ -266,7 +277,10 @@ export async function capabilityMatrix(env: Env): Promise<Response> {
     // and that must not outlive the deploy that fixed it.
     const lastProbeOk = support.supported ? (row?.last_probe_ok ?? null) : null;
     const lastProbeAt = support.supported ? (row?.last_probe_at ?? null) : null;
-    const lastError = support.supported ? (row?.last_error ?? null) : support.reason;
+    const storedError = row?.last_error;
+    const publicReason = storedError && /^(HTTP \d{3}|ECONNREFUSED|Unexpected identity response|Read probe unavailable)$/.test(storedError)
+      ? storedError : storedError ? "Read probe unavailable" : null;
+    const lastError = support.supported ? publicReason : support.reason;
     const facts: CapabilityFacts = {
       configured: Boolean(cred),
       documented: true, // every id here is in the connector library

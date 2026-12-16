@@ -1,0 +1,22 @@
+<figure class="ticket" aria-label="Synthetic newsletter ticket WEB-41">
+  <div class="sheet">
+    <div class="sheet-head"><span class="mono">WEB-41</span><span class="tag">Synthetic example</span></div>
+    <div class="sheet-body">
+      <strong class="ticket-title">Newsletter signup</strong>
+      <div class="switch" role="group" aria-label="Choose the example release" hidden>
+        <button type="button" data-build="101" aria-pressed="true">Original · 101</button>
+        <button type="button" data-build="102" aria-pressed="false">Retest · 102</button>
+      </div>
+      <div id="decision" aria-live="polite" aria-atomic="true">
+        <div class="path">
+          <div class="station"><span class="symbol" aria-hidden="true">✓</span><div>Keyboard <small id="label">Email → Subscribe</small></div></div>
+          <div class="station"><span class="symbol" aria-hidden="true">✓</span><div>Page confirmation <small>“Subscribed”</small></div></div>
+          <div class="station final"><span class="symbol" id="mark" aria-hidden="true">!</span><div>Test inbox <small id="counts">0 of 2 records received</small></div></div>
+        </div>
+        <div class="verdict"><strong id="result">Blocked</strong><span id="reason">Check routing before another test.</span></div>
+      </div>
+      <div class="mono sizes">Chromium <span>390 px + 1280 px</span></div>
+    </div>
+  </div>
+  <figcaption>Two widths, one test per width. No client data, real lead or revenue. <a href="/sample#evidence">Compare both releases</a>.</figcaption>
+</figure>

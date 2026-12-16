@@ -49,17 +49,19 @@ test("every starter pack passes the shipped manifest validator", () => {
     const result = manifests.validateManifest(pack);
     assert.equal(result.ok, true, `${file}: ${result.errors.join("; ")}`);
     assert.deepEqual(result.errors, []);
-    assert.equal(result.manifest.version, 1);
+    assert.equal(result.manifest.version, 2);
     assert.match(result.manifest.name, /^[a-z][a-z0-9-]{0,39}$/);
   }
 });
 
-test("packs stay honest: no admin permission, no invented personas", () => {
+test("packs stay honest: no external permission, no invented personas", () => {
   for (const [file, pack] of PACKS) {
     for (const [id, perm] of Object.entries(pack.connector_permissions)) {
-      assert.notEqual(perm, "admin", `${file}: connector '${id}' must not default to admin`);
+      assert.equal(perm, "none", `${file}: connector '${id}' must start disabled`);
     }
+    assert.ok(pack.schedules.every(s => s.enabled === false));
     for (const role of pack.roles) {
+      assert.notEqual(role.autonomy, "auto");
       assert.ok(AGENT_ROLES.includes(role.id), `${file}: role '${role.id}' is not an agent the fleet runs`);
     }
   }
@@ -99,7 +101,7 @@ test("GET /templates lists both packs with name, description and version", async
   assert.deepEqual(body.packs.map((p) => p.name), PACKS.map(([, p]) => p.name));
   for (const p of body.packs) {
     assert.match(p.description, /\S/);
-    assert.equal(p.version, 1);
+    assert.equal(p.version, 2);
     assert.equal(p.body, undefined, "bodies are opt-in");
   }
 });

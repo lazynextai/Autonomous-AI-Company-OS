@@ -1,0 +1,27 @@
+[
+  {
+    "kind": "external_communication",
+    "description": "Review the final content, intended audience and sending authority. Confirm delivery separately.",
+    "pattern": "^(?:send|email|contact|notify|broadcast|reach out to|message)\\b|^deliver\\b.{0,180}\\bto (?:the |a |our )?(?:agency|client|buyer|subscriber|customer|recipient)s?\\b|\\band (?:then )?(?:email|send|broadcast) (?:it|the|this|a|our|to)\\b"
+  },
+  {
+    "kind": "publication",
+    "description": "A committed draft cannot establish publication. Record human authorization, release ID and a check of the published version.",
+    "pattern": "^(?:publish|deploy|go live|merge|release (?:the|a|our|version)|push to (?:production|main))\\b|^launch\\b.{0,120}\\b(?:campaign|ads?|site|page|product|release|app)\\b|\\band (?:then )?(?:publish|deploy|merge|go live|push to (?:production|main))\\b"
+  },
+  {
+    "kind": "measurement",
+    "description": "Define a baseline, a cohort, the observation window, a metric and an independent comparison.",
+    "pattern": "^(?:increase|decrease|grow|double|raise|improve|boost|reduce|achieve|reach)\\b.{0,160}\\b(?:activation|conversions?|retention|churn|revenue|sales|paying customers|mrr|arr|open rate|click rate|signup rate|conversion rate)\\b"
+  },
+  {
+    "kind": "journey",
+    "description": "Obtain a preview permit and use a separate browser, destination reader and reviewer. Reconcile any prior effects.",
+    "pattern": "^(?:fix|verify|confirm|repair|test|ensure|check|retest)\\b.{0,150}\\b(?:form|signup|sign-up|newsletter|inquiry|submission|lead|receipt|crm)\\b.{0,150}\\b(?:arrives?|deliver(?:s|ed)?|delivery|receipts?|destination|reaches?|inbox|crm|exactly one|records?|submits?|sends?)\\b"
+  },
+  {
+    "kind": "owner_decision",
+    "description": "A person must review a financial, identity or legal commitment. No provider action was performed by this gate.",
+    "pattern": "^(?:charge|refund|pay|purchase|sign (?:a|the|our)|approve (?:an? |the )?(?:payment|contract|refund)|verify (?:identity|the owner))\\b"
+  }
+]

@@ -10,11 +10,12 @@ import {
   Activity, Key, Settings, Menu, X, BarChart3, Package, Bell, Search, ChevronDown, Plus,
   Rocket, Code2, MessageSquare, TerminalSquare, ShieldCheck, ScrollText, Shield,
   LogOut, CreditCard, Zap, Palette, LifeBuoy, CalendarClock, ShoppingCart, Send, PenTool, Image, Webhook,
-  Crosshair, Layers,
+  Crosshair, Layers, ListChecks,
 } from "lucide-react";
 
 const NAV = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
+  { href: "/delivery", label: "Release checks", icon: ListChecks },
   { href: "/products", label: "Products", icon: Package },
   { href: "/notifications", label: "Notifications", icon: Bell },
   { href: "/search", label: "Search", icon: Search },
@@ -57,7 +58,7 @@ export default function Sidebar() {
   const [open, setOpen] = useState(false);
   const [avatarMenu, setAvatarMenu] = useState(false);
   const [productMenu, setProductMenu] = useState(false);
-  const [product, setProduct] = useState("LaunchDeck");
+  const [product, setProduct] = useState("Workspace");
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {
@@ -145,8 +146,7 @@ export default function Sidebar() {
         </div>
         {nav}
         <div className="px-7 pb-6 flex items-center gap-2 text-xs text-muted relative">
-          <span className="w-2 h-2 rounded-full bg-ok animate-pulse" />
-          Live · v0.1
+          Workspace
           <span className="ml-auto flex items-center gap-1.5">
             <ThemeToggle />
             <div className="relative">
@@ -221,8 +221,7 @@ export default function Sidebar() {
             </div>
             {nav}
             <div className="px-6 pb-6 flex items-center gap-2 text-xs text-muted">
-              <span className="w-2 h-2 rounded-full bg-ok animate-pulse" />
-              Live · v0.1
+              Workspace
             </div>
           </aside>
         </div>

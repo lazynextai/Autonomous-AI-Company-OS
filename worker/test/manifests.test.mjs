@@ -207,10 +207,9 @@ test("activation re-activates by flipping pointers, never duplicating", async ()
   ]);
   const kv = fakeKv();
   await mod.activateManifest({ DB: db, EPHEMERAL: kv }, { name: "company", version: 2 });
-  const deactivates = db.calls.filter((c) => /SET activated = 0/.test(c.sql));
-  assert.equal(deactivates.length, 1, "the previous active row is cleared");
-  const activates = db.calls.filter((c) => /SET activated = 1/.test(c.sql));
-  assert.equal(activates.length, 1);
+  const writes = db.calls.filter((c) => /UPDATE company_manifests/.test(c.sql));
+  assert.equal(writes.length, 1, "the selection changes atomically across packs");
+  assert.match(writes[0].sql, /CASE WHEN id = \? THEN 1 ELSE 0 END/);
   assert.equal(JSON.parse(kv.map.get("config:manifest:active")).version, 2);
 });
 
@@ -225,11 +224,18 @@ test("listing hides the body unless asked and latest returns the active row", as
   const db = fakeDb([{ match: /FROM company_manifests/, handle: () => ({ results: [{ id: 1, name: "company" }] }) }]);
   const res = await mod.listManifests({ DB: db }, new URL("https://x.test/manifests"));
   assert.equal(res.status, 200);
-  assert.match(db.calls[0].sql, /^SELECT id, name, version, valid/);
-  assert.ok(!/body/.test(db.calls[0].sql.split("FROM")[0]), "body is opt-in");
+  const selections = () => db.calls.filter(c=>/^SELECT id, name, version/.test(c.sql));
+  const setups = database => database.calls.filter(c=>/CREATE TABLE IF NOT EXISTS company_manifests/.test(c.sql));
+  assert.equal(setups(db).length, 1);
+  assert.match(selections()[0].sql, /^SELECT id, name, version, valid/);
+  assert.ok(!/body/.test(selections()[0].sql.split("FROM")[0]), "body is opt-in");
+  await mod.listManifests({DB:db},new URL("https://x.test/manifests?include_body=1"));
+  assert.equal(setups(db).length, 1, "one install per database");
+  assert.match(selections()[1].sql, /^SELECT id, name, version, body, valid/);
 
-  const active = fakeDb([{ match: /FROM company_manifests WHERE activated = 1/, handle: () => ({ id: 4, name: "company", version: 2, valid: 1, activated: 1 }) }]);
+  const active = fakeDb([{ match: /FROM company_manifests WHERE activated = 1/, handle: () => ({ id: 4, name: "company", version: 2, valid: 1, activated: 1, active_count: 1 }) }]);
   const latest = await mod.latestManifest({ DB: active });
+  assert.equal(setups(active).length,1,"separate installations must initialize independently");
   assert.equal((await readJson(latest)).active.version, 2);
 });
 // ---------------------------------------------------------------------------

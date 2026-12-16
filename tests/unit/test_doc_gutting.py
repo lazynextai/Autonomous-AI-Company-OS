@@ -54,6 +54,12 @@ def _writer_to(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> CodeWriter:
     monkeypatch.setattr(cw, "get_product_project_dir", _resolve)
     monkeypatch.setattr(CodeWriter, "_check_phantom_imports", _noop_sync)
     monkeypatch.setattr(CodeWriter, "_fitness_check", _noop_async)
+    # This fixture tests document writes only. A temp folder under a checkout
+    # must never let Git discover a parent repo and switch its branch.
+    async def _no_commit(*_args, **_kwargs):
+        return {"committed": False, "pushed": False}
+
+    monkeypatch.setattr(cw.GitManager, "create_pr_branch_and_commit", _no_commit)
     return CodeWriter(company_brain=object())
 
 

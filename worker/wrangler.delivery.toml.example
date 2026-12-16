@@ -1,0 +1,28 @@
+# Copy into private deployment configuration for ONE approved pilot.
+# Use its own database initialized with ../db/delivery/001_pilot.sql.
+# Define four unique randomly generated secrets through a secrets manager.
+# DELIVERY_OPERATOR_TOKEN, DELIVERY_REVIEWER_TOKEN,
+# DELIVERY_BROWSER_TOKEN, DELIVERY_RECEIPT_TOKEN.
+name = "lazynext-pilot-replace"
+main = "src/delivery-worker.ts"
+compatibility_date = "2025-10-01"
+preview_urls = false
+workers_dev = false
+
+[vars]
+DELIVERY_MODE = "pilot"
+DELIVERY_SPACE = "replace-space"
+DELIVERY_PREVIEW_ORIGIN = "https://preview.example.invalid"
+DELIVERY_DESTINATION = "replace-test-list"
+DELIVERY_REVIEWER = "replace-reviewer"
+DELIVERY_WINDOW_SECONDS = "45"
+DELIVERY_RUN_LIMIT = "6"
+
+[[d1_databases]]
+binding = "DELIVERY_DB"
+database_name = "replace-pilot-database"
+database_id = "replace-with-a-dedicated-database"
+
+# Retention cleanup only. No browser or outbound job runs on a timer.
+[triggers]
+crons = ["13 * * * *"]

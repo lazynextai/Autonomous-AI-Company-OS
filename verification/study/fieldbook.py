@@ -1,0 +1,338 @@
+"""Offline editor, portable controlled CSV tables and a redacted decision report."""
+
+from __future__ import annotations
+
+import csv
+import html
+import io
+import json
+import re
+from datetime import date, timedelta
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from ..report import private_file
+from .schema import FIELDS, GROUPS, KEYS, LIMIT, PREVIOUS_CHANNELS, need
+
+ROOT = Path(__file__).resolve().parent
+PUBLIC = (
+    "agency_code",
+    "organization",
+    "service_signal",
+    "market_hint",
+    "platform_mentions",
+    "public_service_evidence",
+    "public_source",
+    "checked_on",
+    "interview_question",
+)
+CAPTIONS = {
+    "agency": "Organization code shared across tables",
+    "independent_agency": "Independent buyer with its own budget?",
+    "first_real_release": "First authorized client release reference",
+    "return_release": "Second authorized client release reference",
+    "source_class": "How was this observation attributed?",
+    "environment_ref": "Connected approved test environment",
+    "completed_ticket_ref": "Completed, reviewed client ticket",
+    "client_use_ref": "Evidence used with the client",
+    "unassisted_return": "Did they return without founder help?",
+    "ci_install_ref": "Confirmed CI installation reference",
+    "owner": "Anonymous owner code",
+    "sequence": "Registration order",
+    "ticket": "Unique study ticket",
+    "repeat": "Planned attempt number",
+    "reviewer": "Reviewer code",
+    "operator": "Test author code",
+    "scope_ref": "Permission reference",
+    "criteria_ref": "Acceptance criteria reference",
+    "amount_usd": "Amount in USD",
+    "term_days": "Service period in days",
+    "date": "Observation date",
+    "evidence_seen": "Seen a redacted record?",
+    "budget_review": "Budget owner will review terms?",
+    "basis_ref": "Independent record",
+    "minutes_cap": "Time budget per attempt",
+    "spend_cap_usd": "Direct budget per attempt in USD",
+    "same_cause_reopen": "Reopened for the same cause",
+    "followed_through": "Observed through",
+    "reconciled": "Records and costs reconciled?",
+    "paid_evaluation_ref": "Reconciled evaluation reference",
+    "released": "Release",
+    "settlement_ref": "Unique external receipt reference",
+    "current_minutes": "Baseline reviewer minutes",
+    "split": "Study split",
+    "incident_minutes": "Incident effort in minutes",
+    "replay_approval": "Written replay approval reference",
+    "registry": "Register",
+    "evidence_ref": "Unique evidence reference",
+    "qualified": "Fits the chosen segment?",
+    "closed": "Closed",
+    "basis": "Evidence for incident cost",
+    "buyer_role": "Role interviewed",
+}
+
+
+def make_csv(directory, book):
+    directory.mkdir(parents=True, mode=0o700)
+    private_file(
+        directory / "study.json",
+        json.dumps({k: v for k, v in book.items() if k != "tables"}, indent=2),
+    )
+    for name, fields in FIELDS.items():
+        output = io.StringIO()
+        writer = csv.DictWriter(output, fieldnames=list(fields))
+        writer.writeheader()
+        writer.writerows(book["tables"][name])
+        private_file(directory / (name + ".csv"), output.getvalue())
+
+
+def candidates(source):
+    if not source:
+        return []
+    need(source.stat().st_size <= LIMIT, "Source list is too large.")
+    items = []
+    seen = set()
+    with source.open(encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            need(
+                all(row.get(k) and len(row[k]) <= 350 for k in PUBLIC),
+                "Check the company evidence CSV headers.",
+            )
+            link = urlsplit(row["public_source"])
+            need(
+                link.scheme == "https"
+                and link.hostname
+                and not (link.username or link.password or link.query or link.fragment),
+                "Use public HTTPS service pages without credentials, queries or fragments.",
+            )
+            key = row["agency_code"]
+            need(
+                re.fullmatch(r"A[0-9]{3,6}", key) and key not in seen,
+                "Use unique anonymous company codes.",
+            )
+            seen.add(key)
+            items.append({k: row[k] for k in PUBLIC})
+    return items
+
+
+def _page(title, body, script=""):
+    policy = "default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'"
+    if script:
+        policy += "; script-src 'unsafe-inline'"
+    css = (ROOT / "study.css").read_text()
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{policy}">
+<meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{html.escape(title)} | Lazynext</title>
+<style>{css}</style></head>
+<body>
+<a href="#main" class="skip">Skip to main content</a>
+{body}
+{script}
+</body></html>"""
+
+
+def fieldbook(book, path=None):
+    items = candidates(path)
+    package = {
+        "empty": book,
+        "fields": FIELDS,
+        "legacyChannels": PREVIOUS_CHANNELS,
+        "sections": GROUPS,
+        "keys": KEYS,
+        "captions": CAPTIONS,
+        "candidates": items,
+        "limit": LIMIT,
+    }
+    encoded = (
+        json.dumps(package, ensure_ascii=True)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+    script = (
+        '<script id="settings" type="application/json">'
+        + encoded
+        + "</script>\n<script>"
+        + (ROOT / "editor.js").read_text()
+        + "</script>"
+    )
+    start = date.fromisoformat(book["start"])
+    windows = [
+        (7, "Scope and sample"),
+        (30, "Interviews"),
+        (60, "Ticket comparisons"),
+        (90, "Paid renewals"),
+    ]
+    dates = "".join(
+        f"<li><b>Day {d}</b><span>{task}</span><time>{(start + timedelta(days=d - 1)).isoformat()}</time></li>"
+        for d, task in windows
+    )
+    return _page(
+        "Private fieldbook",
+        f"""
+<header class="top">
+  <div class="word">Lazynext <span>/ Private fieldbook</span></div>
+  <div class="row"><button id="load">Open records</button><button id="save" class="primary">Download records</button></div>
+  <input type="file" id="source" accept=".json,application/json" hidden>
+</header>
+<div id="message" role="status">Offline · No automatic saving. Download a snapshot before closing.</div>
+<main id="main" tabindex="-1">
+  <p class="kicker">{"Training only" if book["purpose"] == "training" else "Field study"} · Program begins {book["start"]}</p>
+  <h1>What happened on the last release?</h1>
+  <p class="lead">Ask for a redacted example before showing the product. Use anonymous reference codes. Keep real tickets, names, contact details and client records in a separate authorized system.</p>
+  <ol class="dates">{dates}</ol>
+  <div class="layout">
+    <nav id="nav" aria-label="Fieldbook sections"></nav>
+    <section class="panel" aria-labelledby="heading">
+      <div class="row heading"><h2 id="heading" tabindex="-1">Candidate research</h2><button class="primary" id="add" hidden>Add record</button></div>
+      <p id="intro"></p>
+      <div id="searchbar" class="row">
+        <label><span id="searchCaption">Find a candidate</span><input id="search" type="search" placeholder="Organization, service or code"></label>
+        <label>Service<select id="signal"><option value="">All services</option></select></label>
+      </div>
+      <p class="kicker" id="count" role="status"></p>
+      <div id="records"></div>
+      <div class="row" id="paging"><button id="prev">Previous</button><button id="next">Next</button></div>
+    </section>
+  </div>
+  <details><summary>What can count as evidence?</summary>
+    <p>Public pages are clues to services. Verify company size, current tools, permissions and decision ownership separately. A domain ending is a geographic hint only. Citing a service page does not imply a relationship.</p>
+    <p>Freeze the ticket register before collecting labels or results. Methods share one release and scope. Never retest a real destination in order to obtain a better outcome. Keep live payments, sales messages and personal identity checks outside this study.</p>
+    <p>Run the local report command to validate the exported records and calculate the thresholds. This editor counts saved rows only. It cannot prove access, payment, quality or permission.</p>
+  </details>
+  <details><summary>How to use the local files</summary>
+    <p>Choose Download records. Save the JSON in private storage. Reopen that file with Open records next time. This document never syncs to the cloud. Other copies of it cannot see your edits.</p>
+    <p>From the project directory with the demo environment active, replace the example paths with your saved snapshots. Keep the 64-character digest separately with an independent reviewer.</p>
+    <pre tabindex="0" role="region" aria-label="Study commands">python -m verification.study freeze .delivery/before.json --out .delivery/register.json
+python -m verification.study report .delivery/after.json --head "$PIN" --html .delivery/decision.html</pre>
+  </details>
+</main>
+<dialog id="editor" aria-labelledby="editing">
+  <div class="row heading"><h2 id="editing">Edit record</h2><button id="dismiss">Cancel</button></div>
+  <p>Use short codes beginning with a letter. Optional fields are marked. Log every failed attempt. Never enter customer data, personal information or secrets.</p>
+  <form id="form"><div id="fields"></div>
+    <p id="error" role="alert"></p>
+    <div class="row"><button type="submit" class="primary">Save to this session</button><button type="button" id="discard" hidden>Remove this row</button></div>
+  </form>
+</dialog>""",
+        script,
+    )
+
+
+def _fmt(value):
+    if value is None:
+        return "Unknown"
+    if isinstance(value, dict) and set(value) == {"n", "d", "value"}:
+        return f"{value['n']} / {value['d']}" + (
+            f" · {value['value']:.1%}" if value["d"] else " · Unknown"
+        )
+    if isinstance(value, bool):
+        return "Met" if value else "Open"
+    return html.escape(str(value))
+
+
+def _label(value):
+    return html.escape(value.replace("_", " ").capitalize().replace("usd", "USD"))
+
+
+def _rows(values):
+    return (
+        "<dl>"
+        + "".join(
+            f"<div><dt>{_label(k)}</dt><dd>{_fmt(v)}</dd></div>"
+            for k, v in values.items()
+        )
+        + "</dl>"
+    )
+
+
+def report(result):
+    c, a, d = result["comparison"], result["agency"], result["discovery"]
+    summary = {
+        "qualified_interviews": d["qualified"],
+        "costly_incidents": d["recent_costly_incidents"],
+        "replay_permissions": d["authorized_replays"],
+        "budget_reviews": d["dated_budget_reviews"],
+        "held_out_tickets": c["distinct_cases"],
+        "independent_agency_codes": c["counts"]["agency"],
+        "second_reviewer_agreement": c["agreement"],
+        "safety_stops": c["safety_stops"],
+        "unsupported_receipt_claims": c["unsupported_receipt_claims"],
+    }
+    adoption = result["channels"]["adoption"]
+    rows = []
+    for method, rec in c["methods"].items():
+        stats = [
+            _label(method),
+            f"{rec['reported_attempts']} / {rec['planned_attempts']}",
+            rec["coverage"],
+            rec["false_approval"],
+            rec["false_alarm"],
+            rec["critical_false_approval_attempts"],
+            rec["review_minutes"]["median"],
+            rec["review_minutes"]["p90"],
+            rec["reopened_14d"],
+        ]
+        rows.append(
+            '<tr><th scope="row">'
+            + stats[0]
+            + "</th>"
+            + "".join("<td>" + _fmt(x) + "</td>" for x in stats[1:])
+            + "</tr>"
+        )
+    gates = _rows(result["gates"])
+    savings = c["paired_against"]["current"]["median_fraction_saved"]
+    finances = {
+        k: a[k]
+        for k in (
+            "priced_signed_pilots",
+            "paid_pilots",
+            "one_time_pilot_cash_usd",
+            "independent_paid_renewals",
+            "qualified_signed_pilots",
+            "qualified_renewals_with_accepted_work",
+            "returning_qualified_payers_with_delivery",
+            "current_payers",
+            "current_collected_monthly_usd",
+            "annualized_current_cash_usd",
+            "recurring_direct_usd",
+            "recurring_cost_per_acceptance_usd",
+            "acquisition_per_new_payer_usd",
+            "payback_months_before_churn",
+            "missing_current_observations",
+        )
+    }
+    finances["recurring_gross_margin"] = (
+        f"{a['recurring_gross_margin']:.1%}"
+        if a["recurring_gross_margin"] is not None
+        else None
+    )
+    detail = html.escape(json.dumps(result, indent=2, allow_nan=False))
+    label = (
+        "Training only" if result["purpose"] == "training" else "Private field study"
+    )
+    return _page(
+        "Decision report",
+        f"""
+<header class="top"><div class="word">Lazynext <span>/ {label}</span></div><time>{result["as_of"]}</time></header>
+<main id="main" tabindex="-1">
+<p class="kicker">Decision review</p>
+<h1>{html.escape(result["decision"])}</h1>
+<p class="lead">{html.escape(result["disclaimer"])}</p>
+<div class="pair"><section class="panel"><h2>Evidence</h2>{_rows(summary)}</section><section class="panel"><h2>Checkpoints</h2>{gates}</section></div>
+<section class="panel"><h2>Voluntary client use</h2>
+<p>Each independent buying organization counts once across channels. A full return requires the connected environment, completed ticket and client use to appear on the same permissioned record. Counts describe observations without a fixed time window.</p>
+<div class="pair">{_rows(adoption["organizations"])}{_rows(adoption["observations"])}</div></section>
+<section class="panel"><h2>Matched release comparison</h2>
+<p>These are planned attempts and first-attempt decisions on eligible blind tickets. Missing results count against coverage. Critical misses include every repeat.</p>
+<div class="scroll" role="region" aria-label="Comparison table" tabindex="0"><table>
+<thead><tr><th scope="col">Method</th><th scope="col">Attempts</th><th scope="col">Coverage</th><th scope="col">Broken passed</th><th scope="col">Good blocked</th><th scope="col">Critical misses</th><th scope="col">Median min</th><th scope="col">P90 min</th><th scope="col">Reopened</th></tr></thead>
+<tbody>{"".join(rows)}</tbody></table></div>
+<p>Median paired reviewer time saved against current practice <strong>{f"{savings:.1%}" if savings is not None else "Unknown"}</strong>.</p>
+<p>Reopens use only accepted cases with complete 14-day follow-up. Missing and immature cases appear below. A zero-event bound requires representative, independent cases. Repeat runs on the same template cannot establish that assumption.</p></section>
+<div class="pair"><section class="panel"><h2>Test requirements</h2>{_rows(c["gates"])}</section><section class="panel"><h2>Agency economics</h2>{_rows(finances)}</section></div>
+<p>Collections are net of recorded refunds. Gross margin excludes acquisition and company overhead. Annualized current cash is a scenario, not a contract forecast. An unavailable denominator stays unknown.</p>
+<details><summary>All calculations and caveats</summary><pre tabindex="0" role="region" aria-label="Underlying calculations">{detail}</pre></details></main>""",
+    )

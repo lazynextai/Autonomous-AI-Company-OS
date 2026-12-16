@@ -158,8 +158,8 @@ export function MissionReportPanel({
 
           {totals?.acceptance && (
             <p className="text-xs text-muted">
-              Acceptance: {totals.acceptance.passed} passed · {totals.acceptance.failed} failed ·{" "}
-              {totals.acceptance.na} n/a
+              Operational checks · {totals.acceptance.passed} passed · {totals.acceptance.failed} failed ·{" "}
+              {totals.acceptance.na} unverified
               {totals.acceptance.pass_rate != null &&
                 ` · pass rate ${(totals.acceptance.pass_rate * 100).toFixed(1)}%`}
             </p>

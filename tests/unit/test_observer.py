@@ -370,12 +370,15 @@ async def test_handle_task_schedules_exactly_one_observation(monkeypatch):
         await asyncio.sleep(0)
 
     recorder.assert_awaited_once_with("t1", "a1", "Deploy the marketing site")
+    agent.task_tracker.defer_for_review.assert_awaited_once()
+    agent.task_tracker.mark_completed.assert_not_awaited()
     # The observation was scheduled, not awaited inline: no observer task left behind.
     assert not agent._observer_tasks
 
 
 @pytest.mark.asyncio
-async def test_handle_task_observation_failure_cannot_propagate(monkeypatch, caplog):
+@pytest.mark.parametrize("held",[False,True])
+async def test_handle_task_observation_failure_cannot_propagate(monkeypatch, caplog, held):
     import agents.base_agent as base_agent
 
     agent, task = _make_agent()
@@ -383,23 +386,32 @@ async def test_handle_task_observation_failure_cannot_propagate(monkeypatch, cap
         base_agent, "observe_task", AsyncMock(side_effect=RuntimeError("observer blew up"))
     )
 
-    # handle_task must complete normally (task marked completed, no exception).
+    if not held:
+        task.description = "Review the marketing site"
+    # Observer errors must change neither normal completion nor a human review.
     await agent.handle_task(task)
     for _ in range(10):
         await asyncio.sleep(0)
 
-    agent.task_tracker.mark_completed.assert_awaited()
-    agent.episodic_memory.add_event.assert_awaited()  # "task_completed" event
+    if held:
+        agent.task_tracker.defer_for_review.assert_awaited_once()
+        agent.task_tracker.mark_completed.assert_not_awaited()
+    else:
+        agent.task_tracker.mark_completed.assert_awaited()
+    agent.episodic_memory.add_event.assert_awaited()
     assert not agent._observer_tasks  # the failed observation was discarded
 
 
 @pytest.mark.asyncio
-async def test_handle_task_does_not_await_observation_inline(monkeypatch):
+@pytest.mark.parametrize("held",[False,True])
+async def test_handle_task_does_not_await_observation_inline(monkeypatch, held):
     """Proof the observation can never stall the hot path: an observation that
     never completes must not delay handle_task returning."""
     import agents.base_agent as base_agent
 
     agent, task = _make_agent()
+    if not held:
+        task.description = "Review the marketing site"
     gate = asyncio.Event()
 
     async def _hanging(*_a, **_k):
@@ -412,7 +424,11 @@ async def test_handle_task_does_not_await_observation_inline(monkeypatch):
     await asyncio.sleep(0)         # one tick: let the scheduled coroutine start
 
     assert gate.is_set()  # the observation DID start (scheduled)
-    agent.task_tracker.mark_completed.assert_awaited()
+    if held:
+        agent.task_tracker.defer_for_review.assert_awaited_once()
+        agent.task_tracker.mark_completed.assert_not_awaited()
+    else:
+        agent.task_tracker.mark_completed.assert_awaited()
     inflight = list(agent._observer_tasks)
     assert inflight  # still in flight — handle_task never awaited it
     # cancel so the test event loop can shut down cleanly
