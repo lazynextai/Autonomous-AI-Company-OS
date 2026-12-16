@@ -508,9 +508,15 @@ export const OPENAPI_SPEC = {
     },
     "/api/v1/connect/{id}/start": {
       get: {
-        summary: "Begin OAuth connect for a connector — 302 to provider authorize URL (admin scope)",
+        summary: "Begin OAuth connection for a connector with administrator authorization",
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
-        responses: { "302": { description: "Redirect to provider" }, "403": { description: "scope 'admin' required" } },
+        responses: {
+          "200": { description: "Provider URL returned to an authorized header client" },
+          "302": { description: "Redirect to provider" },
+          "401": { description: "Administrator authorization required" },
+          "404": { description: "Connector has no OAuth flow" },
+          "409": { description: "Application credentials unavailable" },
+        },
       },
     },
     "/api/v1/connect/{id}/callback": {
@@ -542,8 +548,13 @@ export const OPENAPI_SPEC = {
       post: {
         summary: "Test billing event ingress — Standard Webhooks HMAC (public)",
         security: [],
-        description: "Signs `${webhook-id}.${webhook-timestamp}.${body}`; accepts the KV-registered secret or env.DODO_WEBHOOK_SECRET. Activates licenses/subscriptions on payment.succeeded.",
-        responses: { "200": { description: "Processed" }, "401": { description: "bad signature" } },
+        description: "Requires a Standard Webhooks signature for a delivery timestamp within five minutes. Processes sandbox events only.",
+        responses: {
+          "200": { description: "Processed or already handled" },
+          "400": { description: "Invalid event" },
+          "401": { description: "Signature required or invalid" },
+          "503": { description: "Webhook verification unavailable" },
+        },
       },
     },
     "/api/v1/billing/checkout": {
@@ -556,11 +567,30 @@ export const OPENAPI_SPEC = {
       },
     },
     "/api/v1/billing/products": {
+      get: {
+        summary: "List sandbox products", "x-internal": true, security: [{ internalAuth: [] }],
+        responses: { "200": { description: "Products" }, "401": { description: "Unauthorized" }, "503": { description: "Sandbox unavailable" } },
+      },
       post: {
         summary: "Create a Dodo sandbox product",
         "x-internal": true,
         security: [{ internalAuth: [] }],
         responses: { "200": { description: "{product_id}" }, "401": { description: "unauthorized" } },
+      },
+    },
+    "/api/v1/billing/products/{id}": {
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", pattern: "^pdt_[A-Za-z0-9_]+$" } }],
+      get: {
+        summary: "Read a sandbox product", "x-internal": true, security: [{ internalAuth: [] }],
+        responses: { "200": { description: "Product" }, "401": { description: "Unauthorized" }, "503": { description: "Sandbox unavailable" } },
+      },
+      patch: {
+        summary: "Update a sandbox product", "x-internal": true, security: [{ internalAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object" } } } },
+        responses: {
+          "200": { description: "Updated" }, "204": { description: "Updated without content" },
+          "401": { description: "Unauthorized" }, "503": { description: "Sandbox unavailable" },
+        },
       },
     },
     "/api/v1/billing/cancel": {
@@ -572,7 +602,7 @@ export const OPENAPI_SPEC = {
       },
     },
     "/api/v1/billing/subscriptions": {
-      get: { summary: "List test subscriptions", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Subscriptions" } } },
+      get: { summary: "List test subscriptions", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Subscriptions" }, "503": { description: "Test billing service unavailable" } } },
     },
     "/api/v1/billing/plan": {
       get: { summary: "Current sandbox plan and test entitlement", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Plan" } } },
@@ -581,12 +611,12 @@ export const OPENAPI_SPEC = {
       get: { summary: "Activity counts with different denominators. Test subscriptions do not represent revenue.", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Funnel" } } },
     },
     "/api/v1/billing/discounts": {
-      get: { summary: "List Dodo discounts", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Discounts" } } },
+      get: { summary: "List Dodo discounts", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Discounts" }, "503": { description: "Test billing service unavailable" } } },
       post: { summary: "Create a Dodo discount", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Created" } } },
       patch: { summary: "Update a Dodo discount", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Updated" } } },
     },
     "/api/v1/billing/webhooks": {
-      get: { summary: "List registered Dodo webhooks", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Webhooks" } } },
+      get: { summary: "List registered Dodo webhooks", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Webhooks" }, "503": { description: "Test billing service unavailable" } } },
       post: {
         summary: "Register the Dodo webhook endpoint — stores signing secret in KV",
         "x-internal": true,
@@ -682,10 +712,17 @@ export const OPENAPI_SPEC = {
       get: { summary: "Swagger UI for this API (public)", security: [], responses: { "200": { description: "HTML docs page" } } },
     },
     "/oauth/authorize": {
-      get: {
-        summary: "OAuth authorization endpoint (public)",
-        security: [],
-        responses: { "200": { description: "Authorization page / redirect" } },
+      post: {
+        summary: "Issue a short-lived authorization code for an approved client",
+        "x-internal": true, security: [{ internalAuth: [] }],
+        parameters: [{ name: "redirect_uri", in: "query", schema: { type: "string" } }],
+        requestBody: { required: true, content: { "application/json": {
+          schema: { type: "object", properties: { scopes: { type: "string", default: "read" } } },
+        } } },
+        responses: {
+          "200": { description: "One-use authorization code and optional redirect URI" },
+          "400": { description: "Invalid request body" }, "401": { description: "Operator required" },
+        },
       },
     },
     "/oauth/token": {
@@ -918,7 +955,25 @@ export const OPENAPI_SPEC = {
         responses: { "200": { description: "Reviews" } },
       },
     },
+    "/health": {
+      get: {
+        summary: "Check the operator API and database", "x-internal": true, security: [{ internalAuth: [] }],
+        responses: { "200": { description: "Database responded" }, "401": { description: "Operator required" } },
+      },
+    },
+    "/templates": {
+      get: {
+        summary: "Inspect the bundled company templates", "x-internal": true, security: [{ internalAuth: [] }],
+        parameters: [{ name: "include_body", in: "query", schema: { type: "string", enum: ["1"] } }],
+        responses: { "200": { description: "Template packs" }, "401": { description: "Operator required" } },
+      },
+    },
     "/kv/get": {
+      get: {
+        summary: "Read an operator KV entry", "x-internal": true, security: [{ internalAuth: [] }],
+        parameters: [{ name: "key", in: "query", required: true, schema: { type: "string" } }],
+        responses: { "200": { description: "Entry value" }, "401": { description: "Operator required" } },
+      },
       post: { summary: "KV read", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "{value}" } } },
     },
     "/kv/list": {

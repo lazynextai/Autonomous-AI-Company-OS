@@ -17,21 +17,24 @@ async function verifyDodo(
   } catch {
     keyBytes = new TextEncoder().encode(rawSecret);
   }
+  if (!keyBytes.length) return false;
   const key = await crypto.subtle.importKey(
-    "raw", keyBytes.buffer as ArrayBuffer, { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+    "raw", keyBytes.buffer as ArrayBuffer, { name: "HMAC", hash: "SHA-256" }, false, ["verify"],
   );
-  const mac = await crypto.subtle.sign(
-    "HMAC", key, new TextEncoder().encode(`${id}.${ts}.${body}`),
-  );
-  const bytes = new Uint8Array(mac);
-  let bin = "";
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  const expected = btoa(bin);
-  // Header holds space-separated "v1,<sig>" entries; accept any match.
-  return sigHeader.split(" ").some((s) => {
-    const [v, sig] = s.split(",");
-    return v === "v1" && sig === expected;
-  });
+  const message = new TextEncoder().encode(`${id}.${ts}.${body}`);
+  // A delivery during key rotation can contain more than one signature.
+  for (const entry of sigHeader.split(" ")) {
+    const [version, encoded, extra] = entry.split(",");
+    if (version !== "v1" || !encoded || extra !== undefined) continue;
+    let signature: Uint8Array;
+    try {
+      signature = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+    } catch {
+      continue;
+    }
+    if (signature.length === 32 && await crypto.subtle.verify("HMAC", key, signature.buffer as ArrayBuffer, message)) return true;
+  }
+  return false;
 }
 
 async function dodoFetch(env: Env, path: string, body?: unknown, method = "POST"): Promise<Response> {
@@ -153,36 +156,44 @@ export async function handleBilling(
   // Public webhook — Dodo calls this on payment events. Signature uses
   // Standard Webhooks: sign `${id}.${timestamp}.${body}` with the whsec_ secret.
   if (req.method === "POST" && path === "/api/v1/billing/webhook") {
-    const raw = await req.text();
-    const whId = req.headers.get("webhook-id") ?? "";
-    // Accept either signing secret: the KV-stored one written by the
-    // registration route (tracks the newest webhook — flips with live-mode
-    // re-registration) or the deployed env secret (initial/manual setup).
     const secrets = [
       await env.EPHEMERAL.get("dodo:webhook_secret"),
       env.DODO_WEBHOOK_SECRET,
-    ].filter((s): s is string => !!s);
-    if (secrets.length) {
-      const ts = req.headers.get("webhook-timestamp") ?? "";
-      const sigHeader = req.headers.get("webhook-signature") ?? "";
-      const results = await Promise.all(
-        secrets.map((s) => verifyDodo(s, whId, ts, raw, sigHeader)),
-      );
-      if (!results.some(Boolean)) return json({ error: "bad signature" }, 401);
+    ].filter((s): s is string => typeof s === "string" && !!s.trim());
+    if (!secrets.length) return json({ error: "Test billing webhook unavailable" }, 503);
+
+    const whId = req.headers.get("webhook-id") ?? "";
+    const ts = req.headers.get("webhook-timestamp") ?? "";
+    const signature = req.headers.get("webhook-signature") ?? "";
+    // The timestamp belongs to this delivery attempt, including retries.
+    if (!whId || whId.length > 200 || !signature || !/^\d+$/.test(ts) ||
+        Math.abs(Math.floor(Date.now() / 1000) - Number(ts)) > 300) {
+      return json({ error: "bad signature" }, 401);
     }
-    // Replay/idempotency guard — Dodo retries deliver the same webhook-id;
-    // process each id once so replays can't double-write events.
+    const raw = await req.text();
+    const results = await Promise.all(secrets.map(s => verifyDodo(s, whId, ts, raw, signature)));
+    if (!results.some(Boolean)) return json({ error: "bad signature" }, 401);
+
+    let evt: {
+      type: string;
+      data: { metadata?: { plan?: string; trial?: string }; subscription_id?: string; customer?: { email?: string } };
+    };
+    try {
+      evt = JSON.parse(raw);
+    } catch {
+      return json({ error: "Invalid billing event" }, 400);
+    }
+    if (typeof evt?.type !== "string" || !evt.type.trim() || !evt.data ||
+        typeof evt.data !== "object" || Array.isArray(evt.data) ||
+        [evt.data.customer?.email, evt.data.metadata?.plan, evt.data.subscription_id]
+          .some(value => value != null && typeof value !== "string")) {
+      return json({ error: "Invalid billing event" }, 400);
+    }
     const seenKey = `whseen:${whId}`;
     if (await env.EPHEMERAL.get(seenKey)) return json({ ok: true, deduped: true });
-    await env.EPHEMERAL.put(seenKey, "1", { expirationTtl: 604_800 });
-
-    const evt = JSON.parse(raw) as {
-      type?: string;
-      data?: { metadata?: { plan?: string; trial?: string }; status?: string; customer?: { email?: string } };
-    };
-    const plan = evt.data?.metadata?.plan;
-    const email = evt.data?.customer?.email?.toLowerCase();
-    const type = evt.type ?? "";
+    const plan = evt.data.metadata?.plan;
+    const email = evt.data.customer?.email?.toLowerCase();
+    const type = evt.type;
     // Activate on payment/subscription success; downgrade to Founder on
     // cancellation/failure so the plan always reflects real billing state.
     const activate = type === "payment.succeeded" || type === "subscription.active" || type === "subscription.renewed";
@@ -208,7 +219,7 @@ export async function handleBilling(
       // seen" — cancelling one sub must not downgrade the global plan while
       // another stays active. Track active subs by subscription_id (email
       // fallback for payloads that lack it) and derive the plan from the set.
-      const subKey = (evt.data as { subscription_id?: string })?.subscription_id ?? email ?? "unknown";
+      const subKey = evt.data.subscription_id ?? email ?? "unknown";
       const subs = await loadSubs(env);
       if (activate) subs[subKey] = { p: plan, e: email }; else delete subs[subKey];
       const name = await saveSubs(env, subs);
@@ -226,6 +237,8 @@ export async function handleBilling(
         "INSERT INTO bus_messages (channel, payload, created_at) VALUES ('billing.events', ?, datetime('now'))",
       ).bind(JSON.stringify({ type, plan: name, from: plan, licensed: !!email, mode: "test" })).run();
     }
+    // Record completion after the writes so a transient failure can be retried.
+    await env.EPHEMERAL.put(seenKey, "1", { expirationTtl: 604_800 });
     return json({ ok: true });
   }
 
@@ -262,6 +275,7 @@ export async function handleBilling(
     const auth = req.headers.get("authorization") ?? "";
     if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const r = await dodoFetch(env, "/webhooks", undefined, "GET");
+    if (r.status === 503) return json({ error: "Test billing service unavailable" }, 503);
     const d = (await r.json()) as Record<string, unknown>;
     if (!r.ok) return json({ error: "webhook list failed", detail: d }, 502);
     return json({ ok: true, ...d });
@@ -326,6 +340,7 @@ export async function handleBilling(
     const auth = req.headers.get("authorization") ?? "";
     if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const r = await dodoFetch(env, "/discounts", undefined, "GET");
+    if (r.status === 503) return json({ error: "Test billing service unavailable" }, 503);
     const d = (await r.json()) as Record<string, unknown>;
     if (!r.ok) return json({ error: "discount list failed", detail: d }, 502);
     return json({ ok: true, ...d });
@@ -379,6 +394,7 @@ export async function handleBilling(
     // HEAD probes must not forward HEAD to Dodo — use GET for the upstream read.
     const upstream = req.method === "PATCH" ? "PATCH" : "GET";
     const r = await dodoFetch(env, `/products/${prodMatch[1]}`, body, upstream);
+    if (r.status === 204) return new Response(null, { status: 204 });
     const text = await r.text(); // Dodo PATCH answers 200/204 with an empty body
     return json(text ? JSON.parse(text) : { ok: true }, r.status);
   }
@@ -455,6 +471,7 @@ export async function handleBilling(
     const auth = req.headers.get("authorization") ?? "";
     if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const r = await dodoFetch(env, "/subscriptions?status=active", undefined, "GET");
+    if (r.status === 503) return json({ error: "Test billing service unavailable" }, 503);
     const d = (await r.json()) as { items?: unknown[] };
     if (!r.ok) return json({ error: "list failed", detail: d }, 502);
     return json({ ok: true, mode: "test", subscriptions: d.items ?? [] });

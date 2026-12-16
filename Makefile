@@ -93,7 +93,7 @@ worker-resources:
 worker-migrate:
 	@bash -lc 'set -a; . ./.env; set +a; \
 		[ -n "$$CLOUDFLARE_DEPLOY_TOKEN" ] && export CLOUDFLARE_API_TOKEN=$$CLOUDFLARE_DEPLOY_TOKEN; \
-		cd worker && for f in ../db/migrations/*.sql; do npx wrangler d1 execute ai-company-db --remote --file "$$f"; done'
+		node worker/scripts/apply-schema.mjs --remote'
 
 worker-deploy:
 	@bash -lc 'set -a; . ./.env; set +a; \
