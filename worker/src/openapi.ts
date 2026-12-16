@@ -67,7 +67,7 @@ export const OPENAPI_SPEC = {
     },
     "/api/v1/waitlist": {
       post: {
-        summary: "Join the public waitlist (no key) — enrolls as a lead and starts the email sequence",
+        summary: "Record waitlist interest only. No marketing enrollment or email.",
         security: [],
         requestBody: { content: { "application/json": { schema: { type: "object", required: ["email"], properties: { email: { type: "string", format: "email" } } } } } },
         responses: { "200": { description: "Joined" }, "400": { description: "Invalid email" }, "429": { description: "Rate limit exceeded (5/day per IP)" } },
@@ -540,7 +540,7 @@ export const OPENAPI_SPEC = {
     },
     "/api/v1/billing/webhook": {
       post: {
-        summary: "Dodo Payments event ingress — Standard Webhooks HMAC (public)",
+        summary: "Test billing event ingress — Standard Webhooks HMAC (public)",
         security: [],
         description: "Signs `${webhook-id}.${webhook-timestamp}.${body}`; accepts the KV-registered secret or env.DODO_WEBHOOK_SECRET. Activates licenses/subscriptions on payment.succeeded.",
         responses: { "200": { description: "Processed" }, "401": { description: "bad signature" } },
@@ -548,16 +548,16 @@ export const OPENAPI_SPEC = {
     },
     "/api/v1/billing/checkout": {
       post: {
-        summary: "Create a Dodo checkout session",
+        summary: "Create a Dodo sandbox checkout session",
         "x-internal": true,
         security: [{ internalAuth: [] }],
         requestBody: { content: { "application/json": { schema: { type: "object", required: ["product_id"], properties: { product_id: { type: "string" }, plan: { type: "string" }, trial_days: { type: "integer" } } } } } },
-        responses: { "200": { description: "{checkout_url, session_id}" }, "401": { description: "unauthorized" } },
+        responses: { "200": { description: "{mode: test, checkout_url, session_id}" }, "401": { description: "unauthorized" } },
       },
     },
     "/api/v1/billing/products": {
       post: {
-        summary: "Create a Dodo product",
+        summary: "Create a Dodo sandbox product",
         "x-internal": true,
         security: [{ internalAuth: [] }],
         responses: { "200": { description: "{product_id}" }, "401": { description: "unauthorized" } },
@@ -565,20 +565,20 @@ export const OPENAPI_SPEC = {
     },
     "/api/v1/billing/cancel": {
       post: {
-        summary: "Cancel a subscription",
+        summary: "Cancel a test subscription",
         "x-internal": true,
         security: [{ internalAuth: [] }],
         responses: { "200": { description: "Cancelled" }, "401": { description: "unauthorized" } },
       },
     },
     "/api/v1/billing/subscriptions": {
-      get: { summary: "List subscriptions", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Subscriptions" } } },
+      get: { summary: "List test subscriptions", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Subscriptions" } } },
     },
     "/api/v1/billing/plan": {
-      get: { summary: "Current plan + entitlement state", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Plan" } } },
+      get: { summary: "Current sandbox plan and test entitlement", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Plan" } } },
     },
     "/api/v1/billing/funnel": {
-      get: { summary: "Billing funnel counters", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Funnel" } } },
+      get: { summary: "Activity counts with different denominators. Test subscriptions do not represent revenue.", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Funnel" } } },
     },
     "/api/v1/billing/discounts": {
       get: { summary: "List Dodo discounts", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Discounts" } } },
@@ -724,7 +724,7 @@ export const OPENAPI_SPEC = {
       post: { summary: "Transactional email via Brevo (verify/reset/alerts)", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "{id}" } } },
     },
     "/leads": {
-      post: { summary: "Lead intake — product workers relay signups; enrolls + starts email sequence", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Enrolled" } } },
+      post: { summary: "Record a product interest request without sending mail or enrolling in campaigns", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Interest recorded" } } },
     },
     "/unsubscribe": {
       post: { summary: "Unsubscribe mutation — KV flag + D1 opt-out + Brevo blacklist (called by product worker after signed-link verify)", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "ok" } } },

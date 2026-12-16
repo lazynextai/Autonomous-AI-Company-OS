@@ -19,7 +19,7 @@ import { getContainer } from "@cloudflare/containers";
 export { CodeExecContainer } from "./exec_container";
 import { handleWidget } from "./widget";
 import { fanOut, handleWebhooks, publishToBus } from "./webhooks";
-import { handleServices, handleSignwellWebhook, handleBrevoWebhook, handleBrevoInbound, brevoSend, marketingFooter, unsubHeaders, unsubscribeEmail, enrollLead, dispatchScheduledPosts, dispatchSocialPost, queueSocialPost, handleMediaServe, CONNECTOR_IDS, SEQUENCE, SEQ_DAYS } from "./services";
+import { handleServices, handleSignwellWebhook, handleBrevoWebhook, handleBrevoInbound, brevoSend, unsubscribeEmail, enrollLead, dispatchScheduledPosts, dispatchSocialPost, queueSocialPost, handleMediaServe, CONNECTOR_IDS } from "./services";
 import { handleSignApi, handleSignPublic, createSignRequest } from "./sign";
 import { handleConnect, refreshConnectorTokens } from "./connect_oauth";
 import { recordLeadEvidence, listLeadEvidence, evidenceSummary, evidenceCorroborations } from "./evidence";
@@ -405,9 +405,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
     }
 
     case "/leads": {
-      // Lead capture: product workers relay signups here. Shared intake in
-      // services.enrollLead — KV lead record + Brevo contact + sequence
-      // email 1 immediately (daily sweep sends emails 2 and 3).
+      // A request to be listed confers no campaign or external-send permission.
       const b = await readBody<{ email: string; source?: string }>(req);
       if (typeof b?.email !== "string" || !b.email.includes("@")) {
         return json({ error: "valid email required" }, 400);
@@ -721,7 +719,6 @@ export default {
     // the trigger itself is still firing (sweeps/tasks ride this tick).
     ctx.waitUntil(env.EPHEMERAL.put("cron:last_tick", String(Date.now())).catch(() => {}));
     ctx.waitUntil(agentTick(env, ctx).then(() => undefined).catch(() => {}));
-    ctx.waitUntil(advanceLeadSequence(env).then(() => undefined).catch(() => {}));
     ctx.waitUntil(runDailyMaintenance(env).then(() => undefined).catch(() => {}));
     ctx.waitUntil(refreshConnectorTokens(env).then(() => undefined).catch(() => {}));
     // Capability probes — zero-side-effect read probes for configured
@@ -755,59 +752,12 @@ export default {
   },
 };
 
-// Pro conversion sequence lives in services.ts (SEQUENCE/SEQ_DAYS) so both
-// lead-capture surfaces (/leads, /api/v1/waitlist) share one intake path.
-
-async function advanceLeadSequence(env: Env) {
-  const last = await env.EPHEMERAL.get("seq:last_run");
-  if (last && Date.now() - parseInt(last, 10) < 20 * 3_600_000) return; // ~daily
-  await env.EPHEMERAL.put("seq:last_run", String(Date.now()));
-  const list = await listAll(env.EPHEMERAL, "lead:");
-  for (const k of list) {
-    if (k.name.endsWith(":stage") || k.name.endsWith(":joined")) continue;
-    const email = k.name.slice(5);
-    if (await env.EPHEMERAL.get(`unsub:${email}`)) continue;
-    const stage = parseInt((await env.EPHEMERAL.get(`lead:${email}:stage`)) ?? "0", 10);
-    const joined = parseInt((await env.EPHEMERAL.get(`lead:${email}:joined`)) ?? "0", 10);
-    if (!joined || stage >= SEQUENCE.length) continue;
-    const days = (Date.now() - joined) / 86_400_000;
-    if (days >= SEQ_DAYS[stage]) {
-      const s = await brevoSend(env, email, SEQUENCE[stage].subject,
-        SEQUENCE[stage].html + await marketingFooter(env, email),
-        undefined, await unsubHeaders(env, email), `seq:${stage}`).catch(() => null);
-      if (s?.ok) await env.EPHEMERAL.put(`lead:${email}:stage`, String(stage + 1), { expirationTtl: 31_536_000 });
-    }
-  }
-}
-
-// Daily maintenance — own ~20h gate so a lead-sequence failure can't take
-// down monitor sweeps, billing reconcile, retention and the features sync
-// with it (previously these rode inside advanceLeadSequence behind
-// seq:last_run).
+// Routine maintenance never advances a marketing sequence.
 async function runDailyMaintenance(env: Env) {
   const last = await env.EPHEMERAL.get("maint:last_run");
   if (last && Date.now() - parseInt(last, 10) < 20 * 3_600_000) return; // ~daily
   await env.EPHEMERAL.put("maint:last_run", String(Date.now()));
-  // Trial-expiry reminders — stamped at subscription.active for trialing
-  // checkouts (see billing.ts). At day 11 of the 14-day trial, warn once.
-  const trials = await listAll(env.EPHEMERAL, "trial:");
-  for (const k of trials) {
-    if (k.name.endsWith(":reminded")) continue;
-    const email = k.name.slice(6);
-    const started = parseInt((await env.EPHEMERAL.get(k.name)) ?? "0", 10);
-    if (!started || (Date.now() - started) / 86_400_000 < 11) continue;
-    // Notification-class send — honor suppression (unsubscribed addresses
-    // include hard-bounces; daily mail to them damages sender reputation).
-    if (await env.EPHEMERAL.get(`unsub:${email}`)) continue;
-    const s = await brevoSend(
-      env, email,
-      "Your Accessibility Checker Pro trial ends in 3 days",
-      "<p>Your 14-day Pro trial ends in 3 days. Your subscription then continues at $9/mo automatically — cancel any time before then to keep the free tier.</p>",
-      undefined, undefined, "trial:reminder",
-    ).catch(() => null);
-    if (s?.ok) await env.EPHEMERAL.put(`trial:${email}:reminded`, "1", { expirationTtl: 31_536_000 });
-  }
-
+  // The payment provider is a sandbox. A test trial must never generate a real payment reminder.
   // Pro site monitoring — rescan each mon:<email>:<hash> record once a day
   // and alert via Brevo when the score drops >= 10 points (DROP_THRESHOLD;
   // record shape mirrors src/monitor.js in the accessibility-checker repo).

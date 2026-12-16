@@ -189,27 +189,22 @@ test("the documented threshold is exported and sits above any single tell", () =
   assert.ok(heaviest < gate.SLOP_SCORE_THRESHOLD, "no one tell may reach the threshold");
 });
 
-// --- the live nurture sequence must not start failing ---------------------
-// SEQUENCE is the copy already in customers' inboxes (email 1 fires at lead
-// capture; 2 and 3 follow at +3d/+7d). A gate that starts flagging it would
-// silently cost the funnel, so it is pinned statically against the SHIPPED
-// exports — both the copy constant and the rule table.
-test("the live nurture SEQUENCE passes the gate with no blocking finding and score 0", () => {
-  const svc = loadModule("services.ts", {}, ["SEQUENCE", "SEQ_DAYS"]);
-  assert.equal(svc.SEQUENCE.length, 3, "three emails are live");
-  assert.deepEqual(svc.SEQ_DAYS, [0, 3, 7]);
-
-  for (const email of svc.SEQUENCE) {
+// Draft communications remain subject to the same review gate.
+test("optional educational drafts are clean and contain no unsupported offers", () => {
+  const svc = loadModule("services.ts", {}, ["EDUCATION_DRAFTS"]);
+  assert.equal(svc.EDUCATION_DRAFTS.length, 3);
+  for (const email of svc.EDUCATION_DRAFTS) {
+    assert.doesNotMatch(email.html, /unlimited|discount|WELCOME20|checkout|free trial/i);
     const findings = gate.lintCopy(`${email.subject}\n${email.html}`);
     assert.deepEqual(gate.blockingFindings(findings), [],
-      `SEQUENCE "${email.subject}" must never block a send`);
+      `Draft "${email.subject}" must never block a send`);
     assert.deepEqual(gate.warningFindings(findings), [],
-      `SEQUENCE "${email.subject}" should stay clean, not merely non-blocking`);
-    assert.equal(gate.slopScore(findings), 0, `SEQUENCE "${email.subject}" slop score`);
+      `Draft "${email.subject}" should stay clean, not merely non-blocking`);
+    assert.equal(gate.slopScore(findings), 0, `Draft "${email.subject}" slop score`);
   }
 });
 
-test("SEQUENCE copy is checked with the same subject+html shape the send route uses", () => {
+test("Draft copy is checked with the same subject+html shape the send route uses", () => {
   const src = readFileSync(join(HERE, "..", "src", "services.ts"), "utf8");
   assert.match(src, /lintCopy\(`\$\{String\(camp\.subject \?\? ""\)\}\\n\$\{String\(camp\.html \?\? ""\)\}`\)/,
     "the static test must scan the same text the route scans");

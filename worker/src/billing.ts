@@ -1,12 +1,9 @@
 // Dodo Payments billing — checkout sessions + webhook handler.
-// Merchant-of-record: Dodo handles tax/compliance; we just create
-// a checkout link and update the plan on payment success.
-// Host: test.dodopayments.com (test mode) or live.dodopayments.com.
+// The founder permits sandbox transactions only. No live billing or e-signature requests.
 import { Env, json, listAll, isRead } from "./gateway";
-import { signwellSendFromTemplate } from "./services";
 import { countExternalReports, countBySource } from "./scanprovenance";
 
-const DODO_API_DEFAULT = "https://test.dodopayments.com"; // set env.DODO_API_BASE to https://live.dodopayments.com when the account leaves test mode
+const DODO_API_DEFAULT = "https://test.dodopayments.com";
 
 // Standard Webhooks (Svix) verification for Dodo. The whsec_ secret is
 // base64; the signed payload is `${webhook-id}.${webhook-timestamp}.${body}`.
@@ -40,7 +37,11 @@ async function verifyDodo(
 async function dodoFetch(env: Env, path: string, body?: unknown, method = "POST"): Promise<Response> {
   const key = env.DODO_API_KEY;
   if (!key) return json({ error: "DODO_API_KEY not configured" }, 503);
-  return fetch(`${env.DODO_API_BASE ?? DODO_API_DEFAULT}${path}`, {
+  if (env.DODO_API_BASE && env.DODO_API_BASE !== DODO_API_DEFAULT) {
+    return json({ error: "Only the test billing provider is permitted." }, 503);
+  }
+  return fetch(`${DODO_API_DEFAULT}${path}`, {
+    redirect: "error",
     method,
     headers: {
       "content-type": "application/json",
@@ -188,12 +189,9 @@ export async function handleBilling(
       await env.EPHEMERAL.put(`pastdue:${email}`, "1", { expirationTtl: 604_800 });
       await env.DB.prepare(
         "INSERT INTO bus_messages (channel, payload, created_at) VALUES ('billing.events', ?, datetime('now'))",
-      ).bind(JSON.stringify({ type, plan, email })).run();
+      ).bind(JSON.stringify({ type, plan, email, mode: "test" })).run();
     }
-    // Free-trial lifecycle: checkout sets metadata.trial='1'; on activation we
-    // stamp trial:<email> so the daily sweep can email a 3-day warning. Any
-    // later terminal event (renewal payment, cancel, expiry, failure) clears
-    // it so converted/expired trials are never reminded.
+    // Keep sandbox trial state for diagnostics without sending reminders.
     if (email) {
       if (type === "subscription.active" && evt.data?.metadata?.trial === "1") {
         await env.EPHEMERAL.put(`trial:${email}`, String(Date.now()), { expirationTtl: 31_536_000 });
@@ -219,42 +217,22 @@ export async function handleBilling(
         const lic = activate ? plan : owned.includes("pro") ? "pro" : (owned[0] ?? "free");
         await env.EPHEMERAL.put(`license:${email}`, lic, { expirationTtl: 31_536_000 });
       }
-      // Optional e-sign on activation — config:signwell_template names a
-      // SignWell document template; when set, each new activation is emailed a
-      // signature request. Renewals don't resend — signsent:<sub> dedups.
-      if (email && activate && type !== "subscription.renewed") {
-        const tpl = await env.EPHEMERAL.get("config:signwell_template");
-        if (tpl && !(await env.EPHEMERAL.get(`signsent:${subKey}`))) {
-          ctx.waitUntil((async () => {
-            const r = await signwellSendFromTemplate(env, {
-              template_id: tpl, signer_email: email,
-              subject: "Lazynext service agreement",
-            });
-            if (r.ok) {
-              await env.EPHEMERAL.put(`signsent:${subKey}`, "1", { expirationTtl: 31_536_000 });
-            } else {
-              await env.DB.prepare(
-                "INSERT INTO bus_messages (channel, payload, created_at) VALUES ('signwell.errors', ?, datetime('now'))",
-              ).bind(JSON.stringify({ email, tpl, status: r.status, connected: r.connected })).run();
-            }
-          })().catch(() => {}));
-        }
-      }
+      // Test events never request a signature or contact the simulated buyer.
       await env.DB.prepare(
         "INSERT INTO bus_messages (channel, payload, created_at) VALUES ('billing.events', ?, datetime('now'))",
-      ).bind(JSON.stringify({ type, plan: name, from: plan, licensed: !!email })).run();
+      ).bind(JSON.stringify({ type, plan: name, from: plan, licensed: !!email, mode: "test" })).run();
     }
     return json({ ok: true });
   }
 
   // Register this worker's webhook URL with Dodo — internal token only.
-  // Without this, real payment events never reach /api/v1/billing/webhook.
+  // Without this, sandbox events never reach /api/v1/billing/webhook.
   if (req.method === "POST" && path === "/api/v1/billing/webhooks") {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
+    if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const r = await dodoFetch(env, "/webhooks", {
-      url: "https://ai-company-os.dry-hall-6a50.workers.dev/api/v1/billing/webhook",
-      description: "Lazynext platform billing",
+      url: (env.COMPANY_API_ORIGIN ?? "https://ai-company.lazynext.com") + "/api/v1/billing/webhook",
+      description: (env.COMPANY_NAME ?? "Lazynext") + " test billing",
       events: [
         "payment.succeeded", "payment.failed",
         "subscription.active", "subscription.renewed", "subscription.past_due",
@@ -265,7 +243,7 @@ export async function handleBilling(
     const d = (await r.json()) as Record<string, unknown>;
     if (!r.ok) return json({ error: "webhook register failed", detail: d }, r.status === 404 ? 501 : 502);
     // Persist the new webhook's signing secret — Dodo rotates it per webhook,
-    // so re-registering (e.g. the live-mode flip) would otherwise silently
+    // so re-registering would otherwise silently
     // break verification until DODO_WEBHOOK_SECRET was manually updated.
     const secret = d.secret ?? d.webhook_secret;
     if (typeof secret === "string" && secret) {
@@ -278,7 +256,7 @@ export async function handleBilling(
   // registration still points at this worker (silent drops = dead billing).
   if (isRead(req) && path === "/api/v1/billing/webhooks") {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
+    if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const r = await dodoFetch(env, "/webhooks", undefined, "GET");
     const d = (await r.json()) as Record<string, unknown>;
     if (!r.ok) return json({ error: "webhook list failed", detail: d }, 502);
@@ -292,7 +270,7 @@ export async function handleBilling(
   // any surviving webhook keeps working against it.
   if (req.method === "DELETE" && path.startsWith("/api/v1/billing/webhooks/")) {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
+    if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const id = path.slice("/api/v1/billing/webhooks/".length);
     if (!id || id.includes("/")) return json({ error: "webhook id required" }, 400);
     const r = await dodoFetch(env, `/webhooks/${encodeURIComponent(id)}`, undefined, "DELETE");
@@ -308,7 +286,7 @@ export async function handleBilling(
   // real (recreate in live mode at the flip).
   if (req.method === "POST" && path === "/api/v1/billing/discounts") {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
+    if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const b = (await req.json()) as { code?: string; amount?: number; type?: string; name?: string; usage_limit?: number; expires_at?: string; restricted_to?: string[] };
     if (!b.code || !b.amount) return json({ error: "code and amount required" }, 400);
     const r = await dodoFetch(env, "/discounts", {
@@ -329,7 +307,7 @@ export async function handleBilling(
   // type=percentage is in BASIS POINTS (2000 = 20%), verified live.
   if (req.method === "PATCH" && path === "/api/v1/billing/discounts") {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
+    if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const b = (await req.json()) as { discount_id?: string; code?: string; amount?: number; name?: string; usage_limit?: number; expires_at?: string };
     if (!b.discount_id) return json({ error: "discount_id required" }, 400);
     const { discount_id, ...fields } = b;
@@ -342,7 +320,7 @@ export async function handleBilling(
   // List Dodo discounts — internal token only (verify codes survived).
   if (isRead(req) && path === "/api/v1/billing/discounts") {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
+    if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const r = await dodoFetch(env, "/discounts", undefined, "GET");
     const d = (await r.json()) as Record<string, unknown>;
     if (!r.ok) return json({ error: "discount list failed", detail: d }, 502);
@@ -353,7 +331,7 @@ export async function handleBilling(
   // by /api/v1/billing/checkout and product workers' /checkout redirects.
   if (req.method === "POST" && path === "/api/v1/billing/products") {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
+    if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const b = (await req.json()) as { name?: string; description?: string; price_cents?: number; currency?: string; recurring?: boolean; trial_days?: number; period?: string };
     if (!b.name || !b.price_cents) return json({ error: "name and price_cents required" }, 400);
     const period = b.period === "Year" ? "Year" : "Month";
@@ -385,14 +363,14 @@ export async function handleBilling(
   // archives a product ({archived:true} retires a wrongly-created one).
   if (isRead(req) && path === "/api/v1/billing/products") {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
+    if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const r = await dodoFetch(env, "/products?page_size=100", undefined, "GET");
     return json(await r.json(), r.status);
   }
   const prodMatch = path.match(/^\/api\/v1\/billing\/products\/(pdt_[\w]+)$/);
   if (prodMatch && (isRead(req) || req.method === "PATCH")) {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
+    if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const body = req.method === "PATCH" ? await req.json() : undefined;
     // HEAD probes must not forward HEAD to Dodo — use GET for the upstream read.
     const upstream = req.method === "PATCH" ? "PATCH" : "GET";
@@ -404,13 +382,13 @@ export async function handleBilling(
   // Checkout — internal token only (dashboard calls this server-side).
   if (req.method === "POST" && path === "/api/v1/billing/checkout") {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
+    if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const b = (await req.json()) as { product_id?: string; plan?: string; trial_days?: number };
     if (!b.product_id) return json({ error: "product_id required" }, 400);
     const trial = (b.trial_days ?? 0) > 0;
     const r = await dodoFetch(env, "/checkouts", {
       product_cart: [{ product_id: b.product_id, quantity: 1 }],
-      return_url: "https://checker.lazynext.com/?upgraded=1",
+      return_url: (env.COMPANY_PRODUCT_ORIGIN ?? "https://checker.lazynext.com") + "/?billing_demo=1",
       metadata: { plan: b.plan ?? "", ...(trial ? { trial: "1" } : {}) },
       // Card-upfront free trial: Dodo collects the payment method now and
       // auto-converts to the recurring price when trial_period_days elapse.
@@ -418,7 +396,7 @@ export async function handleBilling(
     });
     const d = (await r.json()) as { checkout_url?: string; session_id?: string };
     if (!r.ok) return json({ error: "checkout failed", detail: d }, 502);
-    return json({ checkout_url: d.checkout_url, session_id: d.session_id });
+    return json({ mode: "test", checkout_url: d.checkout_url, session_id: d.session_id });
   }
 
   // Cancel a subscription — internal token. Immediate cancellation only:
@@ -427,7 +405,7 @@ export async function handleBilling(
   // the customer's first active subscription via the Dodo API.
   if (req.method === "POST" && path === "/api/v1/billing/cancel") {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
+    if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const b = (await req.json()) as { subscription_id?: string; email?: string };
     let subId = b.subscription_id;
     if (!subId && b.email) {
@@ -463,7 +441,7 @@ export async function handleBilling(
     }
     await env.DB.prepare(
       "INSERT INTO bus_messages (channel, payload, created_at) VALUES ('billing.events', ?, datetime('now'))",
-    ).bind(JSON.stringify({ type: "subscription.cancelled", plan: planName, from: "api", licensed: !!subEmail })).run();
+    ).bind(JSON.stringify({ type: "subscription.cancelled", plan: planName, from: "api", licensed: !!subEmail, mode: "test" })).run();
     return json({ ok: true, subscription_id: subId, status: d.status });
   }
 
@@ -471,25 +449,24 @@ export async function handleBilling(
   // dashboard/ops and the source of truth for reconciling `subs:active`.
   if (isRead(req) && path === "/api/v1/billing/subscriptions") {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
+    if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const r = await dodoFetch(env, "/subscriptions?status=active", undefined, "GET");
     const d = (await r.json()) as { items?: unknown[] };
     if (!r.ok) return json({ error: "list failed", detail: d }, 502);
-    return json({ ok: true, subscriptions: d.items ?? [] });
+    return json({ ok: true, mode: "test", subscriptions: d.items ?? [] });
   }
 
   // Current plan — public read for the dashboard.
   if (isRead(req) && path === "/api/v1/billing/plan") {
     const plan = await env.EPHEMERAL.get("plan");
-    return json({ plan: plan ? JSON.parse(plan) : { name: "Founder" } });
+    return json({ mode: "test", plan: plan ? JSON.parse(plan) : { name: "Founder" } });
   }
 
-  // Conversion funnel — internal token. Aggregates the product funnel for
-  // the dashboard: scans → leads → trials → paid subscriptions. Counts are
-  // current-state views (KV records decay by TTL), not cumulative totals.
+  // Usage snapshot for the dashboard. Counts have different units and
+  // retention windows. They cannot measure a customer conversion rate.
   if (isRead(req) && path === "/api/v1/billing/funnel") {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
+    if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "unauthorized" }, 401);
     const [reports, leads, trials, licenses, mons] = await Promise.all([
       listAll(env.EPHEMERAL, "report:"),
       listAll(env.EPHEMERAL, "lead:"),
@@ -521,6 +498,8 @@ export async function handleBilling(
     // it just isn't demand.
     const reportValues = await Promise.all(reports.map((k) => env.EPHEMERAL.get(k.name)));
     return json({
+      billing_mode: "test",
+      collected_revenue: null,
       scans_30d: reports.length,
       scans_external_30d: countExternalReports(reportValues),
       // Additive provenance stamp distribution — the machine-readable form of

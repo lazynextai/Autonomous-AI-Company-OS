@@ -806,7 +806,7 @@ export async function brevoCred(env: Env): Promise<{ from: string; key: string }
   const maybeFrom = i > 0 ? cred.slice(0, i) : "";
   return maybeFrom.includes("@")
     ? { from: maybeFrom, key: cred.slice(i + 1) }
-    : { from: "support@lazynext.com", key: cred };
+    : { from: env.COMPANY_SENDER ?? "support@lazynext.com", key: cred };
 }
 
 export async function brevoSend(
@@ -830,7 +830,7 @@ export async function brevoSend(
     method: "POST",
     headers: { "api-key": cred.key, "content-type": "application/json" },
     body: JSON.stringify({
-      sender: { email: cred.from, name: "Lazynext" },
+      sender: { email: cred.from, name: env.COMPANY_NAME ?? "Lazynext" },
       to: [{ email: to, ...(name ? { name } : {}) }],
       subject,
       htmlContent: html,
@@ -839,7 +839,7 @@ export async function brevoSend(
       // delivered/opened/click event can be attributed to the campaign,
       // sequence stage, or ticket that minted the send.
       ...(tag ? { tags: [tag] } : {}),
-      ...(inboundAddr ? { replyTo: { email: inboundAddr, name: "Lazynext Support" } } : {}),
+      ...(inboundAddr ? { replyTo: { email: inboundAddr, name: (env.COMPANY_NAME ?? "Lazynext") + " Support" } } : {}),
     }),
   });
   const d = (await r.json().catch(() => ({}))) as { messageId?: string; message?: string };
@@ -900,18 +900,14 @@ export async function unsubSig(env: Env, email: string): Promise<string> {
 }
 
 export async function unsubUrl(env: Env, email: string): Promise<string> {
-  return `https://checker.lazynext.com/unsubscribe?email=${
+  const host = env.COMPANY_PRODUCT_ORIGIN ?? "https://checker.lazynext.com";
+  if (!/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) throw new Error("Invalid product origin");
+  return `${host}/unsubscribe?email=${
     encodeURIComponent(email.toLowerCase())}&sig=${await unsubSig(env, email)}`;
 }
 
-// Consent basis for a marketing send — the axis the footer disclosure must
-// match. Sequence/waitlist mail is 'opt_in' (the recipient used /leads or
-// /api/v1/waitlist and asked for it). A campaign audience can be a COLD list
-// of prospects whose address was published on their company's website; they
-// never signed up, so an opt-in sentence there is a false consent line — the
-// exact claim a spam complaint cites. Persisted per campaign in
-// email_campaigns.consent_basis (migration 013); unknown/absent values fall
-// back to 'opt_in' so every pre-existing row keeps its behaviour.
+// Operators must establish the appropriate permission basis before a send.
+// Waitlist entries are isolated from the campaign audience.
 export type ConsentBasis = "opt_in" | "prospect";
 
 export function campaignConsentBasis(
@@ -921,17 +917,10 @@ export function campaignConsentBasis(
   return raw === "prospect" ? "prospect" : "opt_in";
 }
 
-// Why-they-got-it disclosures. 'opt_in' is the original sentence, kept
-// byte-identical so sequence mail is unchanged. 'prospect' states the real
-// source (a published business email), claims no consent, keeps the same
-// unsubscribe affordance and the same postal block — softer opening, never a
-// weaker opt-out or legal address. {url} is substituted with the signed link.
+// The disclosure stays independent of product, discounts and checkout.
 const CONSENT_LINE: Record<ConsentBasis, string> = {
-  opt_in: `You're receiving ` +
-    `this because you signed up at Accessibility Checker for product updates ` +
-    `and a discount code. <a href="{url}">Unsubscribe</a> anytime — these ` +
-    `emails stop immediately.`,
-  prospect: `A short outreach note, not a newsletter. You're receiving it ` +
+  opt_in: `You requested product updates. <a href="{url}">Unsubscribe</a> at any time.`,
+  prospect: `This is a business inquiry. You're receiving it ` +
     `because your business email is published on your company's website and ` +
     `this looked relevant to your work. <a href="{url}">Unsubscribe</a> and ` +
     `we won't contact you again.`,
@@ -949,10 +938,11 @@ export async function marketingFooter(
   const url = await unsubUrl(env, email);
   const addr = env.COMPANY_ADDRESS ??
     await env.EPHEMERAL.get("config:company_address");
+  const safe = (v: string) => v.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   const line = CONSENT_LINE[basis] ?? CONSENT_LINE.opt_in;
   return `<hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0 12px">` +
     `<p style="font-size:12px;color:#64748b;line-height:1.5">${line.replace("{url}", url)}` +
-    `<br>Lazynext${addr ? ` · ${addr}` : ""}</p>`;
+    `<br>${safe(env.COMPANY_NAME ?? "Lazynext")}${addr ? ` · ${safe(addr)}` : ""}</p>`;
 }
 
 // Self-heal guard — migration 013 owns the column; this is only for deploys
@@ -1025,60 +1015,32 @@ export async function unsubscribeEmail(env: Env, email: string): Promise<void> {
 }
 
 // --- Lead enrollment + Pro conversion sequence -----------------------------
-// Shared intake for every lead-capture surface (/leads, /api/v1/waitlist):
-// suppression check -> KV lead records -> Brevo contact -> sequence email 1
-// immediately -> stage stamp -> bus event. The daily advanceLeadSequence
-// sweep sends emails 2 and 3 at +3d/+7d.
-// Sequence drafted by sales_1 (marketing/pro_sequence.md): email 1 at
-// capture, email 2 at +3d, email 3 at +7d.
-export const CHECKOUT_URL = "https://checker.lazynext.com/checkout";
-export const SEQUENCE = [
+// Drafts for manual editorial review only. A waitlist entry is never
+// permission to send an email, import a contact or start a campaign.
+export const EDUCATION_DRAFTS = [
   {
-    subject: "Unlock full accessibility scanning — your discount inside",
-    html: `<p>Thanks for trying Accessibility Checker — you ran a real rendered-page WCAG scan.</p><p><b>Pro ($9/mo)</b> removes the 3-scans-a-day limit: unlimited rendered scans, site-wide crawls, daily monitoring with alerts, and reports delivered to your inbox. It starts with a 14-day free trial (card up front, cancel any time).</p><p>As promised — <b>20% off</b> your subscription: use code <b>WELCOME20</b> at checkout.</p><p><a href="${CHECKOUT_URL}">Start your free trial →</a></p>`,
+    subject: "How to read a form check",
+    html: "<p>A page can show a confirmation even when the test record is missing. Compare each test submission with the intended inbox before closing the issue.</p>",
   },
   {
-    subject: "What teams fix first after their first scan",
-    html: `<p>The most common issues our rendered scans surface: missing landmarks, keyboard-inaccessible pages, and contrast that looks fine in the stylesheet but fails once CSS actually paints.</p><p>Pro runs unlimited scans — iterate on fixes and watch your score climb. Your <b>WELCOME20</b> code still works for 20% off.</p><p><a href="${CHECKOUT_URL}">Go Pro →</a></p>`,
+    subject: "Try the form with a keyboard",
+    html: "<p>Start with Tab. Can you reach the email field, see its label and submit with Enter? Check the page at both a narrow and a wide screen size.</p>",
   },
   {
-    subject: "Last call: unlimited scans for $9/mo",
-    html: `<p>Your free tier is capped at 3 rendered scans a day. Pro is $9/month, cancels anytime, and every report is shareable with your team.</p><p>Last reminder — <b>WELCOME20</b> takes 20% off: <a href="${CHECKOUT_URL}">start your 14-day free trial →</a></p>`,
+    subject: "What to include in a release review",
+    html: "<p>Record the version, the test destination and what the reviewer still needs to check. Keep the ticket open when the destination cannot be observed.</p>",
   },
 ];
-export const SEQ_DAYS = [0, 3, 7];
 
 export async function enrollLead(
   env: Env, email: string, source = "unknown",
-): Promise<{ ok: boolean; suppressed?: boolean; brevo?: boolean; seq_sent?: boolean }> {
-  email = email.toLowerCase();
-  // Suppressed addresses don't get re-added — an unsubscribe survives a
-  // fresh capture (opt-out beats a new signup until the recipient
-  // explicitly re-opts-in through support).
-  if (await env.EPHEMERAL.get(`unsub:${email}`)) return { ok: true, suppressed: true };
-  const existing = await env.EPHEMERAL.get(`lead:${email}:stage`);
-  await env.EPHEMERAL.put(`lead:${email}`, source, { expirationTtl: 31_536_000 });
-  // Mirror into email_contacts — the campaign send loop reads subscribed
-  // rows from this table; without it leads never become broadcast
-  // recipients. WHERE NOT EXISTS keeps a prior row (and its subscribed
-  // state) intact. Suppressed addresses already early-returned above.
-  await env.DB.prepare(
-    "INSERT INTO email_contacts (email, subscribed, source) SELECT ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM email_contacts WHERE email = ?)",
-  ).bind(email, source, email).run();
-  const br = await brevoAddContact(env, email, { SOURCE: source });
-  let sent = false;
-  if (!existing) {
-    await env.EPHEMERAL.put(`lead:${email}:joined`, String(Date.now()), { expirationTtl: 31_536_000 });
-    const s = await brevoSend(env, email, SEQUENCE[0].subject,
-      SEQUENCE[0].html + await marketingFooter(env, email),
-      undefined, await unsubHeaders(env, email), "seq:0");
-    sent = s.ok;
-    await env.EPHEMERAL.put(`lead:${email}:stage`, s.ok ? "1" : "0", { expirationTtl: 31_536_000 });
-  }
-  await env.DB.prepare(
-    "INSERT INTO bus_messages (channel, payload, created_at) VALUES ('leads.events', ?, datetime('now'))",
-  ).bind(JSON.stringify({ email, source, brevo: br.ok, seq_sent: sent })).run();
-  return { ok: true, brevo: br.ok, seq_sent: sent };
+): Promise<{ ok: boolean; suppressed?: boolean; brevo: false; seq_sent: false }> {
+  email = email.trim().toLowerCase();
+  const reply = { ok: true, brevo: false, seq_sent: false } as const;
+  if (await env.EPHEMERAL.get(`unsub:${email}`)) return { ...reply, suppressed: true };
+  const label = /^[a-zA-Z0-9_-]{1,64}$/.test(source) ? source : "product";
+  await env.DB.prepare("INSERT OR IGNORE INTO waitlist (email, source) VALUES (?, ?)").bind(email, label).run();
+  return reply;
 }
 
 // --- Brevo inbound event webhook ------------------------------------------

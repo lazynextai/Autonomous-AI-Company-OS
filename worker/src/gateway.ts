@@ -31,6 +31,10 @@ export interface Env extends DeliveryEnv {
   CF_ACCOUNT_ID?: string;
   CF_API_TOKEN?: string;
   COMPANY_ADDRESS?: string;
+  COMPANY_NAME?: string;
+  COMPANY_SENDER?: string;
+  COMPANY_PRODUCT_ORIGIN?: string;
+  COMPANY_API_ORIGIN?: string;
 }
 
 export interface ApiKey {

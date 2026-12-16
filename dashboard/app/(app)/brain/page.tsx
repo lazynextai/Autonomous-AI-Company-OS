@@ -57,15 +57,16 @@ export default function BrainPage() {
         </Card>
 
         <Card>
-          <h2 className="text-sm font-semibold mb-4">Metrics</h2>
+          <h2 className="text-sm font-semibold mb-1">Recorded metrics</h2>
+          <p className="text-xs opacity-80 mb-4">Company estimates. Reconcile revenue against collected payments separately.</p>
           <div className="grid grid-cols-2 gap-4">
             {[
-              ["Users", metrics.users ?? 0],
-              ["MRR", `$${metrics.mrr ?? 0}`],
-              ["Uptime", `${metrics.uptime_pct ?? 100}%`],
-              ["Deploys", metrics.deploy_count ?? 0],
-              ["Error rate", `${metrics.error_rate ?? 0}%`],
-              ["Revenue", `$${metrics.revenue ?? 0}`],
+              ["Users", metrics.users ?? "Unknown"],
+              ["MRR", metrics.mrr == null ? "Unknown" : `$${metrics.mrr}`],
+              ["Uptime", metrics.uptime_pct == null ? "Unknown" : `${metrics.uptime_pct}%`],
+              ["Deploys", metrics.deploy_count ?? "Unknown"],
+              ["Error rate", metrics.error_rate == null ? "Unknown" : `${metrics.error_rate}%`],
+              ["Revenue", metrics.revenue == null ? "Unknown" : `$${metrics.revenue}`],
             ].map(([l, v]) => (
               <div key={l}>
                 <div className="text-xs text-muted">{l}</div>

@@ -6,7 +6,6 @@
 import { Env, json, authorize, touchKey, extractKey, sha256, generateKey, isRead } from "./gateway";
 import { OPENAPI_SPEC, DOCS_HTML } from "./openapi";
 import { publishToBus } from "./webhooks";
-import { enrollLead } from "./services";
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
@@ -189,10 +188,7 @@ export async function handlePublicApi(
     return json({ ok: true, service: "lazynext-api", version: "1.0.0" });
   }
 
-  // Public waitlist — no API key needed; the marketing form posts here.
-  // Signups also enroll as leads (Brevo contact + sequence email 1), which
-  // sends real email — so the endpoint is per-IP rate limited to stop
-  // third-party-address email bombing.
+  // A waitlist record grants no contact-list or marketing permission.
   if (req.method === "POST" && path === "/api/v1/waitlist") {
     try {
       const b = (await req.json()) as { email?: string };
@@ -208,11 +204,7 @@ export async function handlePublicApi(
       await env.DB.prepare(
         "INSERT OR IGNORE INTO waitlist (email, source) VALUES (?, ?)",
       ).bind(email, "landing").run();
-      // Same intake as /leads: lead KV + Brevo contact + sequence email 1.
-      // Suppressed is folded into a plain ok — a public endpoint shouldn't
-      // reveal an address's suppression state.
-      const r = await enrollLead(env, email, "waitlist").catch(() => null);
-      return json({ ok: true, seq_sent: r?.seq_sent ?? false });
+      return json({ ok: true, seq_sent: false });
     } catch (e) {
       return json({ error: e instanceof Error ? e.message : String(e) }, 500);
     }
