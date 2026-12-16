@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -15,6 +16,48 @@ ORIGIN = "https://lazynext.com"
 CSP = next(line.split(": ",1)[1] for line in (PUBLIC / "_headers").read_text().splitlines()
            if "Content-Security-Policy:" in line)
 PAGES = ("", "sample", "pilot", "pricing", "docs", "benchmark", "legal", "privacy", "terms")
+
+
+def focus_probe() -> str:
+    # Serialize the actual Worker callback, as the headless renderer does.
+    js = """
+        import {loadModule} from "./test/helpers/lift.mjs";
+        const {readFocusState} = loadModule("scrape.ts", {}, ["readFocusState"]);
+        process.stdout.write(readFocusState.toString());
+    """
+    return subprocess.check_output(["node", "--input-type=module", "-e", js], text=True, timeout=20,
+                                   cwd=ROOT / "worker")
+
+
+def check_focus_coverage(page, probe: str):
+    # The homepage cards have rounded corners. The background outside the
+    # painted card is not an overlay in front of the keyboard target.
+    card = page.locator("a.tile").first
+    card.scroll_into_view_if_needed()
+    card.focus()
+
+    def classification():
+        result = page.evaluate(probe, "a, button")
+        assert "ACCESSIBILITY CHECK" in result["entry"].upper()
+        return result["hidden"], result["partial"]
+
+    assert classification() == (False, False)
+    for part in ("centre", "edge", "full"):
+        card.evaluate("""(el, part) => {
+            const r = el.getClientRects()[0];
+            const cover = document.createElement("div");
+            cover.id = "test-cover";
+            Object.assign(cover.style, {
+                position: "fixed", zIndex: "123", background: "black",
+                left: r.left + "px", width: r.width + "px",
+                top: (part === "centre" ? r.top + r.height / 2 - 10 : r.top) + "px",
+                height: (part === "full" ? r.height : 20) + "px",
+            });
+            document.body.append(cover);
+        }""", part)
+        assert classification() == (part == "full", part != "full"), part
+        page.locator("#test-cover").evaluate("el => el.remove()")
+    assert classification() == (False, False)
 
 
 def check(images: Path | None = None):
