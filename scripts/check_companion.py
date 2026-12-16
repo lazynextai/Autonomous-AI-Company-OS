@@ -33,6 +33,18 @@ def check_drafts(browser, images):
 
         page.route("**/*",local)
         page.goto((base / "web/index.html").as_uri())
+        page.locator("#tab-text").focus()
+        for key, name in [
+            ("ArrowRight", "url"), ("ArrowRight", "folder"), ("End", "review"),
+            ("ArrowRight", "text"), ("ArrowLeft", "review"), ("Home", "text"),
+        ]:
+            page.keyboard.press(key)
+            tab = page.locator("#tab-" + name)
+            assert tab.evaluate("el => el === document.activeElement")
+            assert tab.get_attribute("aria-selected") == "true" and page.locator("#pane-" + name).is_visible()
+            assert page.locator('[role="tab"][tabindex="0"]').count() == 1
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (width, name)
+        assert page.locator("main #design-reviews").count() == 1
         block = page.locator("#team-review")
         button = block.get_by_role("button",name="Compare drafts locally")
         button.click()
@@ -48,7 +60,7 @@ def check_drafts(browser, images):
         assert "2 additional matches" in block.locator("#claim-summary").inner_text()
         assert block.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
         page.evaluate(AXE.read_text() + "\n;void 0;")
-        issues = page.evaluate("""async () => (await axe.run(document.querySelector('#team-review'))).violations.map(
+        issues = page.evaluate("""async () => (await axe.run(document)).violations.map(
                     v => [v.id,v.nodes.map(n => n.target)])""")
         assert not (issues or errors or unexpected), (issues, errors, unexpected)
         page.context.close()
@@ -96,8 +108,9 @@ def check(root: Path, images: Path | None):
                     warnings.append((width, page.url.split("/")[-1], issues))
 
             page.route("**/*", respond)
-            page.goto(prefix + "/?upgraded=1")
-            assert "Billing demo" in page.locator("#status").inner_text()
+            for flag in ("upgraded", "billing_demo"):
+                page.goto(prefix + "/?" + flag + "=1")
+                assert "Billing demo" in page.locator("#status").inner_text()
             page.get_by_label("Public page URL").fill("https://example.org/")
             page.keyboard.press("Enter")
             page.locator("#out").get_by_text("Suggested fix", exact=False).first.wait_for()

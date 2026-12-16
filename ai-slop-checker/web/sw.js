@@ -21,7 +21,7 @@
  * requests via the fetch event and never injects scripts.
  */
 
-const CACHE_NAME = "lazynext-slop-checker-v3";
+const CACHE_NAME = "lazynext-slop-checker-v4";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
