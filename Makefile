@@ -2,7 +2,7 @@
 
 PY := $(shell [ -x .venv/bin/python ] && echo .venv/bin/python || echo python3)
 
-.PHONY: demo company-demo delivery-demo delivery-test delivery-drill delivery-benchmark delivery-ui-test site-test companion-test study-test
+.PHONY: demo company-demo delivery-demo delivery-test delivery-drill delivery-benchmark delivery-ui-test site-test companion-test study-test release-demo
 demo: company-demo delivery-demo
 
 company-demo:
@@ -10,6 +10,9 @@ company-demo:
 
 delivery-demo:
 	PYTHONPATH=. $(PY) -m verification demo
+
+release-demo:
+	PYTHONPATH=. $(PY) -m verification.release demo --out .delivery/review-$$(date +%Y%m%d-%H%M%S)
 
 delivery-test:
 	PYTHONPATH=. $(PY) -m pytest tests/delivery

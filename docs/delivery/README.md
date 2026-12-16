@@ -12,6 +12,7 @@ Follow the [local setup](../../README.md#start-with-a-disposable-agency) and run
 | --- | --- |
 | `make company-demo` | Fresh in-memory OS schema, integrity, profile activation, rollback and empty outbound state |
 | `make delivery-demo` | A dropped submission, draft repair reference, changed preview, reacquired permission, independent inbox and simulated review |
+| `make release-demo` | One changed form, two regression paths, two releases and private handovers under `.delivery/`. |
 | `make delivery-drill` | 120 local proposals, paging, contention, restoration into an isolated copy, revocation and deletion |
 | `make delivery-benchmark` | Published fixture comparisons. The sibling scanner is included if its checkout exists. |
 | `make delivery-test` | Python integration and Node worker tests. Install the full project and test dependencies first. |
@@ -135,7 +136,11 @@ python -m verification verify .delivery/private.json --head "$CURRENT_TRUSTED_HE
 
 Share only an approved, reviewed copy of the report. The private export contains references, test traces and the complete history. The report omits raw traces and credentials, but can still identify the preview and reviewer code. The hash chain detects changed, reordered and missing events relative to an independently saved digest. It cannot authenticate a database administrator who rewrites the whole chain and the reference together.
 
-## 6. Stop, erase and recover
+## 6. Review a complete release
+
+Use the [issue and release procedure](release.md) to register the full set of three required forms. A change to the identity or count of previously observed receipts can reopen a review. Read the original and latest records and reconcile the cause before another test.
+
+## 7. Stop, erase and recover
 
 - Revoke from the owner board immediately on a scope change, a suspected live effect or withdrawn authority. Also stop the runner and revoke destination access at the client. A reservation already in transit cannot be recalled. Reconcile the original trace and inform the incident owner through the approved process. No automated customer alert is sent.
 - A 90-second browser lease renews on each one-use reservation. Loss of the browser report produces an unknown result after the lease. The service will not issue fresh traces for an ambiguous retry. After reconciliation, request a new authorization. Read-only receipt checks can resume without a new submission while the permit is active.
@@ -144,7 +149,7 @@ Share only an approved, reviewed copy of the report. The private export contains
 - Expired data is excluded from service reads. The provided retention handler removes expired records on the configured sweep. Confirm sweeps and independently reconcile backup, export, logs, monitoring and provider retention. A deleted database row alone cannot erase all copies.
 - Restore a backup only into an isolated, disconnected environment with new credentials and no external access. Apply retention and the erasure register first. Compare every revision with the separately stored digest. Revoke restored permissions before opening access. Start new approvals after the incident review. The local recovery drill proves this procedure only for its synthetic cases.
 
-## 7. Decision boundaries
+## 8. Decision boundaries
 
 The standalone worker and tagged test-inbox path are implemented and locally exercised. Production access, a real agency stack, delivery through a live CRM, independent security review, a business agreement, collected renewals and accessibility conformance remain outside those checks. The system uses deterministic gates. No language model controls the browser or decides that its own work was accepted.
 

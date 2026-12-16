@@ -37,6 +37,8 @@ class Site:
     sink_key: str = field(default_factory=lambda: secrets.token_hex(32), repr=False)
     writer_key: str = field(default_factory=lambda: secrets.token_hex(32), repr=False)
     destination_url: str | None = None
+    # Additional independent form identities for the three-journey walkthrough.
+    preview_forms: dict[str, tuple[str, str]] = field(default_factory=dict)
 
     def add(self, trace: str, destination="qa-list", release=None) -> None:
         row = {
@@ -49,15 +51,16 @@ class Site:
                 raise Stopped("Test destination rejected this record.")
         self.records.setdefault(trace, []).append(row)
 
-    def receive(self, trace: str) -> None:
+    def receive(self, trace: str, case: str | None = None) -> None:
         self.observed_requests += 1
-        if self.scenario in {"silent_drop", "delayed"}:
+        chosen=case or self.scenario
+        if chosen in {"silent_drop", "delayed"}:
             return
-        self.add(trace, destination="other-list" if self.scenario == "misroute" else "qa-list",
-                 release="prior-release" if self.scenario == "stale" else self.release)
-        if self.scenario == "duplicate":
+        self.add(trace, destination="other-list" if chosen == "misroute" else "qa-list",
+                 release="prior-release" if chosen == "stale" else self.release)
+        if chosen == "duplicate":
             self.add(trace)
-        if self.scenario == "retry_notification":
+        if chosen == "retry_notification":
             self.records[trace].append(self.records[trace][-1].copy())
 
 
@@ -139,6 +142,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         site = self.server.site
         if self.server.kind == "preview":
+            if self.path in site.preview_forms:
+                form_id,scenario=site.preview_forms[self.path]
+                content=page_html(scenario).replace('id="newsletter"',f'id="{form_id}"')
+                content=content.replace("/_lazynext/submit/newsletter","/_lazynext/submit/"+form_id)
+                return self.answer(200,content)
             if self.path != PREVIEW_PATH:
                 return self.answer(404, "")
             if site.scenario == "redirect":
@@ -158,8 +166,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         site = self.server.site
-        if self.server.kind != "preview" or self.path != "/_lazynext/submit/newsletter":
+        routes={"/_lazynext/submit/"+name:sc for name,sc in site.preview_forms.values()}
+        routes["/_lazynext/submit/newsletter"]=site.scenario
+        if self.server.kind != "preview" or self.path not in routes:
             return self.answer(404, "")
+        case=routes[self.path]
         if (self.headers.get("X-Lazynext-Release") != site.release
                 or self.headers.get("X-Lazynext-Preview") != "sandbox"):
             return self.answer(409, "")
@@ -173,10 +184,10 @@ class Handler(BaseHTTPRequestHandler):
         if not match:
             return self.answer(400, "")
         try:
-            site.receive(match[1])
+            site.receive(match[1],case)
         except Stopped:
             return self.answer(503, "")
-        return self.answer(200, page_html(site.scenario, after=True))
+        return self.answer(200, page_html(case, after=True))
 
 
 @contextmanager
