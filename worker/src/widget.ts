@@ -5,41 +5,84 @@ import { publishToBus } from "./webhooks";
 
 const WIDGET_JS = `(function(){
   var API = "https://ai-company.lazynext.com/api/v1";
+  function node(parent, tag, text, style) {
+    var item = document.createElement(tag);
+    if (style) item.style.cssText = style;
+    item.textContent = text;
+    parent.appendChild(item);
+    return item;
+  }
+  async function request(path, options, timeout) {
+    var control = new AbortController();
+    var timer = setTimeout(function(){ control.abort(); }, timeout);
+    try {
+      var response = await fetch(API + path, Object.assign({
+        cache:"no-store", credentials:"omit", redirect:"error", signal:control.signal
+      }, options));
+      if (!response.ok) throw new Error("No confirmed response");
+      return await response.json();
+    } finally { clearTimeout(timer); }
+  }
   document.querySelectorAll("[data-lazynext]").forEach(function(el){
     var type = el.getAttribute("data-lazynext") || "status";
-    var card = document.createElement("div");
-    card.style.cssText = "font-family:system-ui;background:#141419;border:1px solid #26262E;border-radius:14px;padding:16px;color:#FAFAFA;max-width:340px;font-size:13px";
-
+    if ((type !== "status" && type !== "chat") || el.querySelector("[data-lz-card]")) return;
+    var card = node(el, "div", "", "box-sizing:border-box;font:14px/1.5 system-ui,sans-serif;background:#141419;color:#fafafa;border:1px solid #393945;border-radius:14px;padding:16px;max-width:370px;overflow-wrap:anywhere");
+    card.setAttribute("data-lz-card", type);
     if (type === "status") {
-      card.innerHTML = '<div style="display:flex;align-items:center;gap:8px;font-weight:700"><span style="color:#A78BFA">◆</span> Lazynext</div><div id="lz-w-status" style="color:#9C9CAA;font-size:12px;margin-top:8px">Checking…</div>';
-      el.appendChild(card);
-      fetch(API + "/health").then(function(r){return r.json()}).then(function(d){
-        var dot = d.ok ? "#22C55E" : "#EF4444";
-        var txt = d.ok ? "All systems operational" : "Degraded";
-        card.querySelector("#lz-w-status").innerHTML = '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+dot+';margin-right:6px"></span>' + txt;
-      }).catch(function(){ card.querySelector("#lz-w-status").textContent = "Unreachable"; });
+      node(card, "strong", "Lazynext API");
+      var status = node(card, "div", "Checking API health…", "color:#c7c7d2;margin:6px 0");
+      status.setAttribute("role", "status");
+      var link = node(card, "a", "Check other services", "color:#b9a8ff;text-decoration:underline");
+      link.href = "https://lazynext.com/status";
+      request("/health", {}, 8000).then(function(data){
+        if (data.ok !== true || data.service !== "lazynext-api") throw new Error("Unknown status");
+        status.textContent = "API health check passed";
+        status.style.color = "#86efac";
+      }).catch(function(){ status.textContent = "API health unconfirmed"; });
+      return;
     }
-
-    if (type === "chat") {
-      card.innerHTML = '<div style="font-weight:700;margin-bottom:8px"><span style="color:#A78BFA">◆</span> Talk to the company</div>' +
-        '<div id="lz-w-log" style="max-height:160px;overflow:auto;font-size:12px;color:#9C9CAA;margin-bottom:8px"></div>' +
-        '<input id="lz-w-in" placeholder="Ask the agents…" style="width:100%;background:#0E0E13;border:1px solid #26262E;border-radius:8px;padding:8px 10px;color:#FAFAFA;font-size:12px;outline:none"/>';
-      el.appendChild(card);
-      var input = card.querySelector("#lz-w-in");
-      var log = card.querySelector("#lz-w-log");
-      input.addEventListener("keydown", function(e){
-        if (e.key === "Enter" && input.value.trim()) {
-          var msg = input.value.trim(); input.value = "";
-          log.innerHTML += '<div style="margin-bottom:4px"><b style="color:#A78BFA">You:</b> ' + msg + "</div>";
-          log.scrollTop = log.scrollHeight;
-          fetch(API + "/widget/chat", { method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({ text: msg }) })
-            .then(function(r){return r.json()}).then(function(d){
-              log.innerHTML += '<div style="margin-bottom:4px"><b style="color:#22C55E">Lazynext:</b> ' + (d.reply || d.error || "received") + "</div>";
-              log.scrollTop = log.scrollHeight;
-            }).catch(function(){ log.innerHTML += '<div style="color:#EF4444">offline</div>'; });
-        }
-      });
+    node(card, "strong", "Ask Lazynext");
+    node(card, "p", "AI replies can be wrong. Lazynext logs messages. Leave out personal details.", "color:#c7c7d2;font-size:13px;margin:6px 0");
+    var log = node(card, "div", "", "max-height:200px;overflow:auto;white-space:pre-wrap");
+    log.setAttribute("role", "log");
+    log.setAttribute("aria-label", "Lazynext conversation");
+    var row = node(card, "div", "", "display:flex;gap:8px;margin-top:10px");
+    var input = node(row, "input", "", "min-width:0;flex:1;background:#0e0e13;color:#fafafa;border:1px solid #89899a;border-radius:8px;padding:9px;font-size:16px");
+    input.placeholder = "Ask a question";
+    input.setAttribute("aria-label", "Question for Lazynext");
+    input.maxLength = 500;
+    var button = node(row, "button", "Send", "color:#141419;background:#c7baff;font:inherit;font-weight:650;border:0;border-radius:8px;min-height:44px;padding:0 12px;cursor:pointer");
+    button.type = "button";
+    function line(who, message) {
+      var item = node(log, "div", "", "margin-bottom:6px");
+      node(item, "strong", who + " ", "color:#c7baff");
+      item.appendChild(document.createTextNode(message));
+      log.scrollTop = log.scrollHeight;
     }
+    async function send() {
+      var text = input.value.trim();
+      if (!text || button.disabled) return;
+      input.value = "";
+      button.disabled = true;
+      button.textContent = "Sending…";
+      line("You", text);
+      try {
+        var data = await request("/widget/chat", {
+          method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({text:text})
+        }, 30000);
+        if (typeof data.reply !== "string" || !data.reply.trim()) throw new Error("No answer");
+        line("Lazynext", data.reply);
+      } catch {
+        line("Lazynext", "No reply received. Your message may have reached us.");
+      } finally {
+        button.disabled = false;
+        button.textContent = "Send";
+      }
+    }
+    button.addEventListener("click", send);
+    input.addEventListener("keydown", function(e){
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send(); }
+    });
   });
 })();`;
 
@@ -72,10 +115,13 @@ export async function handleWidget(
     if (used >= 10) return json({ error: "rate limit exceeded" }, 429);
     await env.EPHEMERAL.put(rlKey, String(used + 1), { expirationTtl: 120 });
 
-    const b = (await req.json()) as { text?: string };
-    const text = (b.text ?? "").slice(0, 500).trim();
-    if (!text) return json({ error: "text required" }, 400);
+    const b = await req.json<{ text?: unknown }>().catch(() => null);
+    if (typeof b?.text !== "string" || !b.text.trim() || b.text.length > 500) {
+      return json({ error: "Provide a question of up to 500 characters." }, 400);
+    }
+    const text = b.text.trim();
 
+    const unavailable = () => json({ error: "No reply available." }, 503, { "cache-control": "no-store" });
     let reply = "";
     if (env.AI) {
       const brain = await env.DB.prepare(
@@ -94,9 +140,10 @@ export async function handleWidget(
           { role: "user", content: text },
         ],
         max_tokens: 120,
-      });
+      }).catch(() => null);
+      if (!res) return unavailable();
       const out = (res as { response?: unknown }).response;
-      reply = (typeof out === "string" ? out : JSON.stringify(out ?? "")).trim().slice(0, 500);
+      reply = typeof out === "string" ? out.trim().slice(0, 500) : "";
     }
     await publishToBus(
       env,
@@ -104,7 +151,8 @@ export async function handleWidget(
       "widget.chat",
       JSON.stringify({ text, reply, source: "widget" }),
     );
-    return json({ reply: reply || "Ask us anything about the product or the company." });
+    return reply ? json({ reply }, 200, { "cache-control": "no-store" })
+      : unavailable();
   }
 
   return json({ error: "not found" }, 404);

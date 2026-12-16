@@ -87,6 +87,55 @@ export async function handlePdf(req: Request, env: Env): Promise<Response> {
   }
 }
 
+// Puppeteer serializes this function into the page. Keep its helpers local.
+function readFocusState(sel: string) {
+  const doc = (globalThis as any).document;
+  const win = (globalThis as any).window;
+  let el = doc.activeElement;
+  while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+  if (!el || el === doc.body || !(el as any).getBoundingClientRect)
+    return { entry: "body", hidden: false, partial: false, noInd: false };
+  const deepQSA = (root: any, s: string, out: any[] = []): any[] => {
+    for (const x of Array.from(root.querySelectorAll(s) as any)) out.push(x);
+    for (const x of Array.from(root.querySelectorAll("*") as any))
+      if ((x as any).shadowRoot) deepQSA((x as any).shadowRoot, s, out);
+    return out;
+  };
+  const idx = deepQSA(doc, sel).indexOf(el);
+  const desc = `${String(el.tagName).toLowerCase()}${el.id ? "#" + el.id : ""}${String((el as any).innerText ?? "").trim() ? ":" + String((el as any).innerText).trim().slice(0, 25) : ""}`;
+  // getBoundingClientRect() returns the union of all fragments for a
+  // wrapped inline element — its centre can land between the pieces
+  // on a neighbour, reporting "covered" with nothing overlapping.
+  // The first client rect is the real fragment geometry instead.
+  const r = (el as any).getClientRects()[0] ?? (el as any).getBoundingClientRect();
+  // A rectangular focus box can include points that are outside the actual
+  // control (rounded corners, clipped paths, or the edge of the viewport).
+  // A point indicates coverage only if another hit lies above the control.
+  const hosts = new Set();
+  for (let root = el.getRootNode(); root?.host; root = root.host.getRootNode()) {
+    hosts.add(root.host);
+  }
+  let covered = 0, visible = 0;
+  if (r.width > 0 && r.height > 0) {
+    const inset = Math.min(4, r.width / 4, r.height / 4);
+    for (const y of [r.top + inset, r.top + r.height / 2, r.bottom - inset]) {
+      for (const x of [r.left + inset, r.left + r.width / 2, r.right - inset]) {
+        const stack = doc.elementsFromPoint(x, y);
+        const index = stack.findIndex((hit: any) => hit === el || el.contains(hit) || hosts.has(hit));
+        if (index === 0) visible++;
+        if (index > 0) covered++;
+      }
+    }
+  }
+  // WCAG 2.4.11 concerns complete coverage. A blocked centre alone can
+  // still leave a visible edge, which belongs to the 2.4.12 review.
+  const hidden = covered > 0 && visible === 0;
+  const partial = covered > 0 && visible > 0;
+  const cs = win.getComputedStyle(el);
+  const noInd = !(parseFloat(cs.outlineWidth) > 0 && cs.outlineStyle !== "none") && cs.boxShadow === "none";
+  return { entry: `${idx}:${desc}`, hidden, partial, noInd };
+}
+
 // Rendered-page extraction for the product API — returns the full rendered
 // HTML plus computed text styles so the scanner can check REAL contrast
 // (post-CSS) instead of guessing from markup.
@@ -317,65 +366,8 @@ export async function handleRender(req: Request, env: Env): Promise<Response> {
       undersizedAAA = census.underAAA;
       pointerOnly = census.pointerOnly;
       pointerOnlyDesc = census.pointerDescs;
-      // Merged read — one websocket round-trip per Tab press instead of two.
-      // WCAG 2.4.11 — a focused element fully covered by author content
-      // (sticky header, banner, overlay) is hidden from keyboard users.
-      // WCAG 2.4.12 (AAA) — stricter: even partial coverage fails, so the
-      // probe samples the centre plus all four corners and reports
-      // centre-free/corner-covered elements separately.
-      // WCAG 2.4.13 — focus appearance: no outline AND no box-shadow on the
-      // focused element means keyboard users can't see where focus is.
-      const readFocusProbe = () =>
-        page.evaluate((sel) => {
-          const doc = (globalThis as any).document;
-          const win = (globalThis as any).window;
-          let el = doc.activeElement;
-          while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
-          if (!el || el === doc.body || !(el as any).getBoundingClientRect)
-            return { entry: "body", hidden: false, partial: false, noInd: false };
-          const deepQSA = (root: any, s: string, out: any[] = []): any[] => {
-            for (const x of Array.from(root.querySelectorAll(s) as any)) out.push(x);
-            for (const x of Array.from(root.querySelectorAll("*") as any))
-              if ((x as any).shadowRoot) deepQSA((x as any).shadowRoot, s, out);
-            return out;
-          };
-          const idx = deepQSA(doc, sel).indexOf(el);
-          const desc = `${String(el.tagName).toLowerCase()}${el.id ? "#" + el.id : ""}${String((el as any).innerText ?? "").trim() ? ":" + String((el as any).innerText).trim().slice(0, 25) : ""}`;
-          // getBoundingClientRect() returns the union of all fragments for a
-          // wrapped inline element — its centre can land between the pieces
-          // on a neighbour, reporting "covered" with nothing overlapping.
-          // The first client rect is the real fragment geometry instead.
-          const r = (el as any).getClientRects()[0] ?? (el as any).getBoundingClientRect();
-          let hidden = false;
-          let partial = false;
-          if (r.width > 0 && r.height > 0) {
-            const inset = Math.min(4, r.width / 4, r.height / 4);
-            const covered = (x: number, y: number) => {
-              const top = doc.elementFromPoint(x, y);
-              if (!top || top === el || (el as any).contains(top)) return false;
-              // elementFromPoint retargets to the shadow host for hits inside
-              // an open shadow tree — the host is el's own container, not
-              // covering content. Walk el's root chain; a host ancestor = not covered.
-              let root = (el as any).getRootNode?.();
-              while (root && (root as any).host) {
-                if ((root as any).host === top) return false;
-                root = (root as any).host.getRootNode?.();
-              }
-              return true;
-            };
-            const centre = covered(r.left + r.width / 2, r.top + r.height / 2);
-            const corner =
-              covered(r.left + inset, r.top + inset) ||
-              covered(r.right - inset, r.top + inset) ||
-              covered(r.left + inset, r.bottom - inset) ||
-              covered(r.right - inset, r.bottom - inset);
-            hidden = centre; // centre covered ≈ entirely hidden → 2.4.11
-            partial = !centre && corner; // corner-only coverage → 2.4.12 (AAA)
-          }
-          const cs = win.getComputedStyle(el);
-          const noInd = !(parseFloat(cs.outlineWidth) > 0 && cs.outlineStyle !== "none") && cs.boxShadow === "none";
-          return { entry: `${idx}:${desc}`, hidden, partial, noInd };
-        }, FOCUSABLE_SEL);
+      // Read visibility and appearance in the same round-trip as the tab trace.
+      const readFocusProbe = () => page.evaluate(readFocusState, FOCUSABLE_SEL);
       const seen = new Set<string>();
       let stall = 0;
       let prev = "";
