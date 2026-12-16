@@ -50,7 +50,7 @@ async function send(path: string, body?: object, file?: string) {
     return error("No isolated delivery workspace is connected.", 503);
   }
   const init: RequestInit = {
-    method: body ? "POST" : "GET", redirect: "error", cache: "no-store",
+    method: body ? "POST" : "GET", redirect: "manual", ...(service ? {} : { cache: "no-store" as const }),
     headers: { "content-type": "application/json", authorization: "Bearer " + key },
     body: body ? JSON.stringify(body) : undefined,
   };
@@ -58,6 +58,7 @@ async function send(path: string, body?: object, file?: string) {
     // No company database, generic API token, redirects or write retries.
     const response = service ? await service.fetch("https://delivery.internal" + path, init)
       : await fetch(url + path, init);
+    if (response.status >= 300 && response.status < 400) return error("Unexpected service redirect.", 502);
     if (!response.headers.get("content-type")?.startsWith("application/json")) return error("Unexpected response.", 502);
     const value = await response.json();
     if (file && response.ok) {

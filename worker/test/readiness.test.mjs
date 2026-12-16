@@ -293,7 +293,7 @@ test("identity checks require a valid result and redact transport errors", async
     const api = modWithCreds({ telegram: "123:fixture:-42" });
     globalThis.fetch = async (url, init) => {
       assert.equal(init.method,"GET");
-      assert.equal(init.redirect,"error");
+      assert.equal(init.redirect,"manual");
       if (response === "failed") throw new Error("Request failed at " + url);
       return Response.json({ ok:false });
     };

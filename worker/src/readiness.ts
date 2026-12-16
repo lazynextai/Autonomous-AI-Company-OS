@@ -215,7 +215,7 @@ export async function refreshCapabilityReadiness(env: Env): Promise<{ skipped?: 
       probedAt = new Date().toISOString();
       try {
         const res = await fetch(target.url, {
-          method: "GET", redirect: "error",
+          method: "GET", redirect: "manual",
           headers: target.headers,
           signal: AbortSignal.timeout(6000),
         });

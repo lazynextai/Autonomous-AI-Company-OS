@@ -8,13 +8,15 @@ const json = (data, status = 200) => Response.json(data, { status });
 test("the simulated billing provider cannot use a live host or follow a redirect", async () => {
   const calls = [];
   const { dodoFetch } = loadModule("billing.ts", {
-    json, fetch(url, init) { calls.push([url, init.redirect]); return json({}); },
+    json, fetch(url, init) { calls.push([url, init.redirect]); return Response.redirect("https://other.invalid",307); },
   }, ["dodoFetch"]);
   const env = { DODO_API_KEY: "fixture" };
   assert.equal((await dodoFetch({ ...env, DODO_API_BASE: "https://other.invalid" }, "/checkouts")).status, 503);
   assert.equal(calls.length, 0);
-  await dodoFetch(env, "/checkouts");
-  assert.deepEqual(calls, [["https://test.dodopayments.com/checkouts", "error"]]);
+  const rejected = await dodoFetch(env, "/checkouts");
+  assert.equal(rejected.status, 502);
+  assert.equal(rejected.headers.get("location"),null);
+  assert.deepEqual(calls, [["https://test.dodopayments.com/checkouts", "manual"]]);
   const src = readFileSync(new URL("../src/billing.ts", import.meta.url), "utf8");
   assert.doesNotMatch(src, /signwellSendFromTemplate|brevoSend|live\.dodopayments/);
   assert.match(src, /billing_mode: "test"/);

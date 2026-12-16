@@ -40,8 +40,8 @@ async function dodoFetch(env: Env, path: string, body?: unknown, method = "POST"
   if (env.DODO_API_BASE && env.DODO_API_BASE !== DODO_API_DEFAULT) {
     return json({ error: "Only the test billing provider is permitted." }, 503);
   }
-  return fetch(`${DODO_API_DEFAULT}${path}`, {
-    redirect: "error",
+  const response = await fetch(`${DODO_API_DEFAULT}${path}`, {
+    redirect: "manual",
     method,
     headers: {
       "content-type": "application/json",
@@ -49,6 +49,10 @@ async function dodoFetch(env: Env, path: string, body?: unknown, method = "POST"
     },
     ...(method === "GET" || method === "DELETE" ? {} : { body: JSON.stringify(body ?? {}) }),
   });
+  if (response.status >= 300 && response.status < 400) {
+    return json({ error: "The test billing provider returned an unexpected redirect." }, 502);
+  }
+  return response;
 }
 
 // POST /api/v1/billing/checkout — create a Dodo checkout for a plan.
