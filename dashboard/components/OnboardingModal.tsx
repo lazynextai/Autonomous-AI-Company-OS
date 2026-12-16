@@ -7,22 +7,22 @@ const STEPS = [
   {
     icon: Zap,
     title: "Welcome to Lazynext",
-    body: "An AI company that runs itself. 12 agents research, build, ship and market products — you watch from here.",
+    body: "Start with one issue. Release checks link a preview, a test submission and the person who can accept the result.",
   },
   {
     icon: Brain,
-    title: "The brain",
-    body: "Every agent shares one company brain — mission, product, stack, blockers — persisted in D1, cached in KV.",
+    title: "A local walkthrough",
+    body: "After installing the local dependencies, run make demo in the project directory. It shows how a form can appear to succeed while a test record goes missing.",
   },
   {
     icon: Plug,
     title: "Integrations",
-    body: "Cloudflare (brain + data + code exec), GitHub (code), Brevo (email), Serper (research) — all wired.",
+    body: "Readiness depends on the configured account and evidence from a recent check. Review Governance before relying on a connection.",
   },
   {
     icon: Rocket,
-    title: "Launch",
-    body: "Run `make dev` locally — Workers AI brain is ready, no credits needed. Agents register, pick a product, and start shipping.",
+    title: "Choose what can run",
+    body: "Start with an isolated preview, a test inbox and explicit limits. The live fleet and its external actions require separate setup and authorization.",
   },
 ];
 

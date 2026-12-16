@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import re
 import time
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, parse_qsl
 
@@ -28,8 +29,14 @@ def launch(playwright):
     env = {k: v for k, v in os.environ.items() if k in {
         "PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SystemRoot", "LANG", "DISPLAY", "XDG_RUNTIME_DIR",
     }}
+    executable = os.environ.get("BROWSER_EXE") or None
+    if not executable and not Path(playwright.chromium.executable_path).exists():
+        executable = next((path for path in (
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/usr/bin/chromium", "/usr/bin/google-chrome", "/usr/bin/chromium-browser",
+        ) if Path(path).is_file()), None)
     return playwright.chromium.launch(
-        headless=True, executable_path=os.environ.get("BROWSER_EXE") or None, env=env,
+        headless=True, executable_path=executable, env=env,
         args=["--disable-background-networking", "--disable-sync", "--disable-extensions",
               "--disable-component-update", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
     )

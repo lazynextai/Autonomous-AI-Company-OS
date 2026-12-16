@@ -33,6 +33,7 @@ const ITEMS = [
   { href: "/approvals", label: "Approvals", icon: Activity, hint: "Sign off on sensitive actions" },
   { href: "/governance", label: "Governance", icon: Activity, hint: "Breakers, readiness, decision packages" },
   { href: "/mission", label: "Mission", icon: Activity, hint: "Task mission → outcome → cost report" },
+  { href: "/delivery", label: "Release checks", icon: Activity, hint: "Preview permissions, receipts and client review" },
   { href: "/templates", label: "Templates", icon: Activity, hint: "Company template packs — validate then activate" },
   { href: "/audit", label: "Audit", icon: Activity, hint: "Who did what — founder + agent events" },
   { href: "/sandbox", label: "Sandbox", icon: Activity, hint: "Cloudflare exec container — run code" },

@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 
 const STEPS = [
-  { label: "Brain ready", detail: "Cloudflare Workers AI — no credits needed", done: true },
-  { label: "Run make dev", detail: "Boot the local agent runtime", done: false },
-  { label: "Agents register", detail: "Crew shows up in Agents + starts working", done: false },
-  { label: "First briefing", detail: "Weekly founder report lands in email + here", done: false },
+  { label: "Try make demo", detail: "Install local dependencies and run the disposable agency example." },
+  { label: "Review a template", detail: "Check the goals, buyer profile and permissions under Templates." },
+  { label: "Isolate the pilot", detail: "Configure a dedicated evidence store, approved preview, test inbox and reviewer." },
+  { label: "Open Release checks", detail: "Propose one issue and document the conditions for acceptance." },
 ];
 
 export default function SetupChecklist({ agentsActive }: { agentsActive: number }) {
@@ -27,7 +27,7 @@ export default function SetupChecklist({ agentsActive }: { agentsActive: number 
       <div className="flex items-start justify-between mb-4">
         <div>
           <h2 className="text-sm font-bold text-fg">Set up your company</h2>
-          <p className="text-xs text-muted mt-0.5">4 steps to a running company</p>
+          <p className="text-xs text-muted mt-0.5">Four steps to a supervised test</p>
         </div>
         <button
           onClick={() => {

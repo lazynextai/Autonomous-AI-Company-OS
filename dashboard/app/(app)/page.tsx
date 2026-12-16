@@ -135,7 +135,7 @@ export default function DashboardPage() {
         </div>
         {tasks.length === 0 && !loading ? (
           <div className="p-5">
-            <Empty title="No tasks yet" hint="Run make dev — the company starts on Workers AI." />
+            <Empty title="No tasks yet" hint="Try make demo locally or propose an approved preview in Release checks." />
           </div>
         ) : (
           tasks.slice(0, 10).map((t) => (

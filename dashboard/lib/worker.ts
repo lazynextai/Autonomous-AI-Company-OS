@@ -11,6 +11,9 @@ async function workerEnv(): Promise<Record<string, string | undefined>> {
 }
 
 export async function workerFetch(path: string, body: unknown, method = "POST", internal = false) {
+  if (process.env.DELIVERY_MODE === "fixture") {
+    return NextResponse.json({ error: "Company services are offline in the release demo." }, { status: 503 });
+  }
   const env = await workerEnv();
   const url = env.CLOUDFLARE_API_URL || process.env.CLOUDFLARE_API_URL;
   // /api/v1/* is the public API gateway — it requires an lzk_ key, not the
@@ -54,6 +57,9 @@ export async function workerFetch(path: string, body: unknown, method = "POST", 
 }
 
 export async function queryWorker(sql: string, params: unknown[] = []) {
+  if (process.env.DELIVERY_MODE === "fixture") {
+    return NextResponse.json({ error: "Company data is offline in the release demo." }, { status: 503 });
+  }
   const env = await workerEnv();
   const url = env.CLOUDFLARE_API_URL || process.env.CLOUDFLARE_API_URL;
   const token = env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_TOKEN;
