@@ -1,0 +1,129 @@
+:root {
+  color-scheme: light;
+  --text: #132a3f;
+  --slate: #455b70;
+  --line: #d4dfeb;
+  --mint: #b8f8df;
+  --teal: #006351;
+  --pale: #e7f7f1;
+  --blue: #1244ad;
+  --paper: #f4f7fa;
+  font: 100%/1.55 system-ui, -apple-system, sans-serif;
+  color: var(--text);
+  background: var(--paper);
+}
+*, ::after, ::before { box-sizing: border-box }
+body, h1, h2, h3, p, dl, dd, ol { margin: 0 }
+h1, h2, h3, button, input, select, p, dt, dd, td, a, span { overflow-wrap: anywhere }
+[hidden] { display: none !important }
+a { color: var(--blue); text-underline-offset: .19em }
+.skip { position: absolute; top: -10rem; left: 1rem; background: white; padding: 1rem; z-index: 100 }
+.skip:focus { top: 1rem }
+:focus-visible { outline: 3px solid #d36900; outline-offset: 3px }
+:focus:not(:focus-visible), [tabindex="-1"]:focus { outline: none }
+button, select, input {
+  border-radius: 7px;
+  border: 1px solid #8093a7;
+  background: #fff;
+  line-height: 1.3;
+  font: inherit;
+  color: var(--text);
+  padding: .6rem .85rem;
+  max-width: 100%;
+  min-height: 44px;
+}
+button, summary { cursor: pointer; font-weight: 650 }
+button { font-size: .91rem; line-height: 1.3 }
+button.primary { background: var(--blue); border-color: var(--blue); color: white }
+button:hover:not(:disabled) { background: #e4ecff; color: #173883; border-color: currentColor }
+button:disabled { color: #627481; background: #eef3f8; cursor: default }
+.row, .top, .layout { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem }
+.top, .heading { justify-content: space-between }
+.top { padding: 1.05rem max(4.7vw, (100vw - 78rem) / 2); background: var(--text); color: white }
+.top button { color: white; background: transparent; border-color: #b0bfd1 }
+.top .primary { color: var(--text); background: var(--mint); border-color: var(--mint) }
+.word { font-size: 1.25rem; font-weight: 820; letter-spacing: -.045em }
+.word span { font-size: 1rem; color: #dbe7f6; font-weight: 500; letter-spacing: -.012em; margin-left: .4rem }
+#message { padding: .65rem 4.7vw; color: #064b40; background: #dff5ee; text-align: center; font-size: .9rem }
+#message.bad, #error { color: #93262a; background: #fff0ee }
+main { width: min(90.6%, 78rem); margin: 2.6rem auto 5rem }
+.kicker { font: 680 .79rem/1.5 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .045em; color: var(--teal) }
+h1 { font-size: clamp(2rem, 4vw, 3.2rem); letter-spacing: -.045em; max-width: 30ch; line-height: 1.12; margin: .45rem 0 1rem; text-wrap: balance }
+h2 { font-size: clamp(1.25rem, 2.6vw, 1.56rem); line-height: 1.22; letter-spacing: -.025em }
+h3 { line-height: 1.35; letter-spacing: -.013em }
+.lead { font-size: 1.08rem; max-width: 72ch; margin: 0 0 1.7rem }
+p { max-width: 80ch; color: var(--slate); margin: .85rem 0 }
+.dates, .panel, details, pre { border-radius: 14px; border: 1px solid var(--line); background: white }
+.dates { padding: 0; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin-bottom: 1.75rem; list-style: none }
+.dates li { padding: 1.1rem 1.4rem; display: grid; align-content: start; gap: .12rem; border-left: 1px solid var(--line) }
+.dates li:first-child { border: 0 }
+.dates b { color: var(--teal); font-size: .79rem; text-transform: uppercase; letter-spacing: .05em }
+.dates span { font-weight: 670 }
+.dates time { font-size: .9rem; color: var(--slate) }
+.layout { align-items: flex-start; flex-wrap: nowrap; gap: 1.5rem; margin-bottom: 1.5rem }
+nav { width: 17rem; display: grid; gap: .3rem; flex: none }
+nav button { display: flex; align-items: center; justify-content: space-between; gap: .5rem; background: transparent; border: 1px solid transparent; text-align: left; font-weight: 560 }
+nav button[aria-current] { background: #dbe8ff; border-color: #bdcff5; color: #153c92; font-weight: 750 }
+nav button span { font-size: .8rem; font-variant-numeric: tabular-nums; padding: .1rem .4rem; color: var(--slate); background: #fff; border-radius: .3rem }
+.panel { min-width: 0; flex: 1; padding: clamp(1rem, 2.45vw, 1.85rem); margin-bottom: 1rem }
+#searchbar, #fields { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem }
+label { display: grid; font-size: .92rem; font-weight: 650; gap: .34rem; min-width: 0; align-content: end }
+label input, label select { display: block; width: 100%; min-width: 0; font-size: 1rem; font-weight: 450 }
+#count { margin: 1.2rem 0 }
+article { padding: 1.25rem 0; border-top: 1px solid var(--line) }
+article p { margin: .6rem 0 }
+article .row { justify-content: space-between }
+.meta { color: var(--slate); font-size: .88rem }
+.prompt, .empty { background: var(--paper); padding: .8rem 1rem; border-radius: 8px; margin: .9rem 0; color: var(--text) }
+.tag { display: inline-block; border-radius: 4px; padding: .23rem .52rem; font-size: .77rem; background: var(--pale); color: var(--teal); font-weight: 700; margin-right: .4rem }
+#paging { padding-top: 1rem; border-top: 1px solid var(--line); justify-content: flex-end }
+details { margin: .75rem 0; padding: 1rem 1.25rem }
+summary { padding-block: .25rem }
+pre { background: var(--paper); font: .87rem/1.6 ui-monospace, monospace; padding: 1rem; overflow: auto }
+dialog { margin: auto; border: 1px solid var(--line); border-radius: 16px; width: min(92%, 48rem); max-height: 90dvh; padding: 0 1.5rem 1.75rem; color: inherit }
+dialog::backdrop { background: rgb(12 30 48 / .52) }
+dialog .heading { position: sticky; top: 0; background: white; border-bottom: 1px solid var(--line); padding: 1rem 0 }
+dialog :focus { scroll-margin-top: 8rem }
+#error:not(:empty) { padding: .8rem }
+#discard { color: #93262a }
+.pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem }
+dl { margin-top: 1rem }
+dl div { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; padding: .58rem 0; border-top: 1px solid var(--line) }
+dt { color: var(--slate) }
+dd { font-weight: 650; text-align: right; font-variant-numeric: tabular-nums }
+.scroll { overflow-x: auto }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .93rem }
+th, td { padding: .6rem .72rem; border-bottom: 1px solid var(--line); text-align: left }
+thead { background: #e8eef6 }
+td { white-space: nowrap }
+@media (max-width: 59rem) {
+  .layout { display: block }
+  nav { width: 100%; grid-template-columns: repeat(2,minmax(0,1fr)); margin-bottom: 1.35rem }
+  nav button { background: white; border-color: var(--line) }
+  .pair { display: block }
+  .dates { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .dates li:nth-child(3) { border-left: 0 }
+  .dates li:nth-child(n+3) { border-top: 1px solid var(--line) }
+}
+@media (max-width: 35rem) {
+  main { margin-top: 1.65rem }
+  button { padding: .58rem .65rem; font-size: .86rem }
+  nav { gap: .3rem }
+  nav button { font-size: .82rem; gap: .25rem }
+  #fields, #searchbar { grid-template-columns: minmax(0,1fr) }
+  .dates li { padding: .75rem; font-size: .9rem }
+  .dates time { font-size: .8rem }
+  .top .row { gap: .4rem }
+  dialog { padding-inline: 1rem }
+}
+@media print {
+  body { background: #fff }
+  .top { background: #fff; color: var(--text) }
+  .word span { color: var(--text) }
+  main { margin: .5rem auto; width: 100% }
+  .layout, .pair { display: block }
+  .panel, article { break-inside: avoid }
+  table { font-size: 8pt; table-layout: fixed }
+  th, td { white-space: normal; padding: .32rem }
+  nav, button, #message, #searchbar, dialog, .skip { display: none !important }
+}

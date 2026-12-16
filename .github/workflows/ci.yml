@@ -21,6 +21,8 @@ jobs:
       - run: npm ci --prefix worker
       - run: python -m playwright install --with-deps chromium
       - run: pytest tests/delivery -q
+      - run: PYTHONPATH=. python scripts/check_fieldbook.py
+      - run: make site-test
 
   worker:
     runs-on: ubuntu-latest

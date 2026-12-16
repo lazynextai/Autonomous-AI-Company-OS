@@ -2,7 +2,7 @@
 
 PY := $(shell [ -x .venv/bin/python ] && echo .venv/bin/python || echo python3)
 
-.PHONY: demo company-demo delivery-demo delivery-test delivery-drill delivery-benchmark delivery-ui-test site-test companion-test
+.PHONY: demo company-demo delivery-demo delivery-test delivery-drill delivery-benchmark delivery-ui-test site-test companion-test study-test
 demo: company-demo delivery-demo
 
 company-demo:
@@ -30,6 +30,10 @@ site-test:
 	cd marketing && node --test
 	node scripts/slop_gate.mjs
 	PYTHONPATH=. $(PY) scripts/check_delivery_site.py
+
+study-test:
+	PYTHONPATH=. $(PY) -m pytest tests/delivery/test_study.py
+	PYTHONPATH=. $(PY) scripts/check_fieldbook.py
 
 companion-test:
 	cd ai-slop-checker && node --test

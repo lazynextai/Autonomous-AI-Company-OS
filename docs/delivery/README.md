@@ -17,6 +17,7 @@ Follow the [local setup](../../README.md#start-with-a-disposable-agency) and run
 | `make delivery-test` | Python integration and Node worker tests. Install the full project and test dependencies first. |
 | `make delivery-ui-test` | Local built dashboard, owner session, role limits, evidence, sign-off, export and erasure. Install `npm ci --prefix dashboard` first. |
 | `make site-test` | Public pages, source parity, claim limits, accessibility checks and offline browser cases. |
+| `make study-test` | Offline workbook, records, study protocol, cohort model and independent decision gates. |
 | `make companion-test` | Both checkers with the matching sibling repository, browser report and a local change to a draft. |
 
 For the complete Python suite run `.venv/bin/python -m pip install -e . pytest` in a clean checkout, without live environment variables or a production `.env`. Keep local evidence under `.delivery/`, which Git ignores. The Make targets assume a POSIX shell. The demo creates temporary, in-memory credentials and separate loopback databases. A forced process kill may leave a temporary directory. Remove only the directory of that stopped test.
