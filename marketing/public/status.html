@@ -66,10 +66,11 @@ body,.name,.desc{overflow-wrap:anywhere}.svc{flex-wrap:wrap;gap:.5rem}a:focus-vi
 <section>
   <h2>Live checks</h2>
   <p class="note">Each service is checked in your browser when this page loads. This page does not keep a 90-day history, so it does not draw an uptime chart.</p>
+  <p class="note" id="checked-at">No readings yet.</p>
   <h2>Services</h2>
   <div id="services">
     <div class="svc"><div><div class="name">Dashboard</div><div class="desc">dashboard.lazynext.com</div></div><span class="pill" data-check="https://dashboard.lazynext.com">needs JavaScript</span></div>
-    <div class="svc"><div><div class="name">API</div><div class="desc">ai-company.lazynext.com/api/v1</div></div><span class="pill" data-check="https://ai-company.lazynext.com/api/v1/health">needs JavaScript</span></div>
+    <div class="svc"><div><div class="name">API</div><div class="desc">ai-company.lazynext.com/api/v1/health</div></div><span class="pill" data-check="https://ai-company.lazynext.com/api/v1/health">needs JavaScript</span></div>
     <div class="svc"><div><div class="name">Marketing</div><div class="desc">lazynext.com</div></div><span class="pill" data-check="https://lazynext.com">needs JavaScript</span></div>
     <div class="svc"><div><div class="name">Accessibility Checker API</div><div class="desc">checker.lazynext.com/health</div></div><span class="pill" data-check="https://checker.lazynext.com/health">needs JavaScript</span></div>
     <div class="svc"><div><div class="name">Public scan API</div><div class="desc">api.lazynext.com/health</div></div><span class="pill" data-check="https://api.lazynext.com/health">needs JavaScript</span></div>
@@ -99,7 +100,7 @@ Promise.all(checks.map(async el=>{
  try{
   const r=await fetch(url,{mode:'cors',cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)});
   const ms=Math.round(performance.now()-t0);
-  el.textContent=r.ok?`operational, ${ms}ms`:`degraded, ${r.status}`;
+  el.textContent=r.ok?`HTTP ${r.status} · ${ms} ms`:`HTTP ${r.status}`;
   el.classList.add(r.ok?'ok':'warn');
  }catch{
   el.textContent='unconfirmed';
@@ -108,13 +109,16 @@ Promise.all(checks.map(async el=>{
 })).then(()=>{
  const bad=checks.some(el=>el.classList.contains('warn'));
  const unknown=checks.some(el=>el.classList.contains('unknown'));
+ const count=kind=>checks.filter(el=>el.classList.contains(kind)).length;
+ document.getElementById('checked-at').textContent=
+   `Checked ${new Date().toISOString()} · ${count('ok')} succeeded · ${count('warn')} errors · ${count('unknown')} unconfirmed`;
  if(!bad && unknown){
   overall.classList.add('warn');
   overallText.textContent='Some checks are unconfirmed';
   return;
  }
  overall.classList.add(bad?'warn':'ok');
- overallText.textContent=bad?'Some services need attention':'All systems operational';
+ overallText.textContent=bad?'Some services need attention':'All listed HTTP checks succeeded';
 });
 // status history: real recent platform changes from the public repo
 fetch("https://api.github.com/repos/lazynextai/Autonomous-AI-Company-OS/commits?per_page=5")

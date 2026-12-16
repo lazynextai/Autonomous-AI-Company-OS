@@ -103,6 +103,8 @@ def check(images: Path | None = None):
                 page.get_by_text("Some checks are unconfirmed", exact=True).wait_for()
                 assert page.locator("[data-check].unknown").count() == 8
                 assert page.locator("[data-check].ok").count() == 1
+                assert "1 succeeded · 0 errors · 8 unconfirmed" in page.locator("#checked-at").inner_text()
+                assert "HTTP 200" in page.locator("[data-check].ok").inner_text()
             context.close()
         context = browser.new_context(java_script_enabled=False, service_workers="block")
         context.route("**/*", respond)

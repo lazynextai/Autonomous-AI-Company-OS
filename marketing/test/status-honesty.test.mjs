@@ -24,13 +24,16 @@ test("status page does not publish a fabricated 90-day uptime chart", () => {
   assert.match(status, /does not store a 90-day uptime history/);
 });
 
-test("summary is not operational until the live checks settle", () => {
+test("summary reports only the addresses observed after all checks settle", () => {
   assert.match(staticHtml, /Live status needs JavaScript/);
-  assert.equal(staticHtml.includes("All systems operational"), false);
+  assert.equal(status.includes("All systems operational"), false);
+  assert.equal(staticHtml.includes("All listed HTTP checks succeeded"), false);
+  assert.match(staticHtml, /No readings yet/);
+  assert.match(status, /new Date\(\).toISOString\(\)/);
   assert.match(status, /Checking live status/);
   assert.match(status, /Some services need attention/);
   assert.match(status, /Promise\.all\(checks\.map/);
-  assert.match(status, /overallText\.textContent=bad\?'Some services need attention':'All systems operational'/);
+  assert.match(status, /overallText\.textContent=bad\?'Some services need attention':'All listed HTTP checks succeeded'/);
 });
 
 test("every monitored service is in the page without JavaScript", () => {
