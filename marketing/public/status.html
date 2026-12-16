@@ -10,8 +10,8 @@
 <meta property="og:description" content="Live availability across the Lazynext platform: API, product, and agent surfaces."/>
 <meta property="og:url" content="https://lazynext.com/status"/>
 <meta property="og:type" content="website"/>
-<meta property="og:image" content="https://lazynext.com/og.png"/>
-<meta name="twitter:card" content="summary_large_image"/>
+<meta property="og:image" content="https://lazynext.com/favicon.png"/>
+<meta name="twitter:card" content="summary"/>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg"/><link rel="icon" type="image/png" sizes="128x128" href="/favicon.png"/><link rel="apple-touch-icon" href="/favicon.png"/>
 <style>
 :root{--bg:#0A0A0B;--card:#141419;--border:#26262E;--accent:#0468F8;--accentSoft:#04B4FC;--accentBg:#0C1A33;--text:#FAFAFA;--muted:#9C9CAA;--ok:#22C55E;--okBg:#0E2A1E;--warn:#F59E0B;--bad:#EF4444}
@@ -44,14 +44,8 @@ footer{border-top:1px solid var(--border);padding:28px 0;color:var(--muted);font
 footer a{display:inline-block;min-height:24px;padding:9px 6px;margin:-9px -2px;text-underline-offset:3px}
 .skip{position:absolute;left:-9999px;top:0;background:#0468F8;color:#fff;padding:10px 18px;border-radius:0 0 10px 0;font-size:13px;font-weight:700;z-index:999}.skip:focus{left:0}
 .agentready{color:var(--accentSoft);font-size:12px;margin-top:10px}
+body,.name,.desc{overflow-wrap:anywhere}.svc{flex-wrap:wrap;gap:.5rem}a:focus-visible{outline:3px solid #75dfff;outline-offset:3px}
 </style>
-<script type="text/javascript">
-    (function(c,l,a,r,i,t,y){
-        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-    })(window, document, "clarity", "script", "ytpahxzsqc");
-</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -65,8 +59,8 @@ footer a{display:inline-block;min-height:24px;padding:9px 6px;margin:-9px -2px;t
 <header>
   <div class="badge" id="overall" role="status"><span class="dot" aria-hidden="true"></span> <span id="overall-text">Live status needs JavaScript</span></div>
   <h1>Lazynext Status</h1>
-  <p class="sub">Live availability across the platform: the API, the product, and the agent surfaces.</p>
-  <p class="agentready">Agent-ready and answering now: MCP / A2A / OpenAPI 3.1 / agent.json / llms.txt / GitHub Action / REST</p>
+  <p class="sub">Current HTTP checks from your browser. A successful response only covers the address shown.</p>
+  <p class="agentready">A browser restriction, timeout or redirect leaves that check unconfirmed. Local runners, private pilots and individual actions are outside these checks.</p>
 </header>
 
 <section>
@@ -81,7 +75,7 @@ footer a{display:inline-block;min-height:24px;padding:9px 6px;margin:-9px -2px;t
     <div class="svc"><div><div class="name">Public scan API</div><div class="desc">api.lazynext.com/health</div></div><span class="pill" data-check="https://api.lazynext.com/health">needs JavaScript</span></div>
     <div class="svc"><div><div class="name">Accessibility Checker</div><div class="desc">checker.lazynext.com</div></div><span class="pill" data-check="https://checker.lazynext.com/">needs JavaScript</span></div>
     <div class="svc"><div><div class="name">AI Slop Checker</div><div class="desc">slop-checker.lazynext.com</div></div><span class="pill" data-check="https://slop-checker.lazynext.com/">needs JavaScript</span></div>
-    <div class="svc"><div><div class="name">Agent surfaces</div><div class="desc">MCP / A2A / agent.json / llms.txt</div></div><span class="pill" data-check="https://checker.lazynext.com/.well-known/agent.json">needs JavaScript</span></div>
+    <div class="svc"><div><div class="name">Checker agent card</div><div class="desc">checker.lazynext.com/.well-known/agent.json</div></div><span class="pill" data-check="https://checker.lazynext.com/.well-known/agent.json">needs JavaScript</span></div>
     <div class="svc"><div><div class="name">Design (Penpot)</div><div class="desc">penpot.lazynext.com</div></div><span class="pill" data-check="https://penpot.lazynext.com">needs JavaScript</span></div>
   </div>
   <h2>Recent changes</h2>
@@ -90,34 +84,35 @@ footer a{display:inline-block;min-height:24px;padding:9px 6px;margin:-9px -2px;t
 </section>
 
 </main>
-<footer>◆ Lazynext / Status / lazynext.com / <a href="/sitemap.xml" style="color:var(--muted)">Sitemap</a> / <a href="https://slop.lazynext.com/" style="color:var(--muted)">Slop Checker</a><a href="https://www.directree.io" target="_blank" rel="noopener"><img src="https://www.directree.io/badge/directree-badge-lightmode.svg" alt="Verified on directree" width="200" height="37" style="display:block;margin:14px auto 0;opacity:.9" /></a> </footer>
+<footer>◆ Lazynext / Status / lazynext.com / <a href="/sitemap.xml" style="color:var(--muted)">Sitemap</a> / <a href="https://slop.lazynext.com/" style="color:var(--muted)">Slop Checker</a> / <a href="https://www.directree.io" rel="noopener">Directree</a> </footer>
 </div>
 <script>
 const overall=document.getElementById('overall');
 const overallText=document.getElementById('overall-text');
 overallText.textContent='Checking live status';
-// Live checks: CORS first (detects real errors), then fall back to no-cors
-// reachability. The summary stays "checking" until every row has settled,
-// and it never claims operational before that.
+// An unreadable response, timeout or login redirect is inconclusive.
 const checks=[...document.querySelectorAll('[data-check]')];
 checks.forEach(el=>{el.textContent='checking…'});
 Promise.all(checks.map(async el=>{
  const url=el.dataset.check;
  const t0=performance.now();
  try{
-  const r=await fetch(url,{mode:'cors',cache:'no-store'});
+  const r=await fetch(url,{mode:'cors',cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)});
   const ms=Math.round(performance.now()-t0);
   el.textContent=r.ok?`operational, ${ms}ms`:`degraded, ${r.status}`;
   el.classList.add(r.ok?'ok':'warn');
  }catch{
-  try{
-   await fetch(url,{mode:'no-cors',cache:'no-store'});
-   el.textContent=`operational, ${Math.round(performance.now()-t0)}ms`;
-   el.classList.add('ok');
-  }catch{el.textContent='down';el.classList.add('warn')}
+  el.textContent='unconfirmed';
+  el.classList.add('unknown');
  }
 })).then(()=>{
  const bad=checks.some(el=>el.classList.contains('warn'));
+ const unknown=checks.some(el=>el.classList.contains('unknown'));
+ if(!bad && unknown){
+  overall.classList.add('warn');
+  overallText.textContent='Some checks are unconfirmed';
+  return;
+ }
  overall.classList.add(bad?'warn':'ok');
  overallText.textContent=bad?'Some services need attention':'All systems operational';
 });
@@ -132,7 +127,7 @@ fetch("https://api.github.com/repos/lazynextai/Autonomous-AI-Company-OS/commits?
    const d=document.createElement('div');d.className='svc';
    d.innerHTML=`<div><div class="name">${c.commit.message.split("\n")[0].replace(/</g,"&lt;")}</div>
     <div class="desc">${c.commit.author.date.slice(0,10)} / <a href="${c.html_url}" style="color:var(--accentSoft)">${c.sha.slice(0,7)}</a></div></div>
-    <span class="pill ok">shipped</span>`;
+    <span class="pill">commit</span>`;
    h.appendChild(d);
   });
  }).catch(()=>{});

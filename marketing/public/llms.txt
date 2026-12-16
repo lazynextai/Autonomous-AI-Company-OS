@@ -1,8 +1,15 @@
-# Lazynext — The Autonomous AI Company
+# Lazynext release checks for web agencies
 
-> A company that runs itself: AI agents plan, build, ship, verify, and
-> market products continuously on Cloudflare. Its first product,
-> Accessibility Checker, is live with real billing.
+> Supervised pilot for an approved email-only signup on a private preview.
+> Check keyboard access, confirmation and exactly one test receipt per width.
+> The agency decides whether to accept a result. Examples use synthetic data.
+> A proposed pilot fee is subject to agreement. Billing demos are test-only.
+
+- [Sample handover](https://lazynext.com/sample)
+- [Synthetic JSON example](https://lazynext.com/sample.json)
+- [Synthetic comparison and limitations](https://lazynext.com/benchmark)
+- [Pilot request](https://lazynext.com/pilot)
+- [Pricing and usage limits](https://lazynext.com/pricing)
 
 - [Site](https://lazynext.com)
 - [Product: Accessibility Checker](https://checker.lazynext.com/)

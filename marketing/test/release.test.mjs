@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {pageNames, render} from "../src/render.mjs";
+
+const get = name => readFileSync(new URL('../public/'+name,import.meta.url),"utf8");
+
+test('published pages match the source fragments and use local assets', () => {
+  for (const page of pageNames) {
+    const content = get(page+'.html');
+    assert.equal(content, render(page), 'Regenerate with node marketing/src/render.mjs');
+    assert.doesNotMatch(content, /{{|unlimited|24\/7|\$0\.18|start a free trial|billing is live|12 agents|src="https?:/i);
+    assert.doesNotMatch(content, /<form\b/);
+    for (const [, path, fragment] of content.matchAll(/href="\/([^"#?]*)(?:#([^\"]+))?"/g)) {
+      const dest = !path ? "index.html" : path.endsWith("/") ? path+"index.html" : path.includes(".") ? path : path+".html";
+      const text = get(dest);
+      if (fragment) assert.ok(text.includes('id="'+fragment+'"'),dest);
+    }
+    assert.equal((content.match(/<h1\b/g) || []).length,1);
+  }
+  assert.doesNotMatch(get("site.js"), /fetch\(|XMLHttpRequest|localStorage|sendBeacon|document.cookie/);
+  assert.doesNotMatch(get("llms.txt"), /real billing|runs itself|autonomous company/i);
+  assert.match(get('pricing.html'), /100 per IP and 500 per license/);
+  assert.match(get('pilot.html'), /mailto:support@lazynext.com/);
+});
+
+test('the public sample includes a blocker, verified retest and explicit unknown with no private traces', () => {
+  const {original,retest,unresolved_example,customer_accepted,synthetic} = JSON.parse(get('sample.json'));
+  assert.ok(synthetic && customer_accepted===false);
+  assert.deepEqual([original.result,retest.result,unresolved_example.result],['blocked','verified','unknown']);
+  for (const [run, count] of [[original,0],[retest,1]]) {
+    assert.deepEqual(run.evidence.map(p=>p.width), [390,1280]);
+    assert.ok(run.evidence.every(p=>p.browser==='confirmed' && p.matching_receipts===count && !p.other_destinations));
+  }
+  assert.doesNotMatch(get("sample.json"),/@|https?:|[a-f0-9]{24}|token|credential|request_hash|trace/i);
+});
+
+test('published comparison is reproducible from the observation rows and has no client counts', () => {
+  const b = JSON.parse(get('benchmark.json'));
+  assert.equal(b.external_clients+b.human_reviews,0);
+  assert.equal(b.unique_cases,34);
+  assert.equal(new Set(b.one_run.map(x=>x.case)).size,34);
+  assert.equal(b.repeats,3);
+  const grouped = kind => b.one_run.filter(r=>r.truth===kind);
+  const bad=grouped('broken'), good=grouped('good'), ambiguous=grouped('unresolved').concat(grouped('out_of_scope'));
+  assert.deepEqual([bad.length,good.length,ambiguous.length],[22,6,6]);
+  for (const [method,metrics] of Object.entries(b.counts_per_run)) {
+    const check = (rows,decision) => [rows.filter(r=>r.decision[method]===decision).length,rows.length];
+    assert.deepEqual(check(bad,'verified'),metrics.false_approval);
+    assert.deepEqual(check(good,'blocked'),metrics.false_alarm);
+    assert.deepEqual(check(ambiguous,'verified'),metrics.unjustified_pass);
+    assert.deepEqual(check(b.one_run,'unknown'),metrics.unknown_all);
+  }
+  assert.deepEqual(b.counts_per_run.fixed_ui_axe_receipt,b.counts_per_run.journey);
+  assert.match(get('benchmark.html'), /tied the release check/);
+});
+
+test('opaque status and commits cannot be presented as verified uptime or deployment', () => {
+  const status=get('status.html');
+  assert.doesNotMatch(status,/no-cors|>shipped<|answering now/);
+  assert.match(status,/Some checks are unconfirmed/);
+  assert.match(status,/redirect:'error'/);
+});

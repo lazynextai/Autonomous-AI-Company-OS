@@ -36,6 +36,9 @@ const sitemap = readFileSync(join(HERE, "..", "public", "sitemap.xml"), "utf8");
 // page set rather than a count.
 const PAGES = [
   "/",
+  "/sample",
+  "/pilot",
+  "/benchmark",
   "/pricing",
   "/docs",
   "/status",

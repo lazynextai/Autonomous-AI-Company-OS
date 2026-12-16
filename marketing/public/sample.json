@@ -1,0 +1,61 @@
+{
+  "synthetic": true,
+  "protocol": "journey/1",
+  "issue": "WEB-41",
+  "environment": "loopback test inbox",
+  "form": "Newsletter signup",
+  "windowSeconds": 1,
+  "browser": "Chromium-159.0.8154.59",
+  "runner": "1.0.0",
+  "original": {
+    "release": "build-101",
+    "result": "blocked",
+    "reason": "missing_receipt",
+    "evidence": [
+      {
+        "width": 390,
+        "browser": "confirmed",
+        "label": "Email",
+        "matching_receipts": 0,
+        "other_destinations": 0
+      },
+      {
+        "width": 1280,
+        "browser": "confirmed",
+        "label": "Email",
+        "matching_receipts": 0,
+        "other_destinations": 0
+      }
+    ]
+  },
+  "response": "Reconcile and inspect routing. Draft repair only. Fresh permission to retest.",
+  "retest": {
+    "release": "build-102",
+    "result": "verified",
+    "reason": "exact_match",
+    "evidence": [
+      {
+        "width": 390,
+        "browser": "confirmed",
+        "label": "Work email",
+        "matching_receipts": 1,
+        "other_destinations": 0
+      },
+      {
+        "width": 1280,
+        "browser": "confirmed",
+        "label": "Work email",
+        "matching_receipts": 1,
+        "other_destinations": 0
+      }
+    ]
+  },
+  "review": "simulated",
+  "customer_accepted": false,
+  "unresolved_example": {
+    "source": "separate fixture",
+    "case": "inbox_offline",
+    "result": "unknown",
+    "action": "Reconcile destination before retry."
+  }
+}

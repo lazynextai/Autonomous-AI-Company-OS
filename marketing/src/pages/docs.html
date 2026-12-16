@@ -1,0 +1,51 @@
+<div class="intro">
+  <p class="eyebrow">How it works</p>
+  <h1>A release decision <em>you can trace.</em></h1>
+  <p class="lead">The browser records what a visitor saw. A separate observer checks the test destination. Only the designated reviewer can accept the result.</p>
+  <div class="actions"><a class="more" href="#local">Local example</a><a class="more" href="#os">Company OS</a><a class="more" href="#interfaces">APIs</a></div>
+</div>
+<div class="reading">
+  <section>
+    <h2>What counts as verified?</h2>
+    <p>The operator pins an approved preview version, form, allowed labels, button, expected confirmation, destination, reviewer and limits. The browser uses a fresh synthetic identity per width. The preview must identify its build and route the test through the handler under review.</p>
+    <p>At 390 and 1280 pixels, the keyboard must reach the named controls in order and produce a new confirmation. Each trace needs one matching receipt in the right test destination and none elsewhere. A person still has to sign off.</p>
+    <p>A missing or duplicate receipt can block release. An unavailable inbox, expired approval or ambiguous observation leaves the decision open. Reconcile before retrying. A new build needs new permission. If a late duplicate appears, reopen the ticket.</p>
+    <p><a href="/sample">Review a failed signup and its retest</a> or <a href="/benchmark">compare decision rules</a>.</p>
+  </section>
+  <section id="local">
+    <h2>Run the example locally</h2>
+    <p>Use a checkout containing the delivery package, Node 24, Python 3.11 or 3.12 and Make. In the repository root, use a clean shell without production credentials. Installation downloads dependencies.</p>
+    <pre tabindex="0" role="region" aria-label="Local setup commands"><code>python3 -m venv .venv
+.venv/bin/python -m pip install 'playwright&gt;=1.48,&lt;2'
+.venv/bin/python -m playwright install chromium
+npm ci --prefix worker
+make demo</code></pre>
+    <p>The demo switches two inactive company profiles, then uses disposable local services to reproduce a dropped submission and a successful retest. The reviewer is simulated. The demo needs no provider keys or customer access.</p>
+    <p>See the <a href="https://github.com/lazynextai/Autonomous-AI-Company-OS">project repository</a>. Check your revision for <code>docs/delivery/README.md</code> and <code>verification/</code> first. The pilot requires separate, permissioned infrastructure and a customer-controlled preview and inbox.</p>
+  </section>
+  <section id="os">
+    <h2>How the company OS fits</h2>
+    <p>The operating system coordinates work. The release check uses defined tests and separate credentials. A generated answer, task status or merge cannot establish delivery. The pilot uses no model to make the acceptance decision.</p>
+    <details><summary>Which roles exist?</summary>
+      <p>The full local runner defines 13 roles. They cover QA, knowledge, CEO, CTO, backend, frontend, code review, DevOps, marketing, sales, customer success, HR and finance. This is the development roster. No agent seats or payroll savings are included in a pilot.</p>
+    </details>
+    <details><summary>What runs in the cloud?</summary>
+      <p>The main project uses Cloudflare Workers for API and scheduled tasks, D1 for structured state, KV and Vectorize for storage, and a container for code checks. Scheduled work and the local runner have separate availability. Local work pauses when the host sleeps.</p>
+      <p><code>make dev</code> launches a configured runner and can cause external actions. An operator has to review infrastructure, migrations, access, costs, integrations and approval settings before use. Start with <code>make demo</code>.</p>
+    </details>
+    <details><summary>Who controls access?</summary>
+      <p>The dashboard is owner-operated. A login alone does not authorize operational data or changes. In the pilot, the agency approves scope, writes, deployment and the final decision. A supervisor stops on unexpected side effects. No production form submission, publishing, spending or sending is part of the review.</p>
+    </details>
+  </section>
+  <section id="interfaces">
+    <h2>APIs and tools</h2>
+    <p><a href="/sample.json">Download the synthetic result</a>. It includes the blocker, retest and an example of an unknown outcome. Private pilot records are separate from the public tools.</p>
+    <h3>Accessibility Checker</h3>
+    <p><a href="https://checker.lazynext.com/openapi.json">REST schema</a> · <a href="https://checker.lazynext.com/rules">Rule catalog</a> · <a href="https://checker.lazynext.com/.well-known/agent.json">Agent card</a> · <a href="https://checker.lazynext.com/llms.txt">Tool notes</a></p>
+    <p>REST, MCP at <code>/mcp</code> and A2A at <code>/a2a</code> share the free allowance of three URL scans per IP per UTC day. Automated results require human review. Use authorized, non-sensitive public material only.</p>
+    <h3>AI Slop Checker</h3>
+    <p><a href="https://slop.lazynext.com/">Local checker</a> · <a href="https://slop.lazynext.com/openapi.json">HTTP schema</a> · <a href="https://www.npmjs.com/package/@lazynext/ai-slop-checker">npm package</a></p>
+    <h3>Company platform</h3>
+    <p>The <a href="https://ai-company.lazynext.com/api/v1/openapi.json">company API reference</a> lists public, scoped and operator endpoints. Each deployment needs its own approval and credentials. An endpoint appearing in the catalog does not grant access.</p>
+  </section>
+</div>
