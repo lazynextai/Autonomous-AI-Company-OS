@@ -33,6 +33,7 @@ mkdir -p .delivery
 
 | Task | Guide |
 | --- | --- |
+| Trace the founder recommendations and remaining work | [Implementation and limits](docs/delivery/implementation.md) |
 | Prepare a supervised pilot | [Operator and reviewer handbook](docs/delivery/README.md) |
 | Compare checks and measure costs | [Evaluation and decision rules](docs/delivery/evaluation.md) |
 | Review a private installation | [Owner setup and recovery](docs/delivery/owner-setup.md) |
