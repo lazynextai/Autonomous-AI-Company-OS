@@ -1,5 +1,7 @@
 # Lazynext AI Slop Checker
 
+The local release review compares two drafts against a JSON phrase policy. Use node api/review-claims.js before.txt after.txt policy.json in the package. The output contains IDs and counts only. These heuristics cannot establish authorship or factual accuracy.
+
 > Deterministic scanner for AI writing tells and AI-default visual design tics.
 > Scans plain text, HTML, whole project directories, and rendered computed
 > snapshots; scores 0-100 with verdict, per-category breakdown, per-match

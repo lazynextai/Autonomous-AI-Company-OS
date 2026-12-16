@@ -358,3 +358,9 @@ textarea { resize: vertical; min-height: 140px; font-family: ui-monospace, SFMon
   .cols, .rewrite-grid { grid-template-columns: 1fr; }
   .site-nav { display: none; }
 }
+#team-review label {display:block; font-weight:650; margin-top:1rem}
+#team-review textarea {width:100%; resize:vertical; font:inherit; line-height:1.5; padding:.7rem; color:#10243e; background:#fff; border:1px solid #66758b; border-radius:.55rem; box-sizing:border-box}
+#team-review .btn-primary {background:#0356d0; color:white}
+#team-review a {color:#0356d0; text-decoration:underline; text-underline-offset:.18em}
+#team-review :focus-visible {outline:3px solid #0356d0; outline-offset:3px}
+#team-review .hint {color:#465973}

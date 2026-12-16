@@ -21,7 +21,7 @@
  * requests via the fetch event and never injects scripts.
  */
 
-const CACHE_NAME = "lazynext-slop-checker-v2";
+const CACHE_NAME = "lazynext-slop-checker-v3";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -40,6 +40,9 @@ const ENGINE_ASSETS = [
   "../data/slop-patterns.js",
   "../data/profiles.js",
   "../src/scanner.js",
+  "../src/rules-loader.js",
+  "../src/claim-review.js",
+  "../src/judge-browser.js",
   "../src/rewriter.js",
   "../src/render-checks.js",
   "../src/project-scanner-browser.js",
@@ -76,7 +79,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("lazynext-slop-checker-") && k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

@@ -1,0 +1,17 @@
+[
+  {
+    "id": "capacity",
+    "phrase": "unlimited scans",
+    "action": "State the daily cap and renewal window."
+  },
+  {
+    "id": "availability",
+    "phrase": "always online",
+    "action": "Reference observed availability for a named service."
+  },
+  {
+    "id": "conformance",
+    "phrase": "fully compliant",
+    "action": "Describe the checks performed and remaining manual work."
+  }
+]

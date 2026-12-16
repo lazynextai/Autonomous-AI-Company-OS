@@ -24,6 +24,7 @@
     "./patterns": "./data/slop-patterns.js",
     "./profiles": "./data/profiles.js",
     "./rules": "./src/rules-loader.js",
+    "./claim-review": "./src/claim-review.js",
     "./rewriter": "./src/rewriter.js",
     "./project-scanner": "./src/project-scanner.js",
     "./project-scanner-browser": "./src/project-scanner-browser.js",

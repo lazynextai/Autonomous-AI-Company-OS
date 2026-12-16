@@ -1,5 +1,7 @@
 # Lazynext AI Slop Checker
 
+Try the [local pull-request review](docs/review/README.md). Compare two drafts against a team policy and return rule counts without uploading the copy. A reviewer still decides whether a phrase is appropriate. A wording pattern cannot establish authorship.
+
 A deterministic scanner for **AI slop**: the predictable writing and design
 tells of generated content. It ships a branded web checker, a dependency-light
 API, a conservative auto-rewriter, and an agent skill. Built by Lazynext

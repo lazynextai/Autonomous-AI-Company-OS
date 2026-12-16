@@ -2,7 +2,7 @@
 
 PY := $(shell [ -x .venv/bin/python ] && echo .venv/bin/python || echo python3)
 
-.PHONY: demo company-demo delivery-demo delivery-test delivery-drill delivery-benchmark delivery-ui-test site-test
+.PHONY: demo company-demo delivery-demo delivery-test delivery-drill delivery-benchmark delivery-ui-test site-test companion-test
 demo: company-demo delivery-demo
 
 company-demo:
@@ -30,6 +30,11 @@ site-test:
 	cd marketing && node --test
 	node scripts/slop_gate.mjs
 	PYTHONPATH=. $(PY) scripts/check_delivery_site.py
+
+companion-test:
+	cd ai-slop-checker && node --test
+	cd products/accessibility-checker && node --test
+	PYTHONPATH=. $(PY) scripts/check_companion.py
 
 validate-env:
 	@echo "Validating .env and API keys..."
