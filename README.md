@@ -538,7 +538,21 @@ make validate-env
 
 ### Database Schema
 
-Apply `db/migrations/001_initial.sql` to D1 (`make worker-migrate`). Creates:
+Use the full ordered set in `db/migrations/`. With the Worker dependencies
+installed, rehearse on a disposable local D1 store from the repository root.
+
+```sh
+store=$(mktemp -d)
+node worker/scripts/apply-schema.mjs --local --persist-to "$store"
+node worker/scripts/apply-schema.mjs --local --persist-to "$store"
+```
+
+The second run skips existing campaign columns. A failed statement stops the
+runner. For a planned remote installation, `make worker-migrate` uses the D1
+database configured in the Worker. Review the target and backup before running
+the remote command. The schema includes campaign segments, email events,
+scheduled social posts, scan statistics and signing requests alongside the
+core application tables.
 
 - `company_brain`: Single row with full company state
 - `agent_memories`: Per-agent performance and memory
