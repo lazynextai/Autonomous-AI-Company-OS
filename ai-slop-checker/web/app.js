@@ -205,13 +205,28 @@ low-hanging fruit. Let's dive in!`;
   function setupTabs() {
     const tabs = [els.tabText, els.tabUrl, els.tabFolder, els.tabReview];
     for (const tab of tabs) {
+      tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
       tab.addEventListener("click", () => {
-        tabs.forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
-        const pane = document.getElementById(tab.getAttribute("aria-controls"));
-        els.paneText.hidden = tab !== els.tabText;
-        els.paneUrl.hidden = tab !== els.tabUrl;
-        els.paneFolder.hidden = tab !== els.tabFolder;
-        els.paneReview.hidden = tab !== els.tabReview;
+        for (const t of tabs) {
+          t.setAttribute("aria-selected", String(t === tab));
+          t.tabIndex = t === tab ? 0 : -1;
+          document.getElementById(t.getAttribute("aria-controls")).hidden = t !== tab;
+        }
+      });
+      tab.addEventListener("keydown", (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        const i = tabs.indexOf(tab);
+        let next;
+        switch (event.key) {
+          case "ArrowRight": next = (i + 1) % tabs.length; break;
+          case "ArrowLeft": next = (i + tabs.length - 1) % tabs.length; break;
+          case "Home": next = 0; break;
+          case "End": next = tabs.length - 1; break;
+          default: return;
+        }
+        event.preventDefault();
+        tabs[next].focus();
+        tabs[next].click();
       });
     }
   }
@@ -1004,6 +1019,7 @@ low-hanging fruit. Let's dive in!`;
       "<code>{ elements: [...] }</code> — each element carries tag/role/text/classes/style) and run the " +
       "11 rendered checks: kicker size, gradient text, tracked caps, glued arrows, scrolling strips, hidden " +
       "reveals, the 1280×800 fold budget, screen word budget, section rhythm, fake progress, and WCAG contrast.</p>" +
+      "<label for='snapshot-input'>Computed snapshot (JSON)</label>" +
       "<textarea id=\"snapshot-input\" rows=\"7\" spellcheck=\"false\" " +
       "placeholder='{\n  \"viewport\": { \"width\": 1280, \"height\": 800 },\n  \"documentStyle\": { \"backgroundColor\": \"#ffffff\" },\n  \"elements\": [ { \"tag\": \"h1\", \"text\": \"...\", \"style\": { \"fontSizePx\": 40, \"color\": \"#6366f1\", \"backgroundImage\": \"linear-gradient(135deg,#6366f1,#a855f7)\", \"backgroundClip\": \"text\", \"rect\": { \"x\": 0, \"y\": 0, \"w\": 400, \"h\": 50, \"viewportY\": 0 } } } ]\n}'></textarea>" +
       "<div class='actions'><button type='button' id='btn-snapshot-scan' class='btn-primary'>Check design tells</button>" +
@@ -1017,9 +1033,7 @@ low-hanging fruit. Let's dive in!`;
       "<div class='score-summary'><h3 id='snapshot-heading'>Design review</h3>" +
       "<p id='snapshot-summary'></p></div></div>" +
       "<div class='match-list-wrap'><ul id='snapshot-match-list' class='match-list'></ul></div></div>";
-    const footer = document.querySelector("footer.site-footer");
-    if (footer && footer.parentNode) footer.parentNode.insertBefore(sec, footer);
-    else document.querySelector("main")?.appendChild(sec) || document.body.appendChild(sec);
+    document.querySelector("main").appendChild(sec);
 
     const input = sec.querySelector("#snapshot-input");
     const scanBtn = sec.querySelector("#btn-snapshot-scan");

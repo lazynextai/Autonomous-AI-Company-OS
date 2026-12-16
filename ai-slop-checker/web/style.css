@@ -81,7 +81,7 @@ h3 { margin: 0 0 10px; font-size: 1.05rem; }
 h4 { margin: 0 0 6px; font-size: 0.9rem; color: var(--brand-muted); }
 
 /* ---------------------------------- input */
-.tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .tabs button {
   border: 1px solid var(--brand-rule);
   background: transparent;
@@ -94,9 +94,10 @@ h4 { margin: 0 0 6px; font-size: 0.9rem; color: var(--brand-muted); }
 .tabs button[aria-selected="true"] {
   background: var(--brand-soft);
   border-color: var(--brand-blue);
-  color: var(--brand-blue);
+  color: #0356d0;
   font-weight: 600;
 }
+.tabs button:focus-visible { outline: 3px solid #0356d0; outline-offset: 2px; }
 
 label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: var(--brand-muted); }
 
@@ -357,6 +358,12 @@ textarea { resize: vertical; min-height: 140px; font-family: ui-monospace, SFMon
 @media (max-width: 760px) {
   .cols, .rewrite-grid { grid-template-columns: 1fr; }
   .site-nav { display: none; }
+}
+@media (max-width: 550px) {
+  main { padding-inline: 14px; }
+  .panel { padding: 16px; overflow-wrap: anywhere; }
+  .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabs button { padding: 8px 4px; min-height: 44px; border-radius: 8px; }
 }
 #team-review label {display:block; font-weight:650; margin-top:1rem}
 #team-review textarea {width:100%; resize:vertical; font:inherit; line-height:1.5; padding:.7rem; color:#10243e; background:#fff; border:1px solid #66758b; border-radius:.55rem; box-sizing:border-box}
