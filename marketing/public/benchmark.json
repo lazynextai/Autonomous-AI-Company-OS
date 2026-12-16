@@ -7,7 +7,7 @@
   "unique_cases": 34,
   "external_clients": 0,
   "human_reviews": 0,
-  "checker_revision": "4a0b5dcd940d448156dc57688f68a56fdb5a3281",
+  "checker_revision": "b3f13434844070e05f6af6abf9ef00a23198ce73",
   "repeats": 3,
   "counts_per_run": {
     "ui_confirmation": {
@@ -142,6 +142,12 @@
         6
       ]
     }
+  },
+  "timing": {
+    "scope": "Local journey and observation window only. Excludes static baselines and setup.",
+    "attempts": 102,
+    "median_ms": 1384.0,
+    "p90_ms": 1534
   },
   "one_run": [
     {

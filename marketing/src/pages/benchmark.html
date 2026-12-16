@@ -19,8 +19,8 @@
     <div class="tile"><h3>What is missing</h3><p>We designed the examples and knew the answers. No external clients, independent human review, production systems, previously unseen sites or time savings are represented. Repeats do not increase the number of distinct examples.</p></div>
   </div>
   <h3>Reproduce the comparison</h3>
-  <p class="measure">Use the <a href="/docs#local">local setup</a> with the matching Accessibility Checker checkout under <code>products/accessibility-checker</code>. The published snapshot used Chromium 159.0.8154.59 and axe-core 4.14.1. Keep the cases separate from any evaluation on new client sites.</p>
+  <p class="measure">Use the <a href="/docs#local">local setup</a> with the matching Accessibility Checker checkout under <code>products/accessibility-checker</code>. The published snapshot used Chromium 159.0.8154.59, axe-core 4.14.1 and companion revision <code>b3f1343</code>. The JSON includes the full revision and local timing for all 102 attempts. Those times include an observation delay and exclude startup and the static checks. Keep the cases separate from any evaluation on new client sites.</p>
   <pre tabindex="0" role="region" aria-label="Benchmark command"><code>mkdir -p .delivery
-.venv/bin/python -m verification.benchmark --checker products/accessibility-checker --repeat 3 --output .delivery/comparison.json</code></pre>
+.venv/bin/python -m verification.benchmark --checker products/accessibility-checker --repeat 3 --output .delivery/comparison.json --public-snapshot .delivery/summary.json</code></pre>
   <div class="actions"><a class="more" href="/benchmark.json">Inspect the observations</a><a class="more" href="/sample">Read the example ticket</a></div>
 </section>

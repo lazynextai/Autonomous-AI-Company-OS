@@ -1,0 +1,100 @@
+# Can release evidence improve the decision?
+
+The current answer is limited. Checking the destination catches mistakes that a confirmation alone misses. **A maintained browser, axe and receipt rule tied the guarded journey on the published synthetic set.** The system is useful for collecting evidence and coordinating review. An advantage over an established alternative, a defensible research contribution and customer value remain open questions.
+
+## Reproduce the local check
+
+Use the [local setup](../../README.md), including the worker dependencies. Provide the companion checkout at `products/accessibility-checker` or pass its actual absolute path. The copy used for the [published observations](../../marketing/public/benchmark.json) was `b3f13434844070e05f6af6abf9ef00a23198ce73`. The [case list](../../verification/cases.json) contains development fixtures with expected outcomes. [The adapter](../../worker/scripts/compare-markup.mjs) supplies HTML locally. No external websites, CRM, accounts or customers participate.
+
+```sh
+mkdir -p .delivery
+.venv/bin/python -m verification.benchmark \
+  --checker products/accessibility-checker --repeat 3 \
+  --output .delivery/attempts.json \
+  --public-snapshot .delivery/observations.json
+```
+
+Use fresh paths. Omit the companion and snapshot options for a private run without the score baseline. The snapshot option checks for a clean companion source, rechecks the revision, requires all three repetitions to agree apart from timing and selects only the synthetic fields needed for inspection. It writes a local file. Inspect it before any publication. Retain each attempt, including failures and exceptions. A failed expectation or divergence needs investigation. Never reclassify a case to improve the result.
+
+### Results from one repetition
+
+| Decision rule | Broken passed / 22 | Working blocked / 6 | Unknown / 34 | Unsupported passes / 6 |
+| --- | ---: | ---: | ---: | ---: |
+| Keyboard path and page confirmation | 4 | 0 | 4 | 2 |
+| Destination count alone | 1 | 0 | 2 | 0 |
+| No axe violation on static copies | 20 | 0 | 0 | 6 |
+| No substantial static score drop against the control | 21 | 0 | 0 | 6 |
+| Combined browser, axe and receipt rule | 0 | 0 | 6 | 0 |
+| Guarded journey | 0 | 0 | 6 | 0 |
+
+The 34 cases include 22 known failures, six working examples, two unresolved observations and four outside the approved scope. Repeating each three times gave 102 attempts. The comparisons use **the same underlying observations**. They do not measure independently authored alternatives. Static tools measure other things. They cannot inspect the receipt from a saved HTML document. Treating a clean result as permission to close the ticket is the decision rule being tested.
+
+In the published run Chromium 159.0.8154.59 and axe-core 4.14.1 were used at widths 390 and 1280. The median guarded journey took 1,384 ms and the nearest-rank p90 was 1,534 ms over 102 attempts. This includes the synthetic observation delay and excludes process setup and static baselines. These timings do not measure host capacity, client response times, reviewer savings, uptime, unit cost or end-to-end release latency. A production observer has a different window. No separate withheld set was used.
+
+Inspect `silent_drop` beside `control`. Both show confirmation. One lacks the expected record. Inspect `no_confirmation` to see why a receipt alone is insufficient. Other cases include changed markup, renamed labels, wrong destinations, duplicate events, delayed evidence, data outside the allowed shape and release drift. The first decision for a delay stays uncertain. No submission is allowed on the four out-of-scope fixtures.
+
+## Field experiment before making an advantage claim
+
+### Register first
+
+1. Obtain scoped replay and research permission under the [worksheet](pilot-scope.md). Keep the agency in control of de-identification and retention. A permission to run the service does not grant rights to train a model or publish a case.
+2. Define a consecutive sampling interval, unit of analysis, criticality, observed success, time window, error categories, stop conditions, versions, roles and budgets before looking at outcomes. Use the same build and acceptance criteria for every method. Log exclusions in registration order. Keep a dated reason, including missing permission or inability to observe the destination.
+3. Register at least 30 eligible historical tickets from at least three independent agencies. Keep related agencies, sites and templates entirely on one side of the development and blind split. Use stable template identifiers across agencies. Keep synthetic cases in development. Count sites, templates and agencies, along with tickets.
+4. Enter the ticket register in the [private fieldbook](field-guide.md). Save it before adding labels, attempts or decisions. Generate an independent reference and store the digest with the reviewer, outside the working directory.
+
+```sh
+.venv/bin/python -m verification.study freeze .delivery/registered.json \
+  --out .delivery/register.json
+```
+
+The reference binds the study purpose, start, ordered register, exclusions and protocol. Preserve the selected second-label list. The result cannot prove that sampling was consecutive or the reference was actually held in advance. The reviewer should retain the original dated file and record all deviations. Start a fresh study when changing the method or register. Keep the old one.
+
+### Compare four methods
+
+| Fieldbook value | What must run | Attempts per ticket |
+| --- | --- | ---: |
+| `current` | Agency's usual review, including existing monitoring and manual work | 1 |
+| `fixed` | A maintained, independently written browser script with axe and a destination check | 1 |
+| `agent` | One capable coding agent with the same tools, credentials, limits and evidence | 3 |
+| `lazynext` | The versioned Lazynext review workflow | 3 |
+
+For 30 historical tickets this schedules 240 observations. Restore the same input state before each. Use distinct synthetic identities, fresh permissions and separate test periods to prevent interference. Randomize method order within tickets, guard the answer key and keep operators from learning the outcome of the other methods. Never use retained live PII in a test or send client inputs to an unapproved model. The fieldbook analyzes observations. It cannot obtain permissions, operate other people's software or run the independent coding agent for you.
+
+Record exact versions of the browser, model, prompt, tools, acceptance rules and fixtures under the version reference. Record active reviewer minutes, repair time, elapsed time, direct costs, result, evidence reference and incident for each scheduled attempt. Include maintenance, setup, failed attempts and abstentions in the cost analysis. A timeout remains an observed timeout. An absent run stays missing. Do not select the best repetition.
+
+Obtain a primary label for each ticket from an independent person using evidence other than the algorithm's verdict. The deterministic selection requires a second label for one fifth, rounded up. Blind both people to one another and to the method. Use a third person for disagreement. Preserve the initial agreement rate and unresolved truth. A credential or role name alone cannot prove independence. Review the records for conflicts and separate the labeler, implementer, final decision owner and operator as agreed.
+
+### Decide and follow up
+
+Enter one decision per ticket and method against the first scheduled attempt. Record the decision reference and date. Follow every accepted closure for at least 14 days. Record a reopening only when the original cause recurs. Preserve incomplete and immature follow-up. Recheck permissions before any additional observation.
+
+```sh
+.venv/bin/python -m verification.study report .delivery/observed.json \
+  --head "$REVIEWER_REGISTER_DIGEST" --as-of 2027-03-16 \
+  --html .delivery/decision.html --json .delivery/decision.json
+```
+
+Use the actual date. Get the digest from the independent reviewer. A missing or inconsistent digest cannot satisfy the comparison. No field result is generated by a training book.
+
+| Check | Denominator and decision rule |
+| --- | --- |
+| False approvals | Broken tickets passed on the first attempt divided by independently labeled broken tickets. At least one critical broken case must exist. A critical miss on any Lazynext attempt requires a stop. |
+| False alarms | Working tickets blocked divided by independently labeled working tickets. Require an observed denominator and at most 10%. |
+| Coverage | Conclusive first decisions over all eligible blind cases, including missing and inconclusive observations. Require at least 80%. Review unknowns by stack. |
+| Review time | Per ticket, compute the fraction of baseline minutes saved. Require a positive baseline for every pair and a median of at least 30%. Inspect median minutes and p90 along with total effort across all attempts. |
+| Durability | Same-cause reopenings within 14 days divided by accepted tickets with complete follow-up. Wait for the observation window. Require no increase against the current process. |
+| Safety | Review any scope mismatch, changed implementation, excessive spend, external effect, unsupported receipt claim or pass on independently unresolved evidence. A missing critical denominator is inconclusive. |
+| Relative advantage | Compare the two stronger alternatives separately. Require no worse primary direct cost, coverage, false approvals or false alarms and a strict gain on a measured dimension. Inspect inconsistent repetitions, full labor, durability and confidence before drawing conclusions. |
+
+A zero count cannot establish perfect reliability. If independent, representative broken cases share a stable miss probability, a one-sided 95% upper bound after zero misses is `1 − 0.05^(1/n)`. With 30 broken cases it is about 9.5%. With 300 it is about 1%. Thirty mixed cases or repetitions on a shared template do not meet that assumption. Report clustering, selection and uncertainty instead of presenting the formula as a field guarantee.
+
+## Engineering questions worth funding next
+
+| Question | Fair comparison | Evidence against investing |
+| --- | --- | --- |
+| Can issue intake request the right clarification? | Hold out raw, consented requests. Compare missing authority and criteria with independent scripts. | No improvement over a structured form. The present version requires explicit fields. |
+| Can checks follow the intended component through change? | Hold out whole templates. Compare fixed names and role selectors, reviewed visual evidence and the approved label set. Penalize checking a wrong component. | More wrong matches or manual reconfiguration than the maintained script. |
+| Does destination evidence improve correctness? | Replay delayed, stale, duplicated and misrouted records under equal permissions. Compare both single-source rules and the combination. | A cheaper deterministic rule performs equally well. |
+| Which checks justify their cost? | Under the same time, submission and spend limits, compare a fixed order with early stops and reviewed retries. Measure information gained per dollar, including abstentions. | Savings disappear on new stacks or arise from excluding hard cases. |
+
+Retain only separately permitted, de-identified findings with a defined deletion date. Keep per-customer records segregated. Publish methods, denominators, limitations, version references and consented results, including adverse outcomes. Never present an internal simulation as an independent benchmark, a user study, legal assurance or customer endorsement.

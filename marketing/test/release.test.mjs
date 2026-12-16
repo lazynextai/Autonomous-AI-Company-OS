@@ -41,6 +41,11 @@ test('published comparison is reproducible from the observation rows and has no 
   assert.equal(b.unique_cases,34);
   assert.equal(new Set(b.one_run.map(x=>x.case)).size,34);
   assert.equal(b.repeats,3);
+  assert.equal(b.timing.attempts,b.repeats*b.unique_cases);
+  assert.ok(b.timing.p90_ms>=b.timing.median_ms && b.timing.median_ms>0);
+  assert.match(b.checker_revision,/^[a-f0-9]{40}$/);
+  assert.ok(get('benchmark.html').includes(b.checker_revision.slice(0,7)));
+  assert.doesNotMatch(get('benchmark.json'),/https?:|@|trace_id|access_token|\.invalid/);
   const grouped = kind => b.one_run.filter(r=>r.truth===kind);
   const bad=grouped('broken'), good=grouped('good'), ambiguous=grouped('unresolved').concat(grouped('out_of_scope'));
   assert.deepEqual([bad.length,good.length,ambiguous.length],[22,6,6]);
