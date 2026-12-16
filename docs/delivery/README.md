@@ -13,7 +13,7 @@ Follow the [local setup](../../README.md#start-with-a-disposable-agency) and run
 | `make company-demo` | Fresh in-memory OS schema, integrity, profile activation, rollback and empty outbound state |
 | `make delivery-demo` | A dropped submission, draft repair reference, changed preview, reacquired permission, independent inbox and simulated review |
 | `make release-demo` | One changed form, two regression paths, two releases and private handovers under `.delivery/`. |
-| `make delivery-drill` | 120 local proposals, paging, contention, restoration into an isolated copy, revocation and deletion |
+| `make delivery-drill` | 30 sequential and 120 burst proposals, paging, contention, replay refusal, restore, revocation, a missed sweep and cleanup |
 | `make delivery-benchmark` | Published fixture comparisons. The sibling scanner is included if its checkout exists. |
 | `make delivery-test` | Python integration and Node worker tests. Install the full project and test dependencies first. |
 | `make delivery-ui-test` | Local built dashboard, owner session, role limits, evidence, sign-off, export and erasure. Install `npm ci --prefix dashboard` first. |
