@@ -12,7 +12,7 @@ def walkthrough(log=print) -> dict:
     from playwright.sync_api import sync_playwright
 
     issue = "WEB-41"
-    with fixture("silent_drop") as f, sync_playwright() as api:
+    with fixture("silent_drop", stored=True) as f, sync_playwright() as api:
         operator, reviewer = f.client("operator"), f.client("reviewer")
         browser = launch(api)
 

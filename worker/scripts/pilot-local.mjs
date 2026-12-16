@@ -1,23 +1,25 @@
 // Private child process for the demo. The parent supplies only temporary,
 // in-memory fixture credentials on stdin. No production settings are read.
 import { createInterface } from "node:readline";
-import { pilot, roles } from "./pilot-runtime.mjs";
+import { inbox, pilot, roles } from "./pilot-runtime.mjs";
 
 const input = createInterface({ input: process.stdin, terminal: false });
 let runtime;
+let destination;
 try {
   for await (const line of input) {
     if (runtime) break;
-    const { origin, keys, limit, window } = JSON.parse(line);
+    const { origin, keys, limit, window, sink } = JSON.parse(line);
     if (!/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(origin)) throw Error("Loopback preview required.");
     runtime = await pilot({
       DELIVERY_PREVIEW_ORIGIN: origin, DELIVERY_RUN_LIMIT: String(limit ?? 20),
       DELIVERY_WINDOW_SECONDS: String(window ?? 1),
       ...Object.fromEntries(Object.entries(roles).map(([name, env]) => [env, keys[name]])),
     });
-    process.stdout.write(JSON.stringify({ url: runtime.url }) + "\n");
+    if (sink) destination = await inbox({ TEST_INBOX_READ_TOKEN: sink.reader, TEST_INBOX_WRITE_TOKEN: sink.writer });
+    process.stdout.write(JSON.stringify({ url: runtime.url, inbox: destination?.url }) + "\n");
   }
 } finally {
   input.close();
-  if (runtime) await runtime.close();
+  await Promise.all([runtime?.close(), destination?.close()]);
 }

@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl
 
-from .transport import Client, Stopped
+from .transport import Client, Stopped, request
 
 ROOT = Path(__file__).resolve().parents[1]
 PREVIEW_PATH = "/landing"
@@ -35,11 +35,19 @@ class Site:
     records: dict = field(default_factory=dict)
     inbox_online: bool = True
     sink_key: str = field(default_factory=lambda: secrets.token_hex(32), repr=False)
+    writer_key: str = field(default_factory=lambda: secrets.token_hex(32), repr=False)
+    destination_url: str | None = None
 
     def add(self, trace: str, destination="qa-list", release=None) -> None:
-        self.records.setdefault(trace, []).append({
+        row = {
             "id": secrets.token_hex(12), "destination": destination, "release": release or self.release,
-        })
+        }
+        if self.destination_url:
+            result = request(self.destination_url, "fixture", "/records", key=self.writer_key,
+                             data=json.dumps({"trace": trace, **row}).encode())
+            if result.status != 200 or result.json().get("saved") is not True:
+                raise Stopped("Test destination rejected this record.")
+        self.records.setdefault(trace, []).append(row)
 
     def receive(self, trace: str) -> None:
         self.observed_requests += 1
@@ -164,7 +172,10 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"([0-9a-f]{32})@lazynext\.invalid", fields[0][1])
         if not match:
             return self.answer(400, "")
-        site.receive(match[1])
+        try:
+            site.receive(match[1])
+        except Stopped:
+            return self.answer(503, "")
         return self.answer(200, page_html(site.scenario, after=True))
 
 
@@ -182,7 +193,7 @@ def server(site: Site, kind: str):
 
 
 @contextmanager
-def worker(preview: str, keys: dict, limit: int = 20):
+def worker(preview: str, keys: dict, limit: int = 20, sink: dict | None = None):
     node = shutil.which("node")
     if not node or not (ROOT / "worker/node_modules/miniflare").exists():
         raise Stopped("Install Node and run npm ci --prefix worker to use the local demo.")
@@ -192,7 +203,7 @@ def worker(preview: str, keys: dict, limit: int = 20):
         stdin=subprocess.PIPE, stdout=subprocess.PIPE,
     ) as child:
         try:
-            child.stdin.write(json.dumps({"origin": preview, "keys": keys, "limit": limit}) + "\n")
+            child.stdin.write(json.dumps({"origin": preview, "keys": keys, "limit": limit, "sink": sink}) + "\n")
             child.stdin.flush()
             with selectors.DefaultSelector() as events:
                 events.register(child.stdout, selectors.EVENT_READ)
@@ -201,7 +212,7 @@ def worker(preview: str, keys: dict, limit: int = 20):
             message = child.stdout.readline()
             if not message:
                 raise Stopped("Could not start the local worker.")
-            yield json.loads(message)["url"]
+            yield json.loads(message)
         finally:
             child.stdin.close()
             try:
@@ -232,11 +243,13 @@ class Fixture:
 
 
 @contextmanager
-def fixture(scenario="control", limit=20):
+def fixture(scenario="control", limit=20, *, stored=False):
     with ExitStack() as resources:
         site = Site(scenario=scenario)
         preview = resources.enter_context(server(site, "preview"))
-        inbox = resources.enter_context(server(site, "inbox"))
         keys = {role: secrets.token_hex(32) for role in ("browser", "operator", "reviewer", "receiver")}
-        control = resources.enter_context(worker(preview, keys, limit))
-        yield Fixture(site, preview, inbox, control, keys)
+        sink = {"reader": site.sink_key, "writer": site.writer_key} if stored else None
+        endpoints = resources.enter_context(worker(preview, keys, limit, sink))
+        site.destination_url = endpoints.get("inbox")
+        inbox = site.destination_url if stored else resources.enter_context(server(site, "inbox"))
+        yield Fixture(site, preview, inbox, endpoints["url"], keys)

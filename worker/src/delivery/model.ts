@@ -342,7 +342,7 @@ export function transition(
     t.repair = { reference: code(data.reference, "Draft repair"), release: run.release };
     return t;
   }
-  requireThat(now < run.expiresAt || (action === "receipts" && status === "accepted"), "Approval expired.", 410);
+  requireThat(now < run.expiresAt, "Approval expired.", 410);
   if (action === "claim") {
     only(data, "run");
     requireThat(status === "authorized" && data.run === run.id, "Claim is stale or already used.", 409);
