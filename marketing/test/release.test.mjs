@@ -1,4 +1,5 @@
 import test from "node:test";
+import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {pageNames, render, connectorCatalogue} from "../src/render.mjs";
@@ -75,4 +76,24 @@ test("connector catalogue distinguishes available read checks from actual proof"
   const doc=get("docs.html");
   for(const {id} of data.connectors) assert.ok(doc.includes("<code>"+id+"</code>"));
   assert.doesNotMatch(get("connectors.json"),/https?:|token|last_error|keystore|@|probe.ok/);
+});
+
+test("two identical confirmation panels do not imply the same destination",()=>{
+  const example=JSON.parse(get("routing.json"));
+  const [wrong, correct]=example.cases;
+  assert.equal(example.customers + example.reviewers,0);
+  assert.equal(example.same_visible_result,true);
+  assert.deepEqual(wrong.confirmation_images,correct.confirmation_images);
+  const image=readFileSync(new URL("../public/confirmation.png",import.meta.url));
+  assert.equal(createHash("sha256").update(image).digest("hex"),wrong.confirmation_images["390"]);
+  assert.deepEqual(example.cases.map(x=>x.status),["blocked","verified"]);
+  for(const item of example.cases){
+    assert.deepEqual(item.browser,["confirmed","confirmed"]);
+    assert.deepEqual(item.receipts.map(r=>r.width),[390,1280]);
+    for(const r of item.receipts){
+      assert.ok(r.available);
+      assert.deepEqual([r.matches,r.other],item===wrong?[0,1]:[1,0]);
+    }
+  }
+  assert.doesNotMatch(get("routing.json"),/@|https?:|trace|token|localhost/i);
 });

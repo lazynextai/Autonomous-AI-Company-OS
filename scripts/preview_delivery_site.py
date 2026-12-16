@@ -7,7 +7,7 @@ from pathlib import Path
 
 PUBLIC = Path(__file__).resolve().parents[1] / "marketing/public"
 PAGES = ("index", "sample", "pilot", "benchmark", "docs", "legal", "terms", "privacy", "pricing")
-ASSETS = ("sample.json", "benchmark.json", "connectors.json", "site.css", "site.js", "favicon.svg", "favicon.png")
+ASSETS = ("routing.json", "confirmation.png", "sample.json", "benchmark.json", "connectors.json", "site.css", "site.js", "favicon.svg", "favicon.png")
 
 
 def relocate(match):

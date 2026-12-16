@@ -32,7 +32,7 @@ def check(images: Path | None = None):
             page.on("pageerror", lambda error: failures.append(error.name))
             calls = []
 
-            def respond(route):
+            def respond(route, calls=calls):
                 request = route.request
                 url = urlsplit(request.url)
                 if url.hostname == "lazynext.com" and request.method == "GET":
@@ -66,6 +66,16 @@ def check(images: Path | None = None):
                     assert page.locator("#result").inner_text() == "Verified"
                     page.get_by_role("button", name="Original").click()
                     assert page.locator("#result").inner_text() == "Blocked"
+                    if path == "sample":
+                        detail = page.locator(".routing details")
+                        assert not detail.evaluate("el=>el.open")
+                        assert page.locator(".routing img").evaluate("el=>el.complete && el.naturalWidth===374")
+                        detail.locator("summary").focus()
+                        page.keyboard.press("Enter")
+                        assert detail.evaluate("el=>el.open")
+                        assert "different test list" in detail.inner_text()
+                        if images and width in [390,1440]:
+                            page.locator(".routing").screenshot(path=images / f"receipt-{width}.png")
                 elif path == "pilot":
                     assert "0 of 4" in page.locator("#fit").inner_text()
                     boxes = page.get_by_role("checkbox")

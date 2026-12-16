@@ -1,0 +1,17 @@
+# Reference demonstration only. Use a private service and disposable inbox.
+# The test owner separately supplies TEST_INBOX_WRITE_TOKEN.
+# Do not link a real mailing service, CRM or other business credentials.
+name = "lazynext-preview-replace"
+main = "src/preview-worker.ts"
+compatibility_date = "2025-10-01"
+workers_dev = false
+preview_urls = false
+
+[vars]
+PREVIEW_MODE = "isolated-test"
+PREVIEW_BUILD = "replace-with-pinned-version"
+PREVIEW_TEST_LIST = "replace-with-test-list"
+
+[[services]]
+binding = "TEST_INBOX"
+service = "replace-with-test-inbox-worker"

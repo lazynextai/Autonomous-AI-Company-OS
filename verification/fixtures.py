@@ -204,7 +204,7 @@ def server(site: Site, kind: str):
 
 
 @contextmanager
-def worker(preview: str, keys: dict, limit: int = 20, sink: dict | None = None):
+def worker(preview: str | None, keys: dict, limit: int = 20, sink: dict | None = None):
     node = shutil.which("node")
     if not node or not (ROOT / "worker/node_modules/miniflare").exists():
         raise Stopped("Install Node and run npm ci --prefix worker to use the local demo.")
@@ -264,3 +264,15 @@ def fixture(scenario="control", limit=20, *, stored=False):
         site.destination_url = endpoints.get("inbox")
         inbox = site.destination_url if stored else resources.enter_context(server(site, "inbox"))
         yield Fixture(site, preview, inbox, endpoints["url"], keys)
+
+@contextmanager
+def reference_fixture(mapping: str):
+    """Three real loopback handlers and two disposable databases."""
+    if mapping not in ("qa-list", "other-list"):
+        raise Stopped("Use one of the synthetic list names.")
+    site=Site()
+    keys={role:secrets.token_hex(32) for role in ("operator","browser","receiver","reviewer")}
+    sink={"reader": site.sink_key, "writer": site.writer_key, "reference": mapping}
+    with worker(None,keys,limit=1,sink=sink) as endpoints:
+        site.destination_url=endpoints["inbox"]
+        yield Fixture(site,endpoints["preview"],site.destination_url,endpoints["url"],keys)

@@ -102,6 +102,11 @@ a.tile:hover strong{text-decoration:underline;text-underline-offset:.18em}
 .reading section{padding-block:3rem}
 .reading h2,.included h2,.two h2{font-size:clamp(2rem,3vw,2.65rem)}
 .reading h3{margin-top:2rem}
+.routing{align-items:center}
+.routing figure{background:var(--muted);border-radius:var(--radius);padding:clamp(.7rem,3vw,2rem)}
+.routing img{display:block;margin:auto;border-radius:1rem;width:min(100%,374px);height:auto}
+.routing figcaption{color:var(--faded);font-size:.93rem;line-height:1.5;max-width:374px;margin:1rem auto 0}
+.routing h2,.routing p{margin-bottom:1rem}
 .reading details{margin-top:1.05rem}
 pre,code{font-family:var(--mono);font-size:.94em}
 pre{padding:1.45rem;overflow:auto;line-height:1.8}

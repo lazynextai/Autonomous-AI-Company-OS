@@ -14,6 +14,7 @@ Follow the [local setup](../../README.md#start-with-a-disposable-agency) and run
 | `make owner-demo` | [Owner-only install](owner-setup.md), isolated settings and a profile switch using disposable D1 and KV |
 | `make company-recovery` | Interrupted local upgrade, retry, digest comparison and disconnected restore |
 | `make delivery-demo` | A dropped submission, draft repair reference, changed preview, reacquired permission, independent inbox and simulated review |
+| `make preview-demo` | [Private preview adapter](preview-adapter.md), two visually identical confirmations and independent receipt checks |
 | `make release-demo` | One changed form, two regression paths, two releases and private handovers under `.delivery/`. |
 | `make delivery-drill` | 30 sequential and 120 burst proposals, paging, contention, replay refusal, restore, revocation, a missed sweep and cleanup |
 | `make delivery-benchmark` | Published fixture comparisons. The sibling scanner is included if its checkout exists. |
@@ -84,6 +85,8 @@ Use separate randomly generated 32-byte secrets encoded as 64 hexadecimal charac
 To verify setup, load **Release checks** as the owner. The screen must name exactly the agreed space, preview origin, destination and allowance. Test stop, expiry and deletion with disposable records first. Ensure a member session cannot read evidence, the runner cannot sign off, the observer cannot write a destination record, and an unavailable inbox yields unknown. Inspect the resulting audit and reconcile who can access the databases. Rehearse recovery on a disconnected copy. A local test passing does not verify the hosted deployment.
 
 ## 4. Instrument one preview
+
+For a worked example start with the [preview adapter](preview-adapter.md) and its two local mappings.
 
 For the sample proposal use `/landing`, form ID `newsletter`, label `Email` or `Work email`, button `Subscribe` and confirmation `Subscribed`. Use an immutable release ID from the build system such as a commit hash. Each preview response must carry `X-Lazynext-Preview: sandbox` and the exact `X-Lazynext-Release`. Reject a request for a mismatched release **before** writing. The browser sends those headers on the restricted preview transport. Never trust a client-chosen release value as proof of the server build.
 

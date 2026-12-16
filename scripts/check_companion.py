@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
+
 from verification.benchmark import AXE
 from verification.browser import launch
 
@@ -19,9 +20,9 @@ def check_drafts(browser, images):
         page.set_default_timeout(5000)
         unexpected = []
         errors = []
-        page.on("pageerror", lambda e: errors.append(e.name))
+        page.on("pageerror", lambda e, errors=errors: errors.append(e.name))
 
-        def local(route):
+        def local(route, unexpected=unexpected):
             request = route.request
             if request.url.startswith('file:') and request.method == 'GET':
                 return route.continue_()
@@ -71,7 +72,7 @@ def check(root: Path, images: Path | None):
             page.on("pageerror", lambda err: warnings.append(err.name))
             requests = []
 
-            def respond(route):
+            def respond(route, requests=requests):
                 req = route.request
                 path = urlsplit(req.url).path
                 if not req.url.startswith(prefix + "/") or path not in cases:
@@ -84,7 +85,7 @@ def check(root: Path, images: Path | None):
                         path = "/limited"
                 return route.fulfill(**cases[path])
 
-            def audit():
+            def audit(page=page, width=width):
                 assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth+1")
                 # Execute the locally pinned test engine in the page, including
                 # on the script-free report where the actual CSP blocks all scripts.

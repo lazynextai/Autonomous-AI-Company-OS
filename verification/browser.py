@@ -11,9 +11,9 @@ import re
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode, parse_qsl
+from urllib.parse import parse_qsl, urlencode
 
-from . import WIDTHS, RUNNER_VERSION
+from . import RUNNER_VERSION, WIDTHS
 from .transport import Client, Stopped, checksum, code, origin, request
 
 MAX_ASSETS = 12
@@ -212,8 +212,9 @@ class Probe:
             return "no_confirmation"
         return "confirmed"
 
-    def check(self, browser) -> dict[str, Any]:
-        from playwright.sync_api import Error, TimeoutError as BrowserTimeout
+    def check(self, browser, capture_fixture=None) -> dict[str, Any]:
+        from playwright.sync_api import Error
+        from playwright.sync_api import TimeoutError as BrowserTimeout
 
         context = browser.new_context(
             viewport={"width": self.pair["width"], "height": 844},
@@ -228,6 +229,8 @@ class Probe:
             page.on("popup", lambda popup: (self.stop("outside_scope"), popup.close()))
             page.on("download", lambda _: self.stop("outside_scope"))
             signal = self.interact(page, BrowserTimeout)
+            if self.mode == "fixture" and capture_fixture and signal == "confirmed" and not self.blocked:
+                capture_fixture(page, self.pair["width"])
         except Error:
             signal = "unavailable"
         finally:
@@ -238,13 +241,15 @@ class Probe:
         return {**self.details, "elapsedMs": min(elapsed, 120000), "signal": self.blocked or signal}
 
 
-def run_browser(client: Client, issue: str, preview: str, browser=None) -> dict:
+def run_browser(client: Client, issue: str, preview: str, browser=None, *, capture_fixture=None) -> dict:
+    if capture_fixture is not None and client.mode != "fixture":
+        raise Stopped("Images are available only for the disposable local example.")
     if browser is None:
         from playwright.sync_api import sync_playwright
         with sync_playwright() as api:
             instance = launch(api)
             try:
-                return run_browser(client, issue, preview, instance)
+                return run_browser(client, issue, preview, instance, capture_fixture=capture_fixture)
             finally:
                 instance.close()
     job = client.get("jobs", issue)
@@ -270,7 +275,7 @@ def run_browser(client: Client, issue: str, preview: str, browser=None) -> dict:
             observations.append({**pair, "signal": "unavailable", "labelIndex": None,
                                  "release": None, "fingerprint": None, "elapsedMs": 0})
         else:
-            observations.append(Probe(job, pair, client.mode, reserve).check(browser))
+            observations.append(Probe(job, pair, client.mode, reserve).check(browser, capture_fixture=capture_fixture))
     tool = {"runner": RUNNER_VERSION, "browser": "Chromium-" + browser.version}
     updated = client.post(issue, revision, "browser", {"run": run, "probes": observations, "tool": tool})
     return {"id": issue, "revision": updated["revision"], "release": job["release"],

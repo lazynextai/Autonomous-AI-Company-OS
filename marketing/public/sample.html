@@ -87,6 +87,24 @@
   <p class="measure">These checks cover one scripted task in two browser viewports. Production routing, spam filters, physical devices, screen reader usability, other forms and future releases remain untested.</p>
   <div class="actions"><a class="button" href="/pilot">Request a supervised pilot</a><a class="more" href="/benchmark">Compare six decision rules</a></div>
 </section>
+<section class="section two routing" aria-labelledby="routing">
+  <figure>
+    <img width="374" height="349" src="/confirmation.png" alt="The local newsletter preview displays Subscribed after a synthetic signup.">
+    <figcaption>Same confirmation in two separate test installations. Shown at 390 pixels.</figcaption>
+  </figure>
+  <div>
+    <p class="eyebrow">Another failure · Wrong destination</p>
+    <h2 id="routing">Would you close this ticket?</h2>
+    <p>Both forms saved a record and showed the same confirmation. We compared the confirmation images at 390 and 1280 pixels. Each pair was identical.</p>
+    <details>
+      <summary>Reveal the inbox results</summary>
+      <p><strong>First installation · Hold.</strong> At each width, one record reached a different test list. The intended list received none.</p>
+      <p><strong>Second installation · Review.</strong> At each width, the intended list received one record. No other list in the test inbox received a copy.</p>
+      <p>The destination check distinguished the two. This is a local rehearsal. No real account, customer or reviewer was involved.</p>
+    </details>
+    <a class="more" href="/routing.json">Inspect the counts and image hashes</a>
+  </div>
+</section>
 </main>
 <footer>
 <div class="wrap foot">
