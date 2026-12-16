@@ -87,7 +87,7 @@ def page_html(case: str, *, after=False) -> str:
         "removed_from_tab": 'tabindex="-1"', "aria_only": 'aria-label="Email"',
         "field_disabled": "disabled", "hidden_label": 'aria-label="Email"',
     }.get(case, "")
-    field += f'<input type="email" required id="{input_id}" name="email" {attrs}>'
+    field += f'<input type="email" autocomplete="email" required id="{input_id}" name="email" {attrs}>'
     if case == "ambiguous_field":
         field += '<label for="another">Email</label><input type="email" name="email" id="another">'
     if case == "extra_field":

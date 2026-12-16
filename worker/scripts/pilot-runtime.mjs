@@ -1,6 +1,8 @@
 // Local fixtures only. Never load .env, wrangler.toml or live bindings.
 import { randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
@@ -25,11 +27,20 @@ export async function pilot(settings = {}, { seed, database = "isolated-fixture"
     DELIVERY_REVIEWER: "review-1", DELIVERY_RUN_LIMIT: "20",
     ...Object.fromEntries(Object.values(roles).map(k => [k, generated()])), ...settings,
   };
-  const mf = new Miniflare(convertV4MiniflareOptions({
-    host: "127.0.0.1", port: 0, name: "delivery-fixture", modules: true, script,
-    compatibilityDate: "2025-10-01", bindings, d1Databases: { DELIVERY_DB: database },
-  }));
+  const storage = await mkdtemp(join(tmpdir(), "lazynext-delivery-"));
+  let mf;
+  const close = async () => {
+    try { await mf?.dispose(); }
+    finally { await rm(storage, { force: true, recursive: true }); }
+  };
   try {
+    mf = new Miniflare(convertV4MiniflareOptions({
+      host: "127.0.0.1", port: 0, name: "delivery-fixture", modules: true, script,
+      resourcePersistencePath: join(storage, "resources"),
+      isolatedResourcePersistencePath: join(storage, "isolated"),
+      resourceTmpPath: join(storage, "tmp"),
+      compatibilityDate: "2025-10-01", bindings, d1Databases: { DELIVERY_DB: database + "-" + generated().slice(0, 12) },
+    }));
     const db = await mf.getD1Database("DELIVERY_DB");
     const schema = await readFile(new URL("../../db/delivery/001_pilot.sql", import.meta.url), "utf8");
     for (const stmt of schema.replace(/^--.*$/gm, "").split(/;(?=\s*(?:CREATE|$))/).map(x => x.trim()).filter(Boolean)) {
@@ -38,7 +49,7 @@ export async function pilot(settings = {}, { seed, database = "isolated-fixture"
     if (seed) await seed(db);
     const url = (await mf.ready).origin;
     return {
-      url, mf, db, bindings, close: () => mf.dispose(),
+      url, mf, db, bindings, close,
       request(role, path, data, overrides = {}) {
         const token = bindings[roles[role]] ?? "invalid";
         return mf.dispatchFetch(url + "/delivery/" + path, {
@@ -49,7 +60,7 @@ export async function pilot(settings = {}, { seed, database = "isolated-fixture"
       },
     };
   } catch (error) {
-    await mf.dispose();
+    await close();
     throw error;
   }
 }
