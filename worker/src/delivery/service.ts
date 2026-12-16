@@ -115,7 +115,7 @@ function reviewDetails(t: Ticket, row: EventRow, now: number) {
   const { spec, run } = t;
   return {
     protocol: PROTOCOL, id: row.ticket, revision: row.revision, digest: row.digest, ...guidance(t, now),
-    scope: spec, run: run?.id, release: run?.release, reportedAt: run?.reportedAt, observedAt: run?.observedAt,
+    scope: spec, run: run?.id, release: run?.release, tool: run?.tool, reportedAt: run?.reportedAt, observedAt: run?.observedAt,
     expiresAt: run?.expiresAt, retainUntil: t.retainUntil, firstFailure: t.firstFailure,
     probes: run?.probes.map(({ width, browser, receipt }) => ({ width, browser, receipt })),
     repair: t.repair, review: t.review, reopenCount: t.reopenCount, lastAccepted: t.lastAccepted,

@@ -54,6 +54,7 @@ test("the observer cannot certify submissions which lack a one-time reservation"
   const started = transition(allowed, scope, "claim", { run }, start);
   const probes = started.run.probes.map(p => ({ ...p, signal: "confirmed", release: "r1",
     elapsedMs: 12, labelIndex: 0, fingerprint: "1".repeat(64) }));
-  assert.throws(() => transition(started, scope, "browser", { run, probes }, start), /evidence/);
+  const tool = { runner: "1.0.0", browser: "Chromium-151.0" };
+  assert.throws(() => transition(started, scope, "browser", { run, probes, tool }, start), /evidence/);
   assert.throws(() => transition(started, scope, "arm", { run, ...started.run.probes[0], release: "r2" }, start), /release/);
 });

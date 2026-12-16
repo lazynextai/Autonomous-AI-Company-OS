@@ -2,6 +2,16 @@
 
 PY := $(shell [ -x .venv/bin/python ] && echo .venv/bin/python || echo python3)
 
+.PHONY: demo delivery-demo delivery-test
+demo: delivery-demo
+
+delivery-demo:
+	PYTHONPATH=. $(PY) -m verification demo
+
+delivery-test:
+	PYTHONPATH=. $(PY) -m pytest tests/delivery
+	cd worker && node --test test/delivery*.test.mjs
+
 validate-env:
 	@echo "Validating .env and API keys..."
 	PYTHONPATH=. $(PY) scripts/validate_env.py

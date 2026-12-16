@@ -48,14 +48,15 @@ async function observed(p, id = "A") {
   const results = probes.map(({ trace, width }) => ({
     trace, width, release: job.release, labelIndex: 0, elapsedMs: 444, signal: "confirmed", fingerprint: "c".repeat(64),
   }));
-  const sendPage = data => send("browser", cmd("browser", revision, { run, probes: data }), 400);
+  const tool = { runner: "1.0.0", browser: "Chromium-151.0" };
+  const sendPage = data => send("browser", cmd("browser", revision, { run, tool, probes: data }), 400);
   await sendPage([results[0]]);
   await sendPage([results[0], { ...results[1], release: "old" }]);
   await sendPage([results[0], { ...results[1], fingerprint: null }]);
   await sendPage([results[0], { ...results[1], html: "<script>" }]);
-  await send("browser", cmd("browser", revision, { run, probes: results }));
+  await send("browser", cmd("browser", revision, { run, tool, probes: results }));
   const receipt = (patches = []) => ({ run, probes: probes.map((probe, i) =>
-    ({ ...probe, matches: 1, other: 0, available: true, ...patches[i] })) });
+    ({ ...probe, matches: 1, other: 0, available: true, digest: "a".repeat(64), ...patches[i] })) });
   return { receipt, send, run, job, probes };
 }
 
@@ -131,7 +132,7 @@ test("destination evidence, independent acceptance, history verification and a l
   await send("reviewer", cmd("accept", 6, decision), 409);
   await send("receiver", cmd("receipts", 6, receipt()), 409);
   await pause(1030);
-  const unavailable = receipt([{ available: false, matches: 0 }]);
+  const unavailable = receipt([{ available: false, matches: 0, digest: null }]);
   await send("receiver", cmd("receipts", 6, unavailable));
   const details = () => read(p.request("operator", "tickets/A"));
   assert.equal((await details()).status, "unknown");

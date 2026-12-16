@@ -1,0 +1,138 @@
+import copy
+
+import pytest
+
+from verification.browser import Probe, launch, run_browser
+from verification.demo import walkthrough
+from verification.fixtures import fixture
+from verification.receipts import inspect_events, observe
+from verification.report import decision, handover, private_file, verify
+from verification.transport import Stopped, origin
+
+
+def test_local_walkthrough_has_linked_consent_repair_retest_and_independent_review(tmp_path):
+    audit = walkthrough(lambda *_: None)
+    tickets = verify(audit, audit["head"])
+    assert tickets[6]["reason"] == "missing_receipt"
+    assert tickets[-1]["firstFailure"]["release"] == "build-101"
+    assert tickets[-1]["repair"] == {"release": "build-101", "reference": "draft-42"}
+    assert tickets[-1]["lastAccepted"]["release"] == "build-102"
+    assert tickets[-1]["costs"]["recordedRuns"] == 2
+    assert audit["events"][-1]["actor"] == "reviewer"
+    assert len({p["trace"] for t in tickets if t.get("run") for p in t["run"]["probes"]}) == 4
+    report = handover(audit)
+    assert "Synthetic walkthrough" in report
+    assert "0 correct" in report and "1 correct" in report
+    assert "127.0.0.1" not in report and "lazynext.invalid" not in report
+    assert all(p["trace"] not in report for t in tickets if t.get("run") for p in t["run"]["probes"])
+    target = tmp_path / "report.html"
+    private_file(target, report)
+    assert target.stat().st_mode & 0o077 == 0
+    with pytest.raises(FileExistsError):
+        private_file(target, "replacement")
+    for key in ("action", "actor", "request_hash", "previous_hash", "snapshot", "digest"):
+        changed = copy.deepcopy(audit)
+        changed["events"][2][key] = "edited"
+        with pytest.raises(Stopped):
+            verify(changed)
+    with pytest.raises(Stopped):
+        verify(audit, "a" * 64)
+    truncated = copy.deepcopy(audit)
+    truncated["events"].pop()
+    truncated["head"] = truncated["events"][-1]["digest"]
+    with pytest.raises(Stopped):
+        verify(truncated, audit["head"])
+
+
+@pytest.mark.parametrize("value", [
+    "http://example.com", "https://user@preview.example", "https://127.0.0.1",
+    "https://example.com/path", "https://example.com?client", "http://localhost:9999",
+])
+def test_unsafe_origins(value):
+    for mode in ("pilot", "fixture"):
+        with pytest.raises(Stopped):
+            origin(value, mode)
+
+
+def test_receipt_id_deduplication_preserves_wrong_destination_and_stale_version():
+    valid = {"id": "A", "destination": "test", "release": "r1"}
+    base = {"complete": True, "trace": "trace", "events": [valid, valid]}
+    result = inspect_events(base, "trace", "test", "r1")
+    assert result["matches"] == 1 and result["other"] == 0
+    records = [*base["events"], {**valid, "id": "B"}, {**valid, "release": "r0"}, {**valid, "destination": "x"}]
+    result = inspect_events({**base, "events": records}, "trace", "test", "r1")
+    assert result["matches"] == 2 and result["other"] == 2
+    for bad in [{"complete": False}, {"trace": "wrong"}, {"events": [dict(valid, email="unexpected")]}, {"events": None}]:
+        with pytest.raises(Stopped):
+            inspect_events({**base, **bad}, "trace", "test", "r1")
+
+
+def test_missing_observer_can_resume_without_new_contact_then_a_duplicate_reopens():
+    with fixture() as f:
+        f.site.inbox_online = False
+        issue = "qa-1"
+        f.propose(issue)
+        f.approve(issue, 1)
+        run_browser(f.client("browser"), issue, f.preview)
+        reviewer = f.client("reviewer")
+
+        def poll():
+            observe(f.client("receiver"), issue, f.inbox, f.site.sink_key, "qa-list")
+            return reviewer.get("review", issue)
+
+        initial = poll()
+        assert initial["status"] == "unknown"
+        f.site.inbox_online = True
+        good = poll()
+        assert good["status"] == "verified" and f.site.observed_requests == 2
+        with pytest.raises(Stopped):
+            decision(reviewer, issue, "accept", run=initial["run"], revision=initial["revision"],
+                     reviewer="review-1", reference="stale")
+        decision(reviewer, issue, "accept", run=good["run"], revision=good["revision"],
+                 reviewer="review-1", reference="reviewed")
+        f.site.add(next(iter(f.site.records)))
+        assert poll()["status"] == "reopened"
+        assert f.site.observed_requests == 2
+
+
+def test_redirect_scope_change_unexpected_data_and_ambiguous_controls_never_leave_the_preview():
+    from playwright.sync_api import sync_playwright
+    with fixture() as f, sync_playwright() as api:
+        browser = launch(api)
+        try:
+            for i, (case, expected) in enumerate([
+                ("redirect", "outside_scope"), ("external", "outside_scope"), ("extra_field", "outside_scope"),
+                ("ambiguous_field", "ambiguous"), ("wrong_form", "wrong_form"),
+                ("hidden_label", "missing_field"), ("duplicate_form", "ambiguous"),
+                ("contradictory_label", "missing_field"), ("wrong_order", "unreachable"),
+                ("removed_from_tab", "unreachable"), ("drift", "version_mismatch"),
+            ]):
+                issue = f"p{i}"
+                f.site.scenario = case
+                f.propose(issue)
+                f.approve(issue, 1)
+                if case == "drift":
+                    f.site.release = "changed"
+                result = run_browser(f.client("browser"), issue, f.preview, browser)
+                assert result["browser"][0] == expected
+                assert f.site.observed_requests == 0
+        finally:
+            browser.close()
+
+
+def test_revocation_between_page_and_submit_stops_the_test(monkeypatch):
+    with fixture() as f:
+        issue = "qa-stop"
+        f.propose(issue)
+        f.approve(issue, 1)
+        original = Probe.interact
+
+        def revoke(self, page, timeout):
+            f.client("operator").post(issue, 3, "revoke", {"reference": "stop-1"})
+            return original(self, page, timeout)
+
+        monkeypatch.setattr(Probe, "interact", revoke)
+        with pytest.raises(Stopped, match="410|409"):
+            run_browser(f.client("browser"), issue, f.preview)
+        assert f.site.observed_requests == 0
+        assert f.client("operator").get("tickets", issue)["status"] == "revoked"

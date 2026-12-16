@@ -1,0 +1,164 @@
+"""Verify an audit chain offline and create a redacted, self-contained handover."""
+from __future__ import annotations
+
+import html
+import json
+import os
+import secrets
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import PROTOCOL
+from .transport import Client, Stopped, checksum, code
+
+ORDER = ("space", "ticket", "revision", "operation", "action", "actor",
+         "at_ms", "retain_until", "request_hash", "previous_hash", "snapshot")
+
+
+def verify(document: dict, trusted_head: str | None = None) -> list[dict]:
+    previous, entries = "", []
+    try:
+        assert_fields = (document["protocol"] == PROTOCOL and 1 <= len(document["events"]) <= 501)
+        if not assert_fields:
+            raise ValueError
+        for number, event in enumerate(document["events"], 1):
+            if (set(event) != set(ORDER) | {"digest"} or event["space"] != document["space"]
+                    or event["ticket"] != document["id"] or event["revision"] != number
+                    or event["previous_hash"] != previous or not isinstance(event["snapshot"], str)):
+                raise ValueError
+            expected = checksum([event[name] for name in ORDER])
+            if not secrets.compare_digest(expected, event["digest"]):
+                raise ValueError
+            current = json.loads(event["snapshot"])
+            if (current["protocol"] != PROTOCOL or current["spec"]["space"] != event["space"]
+                    or current["retainUntil"] != event["retain_until"]
+                    or (entries and entries[0]["spec"] != current["spec"])):
+                raise ValueError
+            entries.append(current)
+            previous = expected
+        if not secrets.compare_digest(document["head"], previous):
+            raise ValueError
+        if trusted_head is not None and not secrets.compare_digest(previous, trusted_head):
+            raise ValueError
+        return entries
+    except (KeyError, ValueError, TypeError, AttributeError, RecursionError):
+        raise Stopped("Evidence chain or reference digest does not match.") from None
+
+
+def private_file(path: Path, value: str) -> None:
+    """Never overwrite an existing decision or silently expose a private record."""
+    data = value.encode()
+    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as out:
+        out.write(data)
+
+
+def decision(client: Client, issue: str, action: str, *, run: str, revision: int,
+             reviewer: str, reference: str) -> dict:
+    if action not in {"accept", "reject", "reopen"}:
+        raise Stopped("Unknown decision.")
+    ticket = client.get("review", issue)
+    if (ticket["run"] != run or ticket["revision"] != revision or ticket["scope"]["reviewer"] != reviewer
+            or ticket["status"] != ("accepted" if action == "reopen" else "verified")):
+        raise Stopped("The reviewed release, reviewer or decision state has changed.")
+    data = {"reference": code(reference)}
+    if action != "reopen":
+        data.update(run=run, reviewer=reviewer)
+    return client.post(issue, revision, action, data)
+
+
+def stamp(ms: int | None) -> str:
+    if not ms:
+        return "Pending"
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%d %b %Y, %H:%M:%S UTC")
+
+
+def esc(value) -> str:
+    return html.escape(str(value), quote=True)
+
+
+def human(value: str) -> str:
+    return esc(value.replace("_", " ").capitalize())
+
+
+def handover(document: dict, trusted_head: str | None = None) -> str:
+    entries = verify(document, trusted_head)
+    last = entries[-1]
+    spec = last["spec"]
+    synthetic = spec["mode"] == "fixture"
+    when = document["exportedAt"]
+    if not synthetic and last["retainUntil"] <= datetime.now(timezone.utc).timestamp() * 1000:
+        raise Stopped("This evidence is past its agreed retention date.")
+    runs = {}
+    for entry in entries:
+        if "run" in entry and entry["run"].get("startedAt"):
+            runs[entry["run"]["id"]] = entry
+    blocks = []
+    for n, attempt in enumerate(runs.values(), 1):
+        run = attempt["run"]
+        tool = run.get("tool", {})
+        rows = []
+        for p in run["probes"]:
+            b, r = p.get("browser", {}), p.get("receipt", {})
+            count = f'{r.get("matches")} correct · {r.get("other")} other' if r.get("available") else "Unknown"
+            key = "Pending"
+            if r.get("digest"):
+                key = esc(r["digest"][:12])
+            rows.append(f'<tr><th scope="row">{p["width"]} px</th><td>{human(b.get("signal","unobserved"))}</td>'
+                        f'<td>{esc(count)}</td><td><code>{key}</code></td></tr>')
+        label = "First check" if n == 1 else f"Recheck {n-1}"
+        blocks.append(f"""<section><p class="eyebrow">{label} · {esc(run["release"])}</p>
+          <h2>{human(attempt['status'])} <span>· {human(attempt['reason'])}</span></h2>
+          <div tabindex="0" role="region" aria-label="Observations for check {n}"><table>
+          <thead><tr><th>Width</th><th>Browser</th><th>Test records</th><th>Receipt hash</th></tr></thead>
+          <tbody>{''.join(rows)}</tbody></table></div>
+          <p>Release permission <b>{esc(run["permission"])}</b> · {stamp(run.get('authorizedAt'))} to {stamp(run.get("expiresAt"))}</p>
+          <p>Browser report {stamp(run.get("reportedAt"))} · Inbox observation {stamp(run.get("observedAt"))}</p>
+          <p>{esc(tool.get("browser", "No browser result"))} · Runner {esc(tool.get("runner","unknown"))}
+          · {spec['windowSeconds']} s observation window</p></section>""")
+    stamp_label = "Synthetic walkthrough" if synthetic else "Private review copy"
+    note = ("All checks, records, repair references and reviewer decisions here are simulated. No customer or payment was involved."
+            if synthetic else "This snapshot covers one approved preview. Check the latest revision and permissions before acting.")
+    decision_record = last.get("review") or {}
+    reference = decision_record.get("reference", "Pending")
+    repair = last.get("repair") or {}
+    site = "Local preview" if synthetic else spec["origin"]
+    status = last["status"]
+    if status in ("verified", "authorized", "awaiting", "running") and when >= last.get("run", {}).get("expiresAt", when + 1):
+        status = "expired"
+    title = f'{esc(spec["task"])} · {human(spec["kind"])}'
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>{title} | Lazynext verification</title><style>{STYLE}</style></head><body>
+<main><header><strong>Lazynext</strong><span>{stamp_label}</span></header>
+<p class="eyebrow">{stamp_label} · {esc(document["id"])}</p><h1>{title}</h1>
+<p class="lead">{note}</p>
+<section class="tint"><h2>{human(status)} at export</h2><p>{esc(site)}{esc(spec["path"])} · {esc(spec["form"])} → {esc(spec["destination"])}</p>
+<p>Use Tab and Enter with {esc(" or ".join(spec["labels"]))} and {esc(spec["button"])}.
+See “{esc(spec["confirmation"])}” and one new record in the agreed test destination at each width.</p>
+<p>Designated reviewer <b>{esc(spec["reviewer"])}</b> · Latest decision reference <b>{esc(reference)}</b> ·
+Draft repair <b>{esc(repair.get("reference","None"))}</b></p></section>
+{''.join(blocks) or '<p>No submitted check yet.</p>'}
+<section><h2>What still needs review</h2><p>Confirm the change with the release owner. Check related journeys, assistive technology,
+messages and any processing after the observation window. A receipt hash identifies the observed set of test records.
+This check covers one path, one browser engine and two widths. It cannot establish accessibility conformance,
+production delivery, a sale or conversion.</p><p>Stop on any unexplained external effect. Reconcile the original test
+record before trying again. Only a designated reviewer can sign off.</p></section>
+<footer><p>Captured {stamp(when)} · Delete by {stamp(last["retainUntil"])}</p>
+<p>Protocol {PROTOCOL} · Revision {len(entries)} · {esc(spec["space"])}</p>
+<p>Export digest <code>{esc(document["head"])}</code></p></footer></main></body></html>"""
+
+
+STYLE = """
+*{box-sizing:border-box}body{margin:0;background:#f7f8f5;color:#142824;font:16px/1.58 system-ui,sans-serif}
+main{max-width:920px;margin:auto;padding:32px clamp(16px,5vw,58px) 64px}header{display:flex;gap:1em;justify-content:space-between;
+align-items:center;padding:8px 0 20px;border-bottom:1px solid #baccc6;margin-bottom:44px}header strong{font-size:22px;letter-spacing:-.06em}
+h1,h2{line-height:1.16;letter-spacing:-.04em;overflow-wrap:anywhere}h1{font-size:clamp(36px,6vw,60px);margin:0 0 18px}
+h2{font-size:clamp(24px,3.4vw,32px);margin:4px 0 20px}h2 span,header span{color:#42665d}p{margin:10px 0;overflow-wrap:anywhere}
+.lead{font-size:19px;margin-bottom:32px}.eyebrow{color:#146049;font-size:12px;font-weight:750;text-transform:uppercase;letter-spacing:.12em}
+section{background:#fff;border:1px solid #cedbd5;padding:clamp(16px,4vw,32px);border-radius:16px;margin:18px 0;break-inside:avoid}
+section.tint{background:#e0f1e6;border-color:#a8cdb7}div{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;
+font-size:15px;min-width:480px;margin-bottom:20px}td,th{border-bottom:1px solid #d8e4df;padding:12px 8px 12px 0}th{font-weight:660}
+footer{font-size:14px;margin-top:28px;color:#405b53}code{font-size:.9em}footer code{overflow-wrap:anywhere}
+@media print{main{padding:0}section{border-radius:0}body{background:white;font-size:11pt}div{overflow:visible}}
+"""

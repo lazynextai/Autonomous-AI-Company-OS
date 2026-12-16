@@ -93,7 +93,7 @@ export interface PageCheck {
   // Computed only from approved controls, never raw HTML, screenshots or lead data.
   fingerprint: string | null;
 }
-export interface Receipt { available: boolean; matches: number; other: number }
+export interface Receipt { available: boolean; matches: number; other: number; digest: string | null }
 export interface Probe {
   width: number;
   trace: string;
@@ -112,6 +112,7 @@ export interface Run {
   startedAt?: number;
   leaseUntil?: number;
   reportedAt?: number;
+  tool?: { runner: string; browser: string };
   observeAfter?: number;
   observedAt?: number;
   resolvedBy?: string;
@@ -189,8 +190,14 @@ function rowsFor(run: Run, data: Payload, update: (p: Probe, row: Payload) => vo
 }
 
 function browserResult(t: Ticket, run: Run, data: Payload, now: number) {
-  only(data, "run", "probes");
+  only(data, "run", "probes", "tool");
   requireThat(t.status === "running" && run.id === data.run, "No matching browser claim.", 409);
+  const tool = object(data.tool);
+  only(tool, "runner", "browser");
+  requireThat(typeof tool.runner === "string" && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(tool.runner)
+    && typeof tool.browser === "string" && /^Chromium-\d{1,4}(?:\.\d{1,8}){1,4}$/.test(tool.browser),
+    "Browser and runner versions required.");
+  run.tool = { runner: tool.runner, browser: tool.browser };
   rowsFor(run, data, (probe, row) => {
     only(row, "width", "trace", "signal", "elapsedMs", "release", "labelIndex", "fingerprint");
     const signal = choice(row.signal, browserStates, "browser result");
@@ -217,15 +224,19 @@ function receiverResult(t: Ticket, run: Run, data: Payload, now: number) {
   const previouslyVerified = t.status === "verified" || t.status === "accepted";
   const before = JSON.stringify(run.probes);
   rowsFor(run, data, (probe, row) => {
-    only(row, "width", "trace", "available", "matches", "other");
+    only(row, "width", "trace", "available", "matches", "other", "digest");
     requireThat(typeof row.available === "boolean", "Receipt availability required.");
     const matches = integer(row.matches, 0, 10000, "Matching events");
     const other = integer(row.other, 0, 10000, "Unexpected events");
     requireThat(row.available || (matches === 0 && other === 0), "Unavailable observations cannot assert counts.");
+    const digest = row.digest;
+    requireThat((row.available && typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest)) ||
+      (!row.available && digest === null), "A digest of the observed event identifiers is required.");
     // Monotone evidence. A later empty poll cannot remove an observed duplicate.
     const old = probe.receipt;
     if (!old?.available || row.available) {
-      probe.receipt = { available: row.available, matches: Math.max(old?.matches ?? 0, matches), other: Math.max(old?.other ?? 0, other) };
+      requireThat(!old?.available || (matches >= old.matches && other >= old.other), "Observation went backwards.", 409);
+      probe.receipt = { available: row.available, matches, other, digest };
     }
   });
   requireThat(before !== JSON.stringify(run.probes), "No additional receipt evidence.", 409);
