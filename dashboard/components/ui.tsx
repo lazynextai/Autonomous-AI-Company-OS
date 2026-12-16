@@ -90,7 +90,7 @@ export function StatusBadge({ status }: { status: string }) {
     <span
       className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${cls}`}
     >
-      {status.replace(/_/g, " ")}
+      {status === "escalated" ? "Needs review" : status.replace(/_/g, " ")}
     </span>
   );
 }
