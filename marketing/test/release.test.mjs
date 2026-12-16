@@ -39,8 +39,8 @@ test('the public sample includes a blocker, verified retest and explicit unknown
 test('published comparison is reproducible from the observation rows and has no client counts', () => {
   const b = JSON.parse(get('benchmark.json'));
   assert.equal(b.external_clients+b.human_reviews,0);
-  assert.equal(b.unique_cases,34);
-  assert.equal(new Set(b.one_run.map(x=>x.case)).size,34);
+  assert.equal(b.unique_cases,45);
+  assert.equal(new Set(b.one_run.map(x=>x.case)).size,45);
   assert.equal(b.repeats,3);
   assert.equal(b.timing.attempts,b.repeats*b.unique_cases);
   assert.ok(b.timing.p90_ms>=b.timing.median_ms && b.timing.median_ms>0);
@@ -49,7 +49,7 @@ test('published comparison is reproducible from the observation rows and has no 
   assert.doesNotMatch(get('benchmark.json'),/https?:|@|trace_id|access_token|\.invalid/);
   const grouped = kind => b.one_run.filter(r=>r.truth===kind);
   const bad=grouped('broken'), good=grouped('good'), ambiguous=grouped('unresolved').concat(grouped('out_of_scope'));
-  assert.deepEqual([bad.length,good.length,ambiguous.length],[22,6,6]);
+  assert.deepEqual([bad.length,good.length,ambiguous.length],[27,8,10]);
   for (const [method,metrics] of Object.entries(b.counts_per_run)) {
     const check = (rows,decision) => [rows.filter(r=>r.decision[method]===decision).length,rows.length];
     assert.deepEqual(check(bad,'verified'),metrics.false_approval);
@@ -58,7 +58,20 @@ test('published comparison is reproducible from the observation rows and has no 
     assert.deepEqual(check(b.one_run,'unknown'),metrics.unknown_all);
   }
   assert.deepEqual(b.counts_per_run.fixed_ui_axe_receipt,b.counts_per_run.journey);
-  assert.match(get('benchmark.html'), /tied the release check/);
+  const html = get('benchmark.html');
+  assert.match(html, /tied the release check/);
+  assert.doesNotMatch(html, /\{\{count-/);
+  assert.ok(html.includes(`all ${b.timing.attempts} attempts`));
+  for (const n of [bad.length,good.length,b.unique_cases,ambiguous.length]) {
+    assert.ok(html.includes(`out of ${n}</th>`));
+  }
+  assert.equal(b.runner,JSON.parse(get('sample.json')).runner);
+  const limited = b.one_run.filter(r=>r.truth==='out_of_scope');
+  assert.ok(limited.every(r=>r.submissions===0));
+  const inspect = name=>b.one_run.find(r=>r.case===name).decision.journey;
+  assert.equal(inspect('transparent_form'),'blocked');
+  assert.equal(inspect('covered_form'),'unknown');
+  assert.equal(inspect('below_fold'),'verified');
 });
 
 test('opaque status and commits cannot be presented as verified uptime or deployment', () => {

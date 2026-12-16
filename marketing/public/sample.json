@@ -6,7 +6,7 @@
   "form": "Newsletter signup",
   "windowSeconds": 1,
   "browser": "Chromium-159.0.8154.59",
-  "runner": "1.0.0",
+  "runner": "1.1.0",
   "original": {
     "release": "build-101",
     "result": "blocked",

@@ -15,6 +15,8 @@ const steps: Record<string, [string, string]> = {
   ambiguous: ["Several matching controls", "Give the intended form and control distinct accessible names. Do not guess which one to submit."],
   unreachable: ["Keyboard path blocked", "Restore logical Tab order and native input and button behavior."],
   disabled: ["Submit stayed disabled", "Check validation with a valid test address. Make the submit control reachable after input."],
+  hidden_control: ["Control hidden", "Restore the visible label and controls, including the opacity of their parent elements."],
+  visibility_unknown: ["Visibility needs review", "Check for overlays, clipping or an offscreen control at this width. Confirm what a keyboard user can see."],
   no_confirmation: ["Confirmation missing", "Check the receipt before retrying. Show a clear status message when the signup succeeds."],
   version_mismatch: ["Release could not be confirmed", "Check the preview release header. Ask for approval again if the build changed."],
   outside_scope: ["Unexpected external request", "Pause the pilot. Review the preview’s connections with its owner before another run."],

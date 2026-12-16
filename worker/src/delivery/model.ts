@@ -83,7 +83,7 @@ function specification(b: Payload, scope: Scope): Spec {
 }
 
 const browserStates = ["confirmed", "missing_form", "wrong_form", "missing_field", "ambiguous",
-  "unreachable", "disabled", "no_confirmation", "version_mismatch", "outside_scope", "unavailable"] as const;
+  "unreachable", "disabled", "hidden_control", "visibility_unknown", "no_confirmation", "version_mismatch", "outside_scope", "unavailable"] as const;
 type Signal = typeof browserStates[number];
 export interface PageCheck {
   signal: Signal;
@@ -161,7 +161,7 @@ export function verdict(p: Probe, release: string): string {
   if (!p.receipt?.available) return "receipt_unknown";
   return p.receipt.matches === 1 ? "pass" : "missing_receipt";
 }
-const inconclusive = new Set(["receipt_unknown", "unobserved", "unavailable", "version_mismatch", "outside_scope"]);
+const inconclusive = new Set(["receipt_unknown", "unobserved", "unavailable", "version_mismatch", "outside_scope", "visibility_unknown"]);
 export function evaluate(probes: Probe[], release: string): { status: "blocked" | "unknown" | "verified"; reason: string } {
   const values = probes.map(p => verdict(p, release));
   const failure = values.find(s => s !== "pass" && !inconclusive.has(s));

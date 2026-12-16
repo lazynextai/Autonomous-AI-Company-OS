@@ -71,6 +71,22 @@ def page_html(case: str, *, after=False) -> str:
             'label,input,button{display:block;font:inherit} input,button{margin:.5rem 0 1rem;'
             'padding:.4rem .65rem}input{max-width:90%}button{background:#18493b;color:white}'
             ':focus{outline:3px solid #2053af}</style><main><h1>Field notes</h1>')
+    # New cases from a separate review of visually hidden confirmations.
+    # Keep them reproducible on local copies with no outside assets.
+    style = {
+        "transparent_label": "label{opacity:0}",
+        "transparent_field": "input{opacity:0}",
+        "transparent_button": "button{opacity:0}",
+        "transparent_form": "form{opacity:0}",
+        "transparent_confirmation": "[role=status]{opacity:0}",
+        "offscreen_confirmation": "[role=status]{position:fixed;left:-5000px}",
+        "covered_form": 'main:after{content:"Loading";position:fixed;inset:0;background:white;z-index:50}',
+        "covered_confirmation": 'main:after{content:"Loading";position:fixed;inset:0;background:white;z-index:50}' if after else "",
+        "below_fold": "form{margin-top:1100px}",
+        "compact_label": "label{display:inline}",
+    }.get(case)
+    if style:
+        head = head.replace("</style>", style + "</style>")
     if after:
         return (head + '<p role="status">' + ("Processing" if case == "no_confirmation" else "Subscribed")
                 + "</p></main></html>")
@@ -112,6 +128,17 @@ def page_html(case: str, *, after=False) -> str:
         submit = '<button type="submit" tabindex="1">Subscribe</button>'
     target = "/_lazynext/submit/" + ("other" if case == "wrong_form" else "newsletter")
     form = f'<form id="newsletter" method="post" action="{target}">{field}{submit}</form>'
+    if case == "background_form":
+        # A JS application using fetch and a local success message is a
+        # different protocol from the agreed full-page native submission.
+        form += '''<script>
+          document.querySelector("form").onsubmit = async event => {
+            event.preventDefault()
+            await fetch(event.target.action, {method: "POST",
+              body: new URLSearchParams(new FormData(event.target))})
+            document.querySelector("main").innerHTML = '<p role="status">Subscribed</p>'
+          }
+        </script>'''
     if case == "duplicate_form":
         form += form
     if case == "new_layout":

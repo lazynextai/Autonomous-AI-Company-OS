@@ -17,7 +17,7 @@ const allowed = transition(proposed, scope, "authorize", approval, start);
 
 test("only one receipt and a confirmed control at both widths permit a positive result", () => {
   const states = [];
-  for (const signal of ["confirmed", "version_mismatch", "outside_scope", "missing_field", "unavailable", "no_confirmation"]) {
+  for (const signal of ["confirmed", "version_mismatch", "outside_scope", "missing_field", "unavailable", "hidden_control", "visibility_unknown", "no_confirmation"]) {
     for (const r of [null, [0,0], [1,0], [1,1], [2,0], [0,1], [2,3]]) {
       const browser = { signal, release: "r1" };
       const receipt = { available: Boolean(r), matches: r?.[0] ?? 0, other: r?.[1] ?? 0 };

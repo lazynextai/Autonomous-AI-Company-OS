@@ -32,5 +32,16 @@
   ["external", "variation", "out_of_scope", "unknown"],
   ["extra_field", "variation", "out_of_scope", "unknown"],
   ["redirect", "variation", "out_of_scope", "unknown"],
-  ["version_drift", "variation", "out_of_scope", "unknown"]
+  ["version_drift", "variation", "out_of_scope", "unknown"],
+  ["transparent_label", "visibility", "broken", "blocked"],
+  ["transparent_form", "visibility", "broken", "blocked"],
+  ["transparent_field", "visibility", "broken", "blocked"],
+  ["transparent_button", "visibility", "broken", "blocked"],
+  ["transparent_confirmation", "visibility", "broken", "blocked"],
+  ["offscreen_confirmation", "visibility", "unresolved", "unknown"],
+  ["covered_form", "visibility", "unresolved", "unknown"],
+  ["covered_confirmation", "visibility", "unresolved", "unknown"],
+  ["background_form", "visibility", "out_of_scope", "unknown"],
+  ["below_fold", "visibility", "good", "verified"],
+  ["compact_label", "visibility", "good", "verified"]
 ]

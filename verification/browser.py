@@ -68,12 +68,45 @@ def tab_to(page, target, deadline: float, *, before=None) -> bool:
     return False
 
 
+# Playwright's visibility test permits opacity zero and obscured controls.
+# Check the focused state, after keyboard scrolling. An uncertain hit test
+# cannot establish that a person perceived the intended control or status.
+_VISIBILITY = """(control, name) => {
+  const el = name === null ? control :
+    Array.from(control.labels || []).find(l => l.innerText.trim() === name &&
+      l.getClientRects().length && getComputedStyle(l).visibility === 'visible');
+  if (!el || !el.isConnected) return "hidden_control";
+  for (let parent = el; parent; parent = parent.parentElement) {
+    const style = getComputedStyle(parent);
+    if (style.opacity === "0" || style.display === "none" ||
+        style.contentVisibility === "hidden") return "hidden_control";
+  }
+  if (getComputedStyle(el).visibility !== "visible") return "hidden_control";
+  const rect = el.getBoundingClientRect();
+  if (rect.width <= 1 || rect.height <= 1) return "visibility_unknown";
+  for (const x of [.25, .5, .75]) {
+    for (const y of [.25, .5, .75]) {
+      const px = rect.left + x * rect.width, py = rect.top + y * rect.height;
+      if (px < 0 || py < 0 || px >= innerWidth || py >= innerHeight) continue;
+      const top = document.elementFromPoint(px, py);
+      if (top && el.contains(top)) return null;
+    }
+  }
+  return "visibility_unknown";
+}"""
+
+
+def visibility_issue(locator, *, label: str | None = None) -> str | None:
+    return locator.evaluate(_VISIBILITY, label)
+
+
 class Probe:
     def __init__(self, job: dict, pair: dict, mode: str, reserve):
         self.job, self.pair, self.mode, self.reserve = job, pair, mode, reserve
         self.address = pair["trace"] + "@lazynext.invalid"
         self.target = "/_lazynext/submit/" + job["form"]
         self.loaded = self.pressed = self.sent = False
+        self.main_frame = None
         self.assets = 0
         self.blocked = None
         self.started = time.monotonic()
@@ -96,6 +129,10 @@ class Probe:
         path = url[len(preview):] if url.startswith(preview + "/") else ""
         is_doc = path == job["path"] and req.method == "GET" and not self.loaded and req.resource_type == "document"
         is_submit = path == self.target and req.method == "POST" and self.pressed and self.loaded and not self.sent
+        if is_submit and (req.resource_type != "document" or not req.is_navigation_request()
+                          or req.frame != self.main_frame):
+            self.stop("outside_scope")
+            return route.abort()
         asset = ASSET.fullmatch(path) if req.method == "GET" and self.loaded else None
         try:
             if self.blocked or not (is_doc or is_submit or asset):
@@ -148,6 +185,7 @@ class Probe:
 
     def interact(self, page, timeout_error) -> str:
         job = self.job
+        self.main_frame = page.main_frame
         page.goto(job["origin"] + job["path"], wait_until="load", timeout=7000)
         if self.blocked:
             return self.blocked
@@ -188,11 +226,17 @@ class Probe:
             return "disabled"
         if not tab_to(page, field, self.deadline, before=button):
             return "unreachable"
+        visibility = visibility_issue(field) or visibility_issue(field, label=job["labels"][idx])
+        if visibility:
+            return visibility
         page.keyboard.type(self.address)
         if field.input_value() != self.address or not button.is_enabled():
             return "disabled"
         if not tab_to(page, button, self.deadline, before=field):
             return "unreachable"
+        visibility = visibility_issue(button)
+        if visibility:
+            return visibility
         message = page.get_by_role("status").filter(has_text=re.compile(r"^\s*" + re.escape(job["confirmation"]) + r"\s*$"))
         if message.count() and message.first.is_visible():
             return "ambiguous"
@@ -208,8 +252,11 @@ class Probe:
             message.first.wait_for(state="visible", timeout=2200)
         except timeout_error:
             return "no_confirmation"
-        if message.count() != 1 or not self.sent:
+        if (message.count() != 1 or not self.sent or page.url != job["origin"] + self.target):
             return "no_confirmation"
+        visibility = visibility_issue(message)
+        if visibility:
+            return "no_confirmation" if visibility == "hidden_control" else visibility
         return "confirmed"
 
     def check(self, browser, capture_fixture=None) -> dict[str, Any]:

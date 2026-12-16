@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from . import WIDTHS
-from .browser import launch, tab_to
+from .browser import launch, tab_to, visibility_issue
 from .transport import Stopped, checksum, code
 
 
@@ -40,8 +40,13 @@ def inspect_copy(browser, html: str, form_id: str, label: str, button: str) -> d
             observed = "ambiguous_or_missing"
             if form.count() == box.count() == send.count() == 1 and box.is_visible() and send.is_visible():
                 deadline = time.monotonic() + 6
-                reachable = tab_to(page, box, deadline, before=send) and tab_to(page, send, deadline, before=box)
-                observed = "controls_reachable" if reachable else "review_tab_order"
+                observed = "review_tab_order"
+                if tab_to(page, box, deadline, before=send):
+                    visibility = visibility_issue(box) or visibility_issue(box, label=label)
+                    if visibility:
+                        observed = visibility
+                    elif tab_to(page, send, deadline, before=box):
+                        observed = visibility_issue(send) or "controls_reachable"
         except Error:
             observed = "unknown"
         finally:

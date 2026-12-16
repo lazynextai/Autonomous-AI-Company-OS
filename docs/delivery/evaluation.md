@@ -18,20 +18,26 @@ Use fresh paths. Omit the companion and snapshot options for a private run witho
 
 ### Results from one repetition
 
-| Decision rule | Broken passed / 22 | Working blocked / 6 | Unknown / 34 | Unsupported passes / 6 |
+| Decision rule | Broken passed / 27 | Working blocked / 8 | Unknown / 45 | Unsupported passes / 10 |
 | --- | ---: | ---: | ---: | ---: |
-| Keyboard path and page confirmation | 4 | 0 | 4 | 2 |
-| Destination count alone | 1 | 0 | 2 | 0 |
-| No axe violation on static copies | 20 | 0 | 0 | 6 |
-| No substantial static score drop against the control | 21 | 0 | 0 | 6 |
-| Combined browser, axe and receipt rule | 0 | 0 | 6 | 0 |
-| Guarded journey | 0 | 0 | 6 | 0 |
+| Keyboard path and page confirmation | 4 | 0 | 8 | 2 |
+| Destination count alone | 2 | 0 | 2 | 2 |
+| No axe violation on static copies | 25 | 0 | 0 | 10 |
+| No substantial static score drop against the control | 26 | 0 | 0 | 10 |
+| Combined browser, axe and receipt rule | 0 | 0 | 10 | 0 |
+| Guarded journey | 0 | 0 | 10 | 0 |
 
-The 34 cases include 22 known failures, six working examples, two unresolved observations and four outside the approved scope. Repeating each three times gave 102 attempts. The comparisons use **the same underlying observations**. They do not measure independently authored alternatives. Static tools measure other things. They cannot inspect the receipt from a saved HTML document. Treating a clean result as permission to close the ticket is the decision rule being tested.
+The 45 cases include 27 known failures, eight working examples, five unresolved observations and five outside the approved scope. Repeating each three times gave 135 attempts. The comparisons use **the same underlying observations**. They do not measure independently authored alternatives. Static tools measure other things. They cannot inspect a receipt from a saved HTML document. The decision being evaluated is whether to close a ticket solely because that check was clean.
 
-In the published run Chromium 159.0.8154.59 and axe-core 4.14.1 were used at widths 390 and 1280. The median guarded journey took 1,384 ms and the nearest-rank p90 was 1,534 ms over 102 attempts. This includes the synthetic observation delay and excludes process setup and static baselines. These timings do not measure host capacity, client response times, reviewer savings, uptime, unit cost or end-to-end release latency. A production observer has a different window. No separate withheld set was used.
+In the published run runner 1.1.0 used Chromium 159.0.8154.59 and axe-core 4.14.1 at widths 390 and 1280. The median guarded journey took 1,444 ms and the nearest-rank p90 was 1,589 ms over 135 attempts. This includes the synthetic observation delay and excludes process setup and static baselines. These timings do not measure host capacity, client response times, reviewer savings, uptime, unit cost or end-to-end release latency. A production observer has a different window. No separate withheld set was used.
 
-Inspect `silent_drop` beside `control`. Both show confirmation. One lacks the expected record. Inspect `no_confirmation` to see why a receipt alone is insufficient. Other cases include changed markup, renamed labels, wrong destinations, duplicate events, delayed evidence, data outside the allowed shape and release drift. The first decision for a delay stays uncertain. No submission is allowed on the four out-of-scope fixtures.
+Inspect `silent_drop` beside `control`. Both show confirmation. One lacks the expected record. Inspect `no_confirmation` to see why a receipt alone is insufficient. Other cases include changed markup, renamed labels, wrong destinations, duplicate events, delayed evidence, data outside the allowed shape and release drift. The first decision for a delay stays uncertain. No submission is allowed on the five out-of-scope fixtures.
+
+### A failure in our own verifier
+
+The original 34 examples missed an important behavior. A page can have focusable controls, a status element and a valid test receipt while the intended content is invisible. We ran an additional 11 examples through runner 1.0.0 before making the fix. It approved four known failures, three cases requiring manual visibility review and one unsupported submission. The failures were a transparent form, field, button and confirmation. A transparent label was already blocked. Both working controls passed.
+
+Runner 1.1.0 checks for zero opacity on the control and its ancestors, verifies in-viewport visibility after keyboard focus and inspects the newly navigated confirmation. It refuses a background request masquerading as the contracted native form submission. Possible occlusion and offscreen content remain unknown. The two new working examples cover a compact label and a form below the fold. The same improved browser observations are available to the checklist and the guarded journey. Treat these cases as regression tests chosen after inspecting the original method. An overlay that allows pointer events through, very faint text or an inaccessible focus indicator can still require a human reviewer.
 
 ## Field experiment before making an advantage claim
 

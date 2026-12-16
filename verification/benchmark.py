@@ -77,7 +77,7 @@ def rules(checks, axe, static):
     )
     violations = any(a["violations"] for a in axe.values())
     discovery = any(
-        p["browser"]["signal"] in ("unavailable", "outside_scope", "version_mismatch")
+        p["browser"]["signal"] in ("unavailable", "outside_scope", "version_mismatch", "visibility_unknown")
         for p in checks
     )
     simple = (

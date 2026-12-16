@@ -60,7 +60,9 @@ def test_snapshot_repeats_controlled_fields_only():
         lambda data: data["rows"].pop(),
         lambda data: data["rows"][0].update(attempt=2),
         lambda data: data["rows"][0]["static"].update(score=20),
-        lambda data: data["rows"][-1].update(submissions=1),
+        lambda data: next(
+            r for r in data["rows"] if r["truth"] == "out_of_scope"
+        ).update(submissions=1),
         lambda data: data["rows"][2]["decision"].update(journey="blocked"),
         lambda data: data["rows"][3]["decision"].update(score_drop="unknown"),
         lambda data: data["rows"][0]["static"].update(rules=["http://invalid.test/"]),

@@ -171,6 +171,12 @@ def test_redirect_scope_change_unexpected_data_and_ambiguous_controls_never_leav
                     ("contradictory_label", "missing_field"),
                     ("wrong_order", "unreachable"),
                     ("removed_from_tab", "unreachable"),
+                    ("transparent_field", "hidden_control"),
+                    ("transparent_label", "missing_field"),
+                    ("transparent_form", "hidden_control"),
+                    ("transparent_button", "hidden_control"),
+                    ("covered_form", "visibility_unknown"),
+                    ("background_form", "outside_scope"),
                     ("drift", "version_mismatch"),
                 ]
             ):
@@ -231,5 +237,38 @@ def test_offline_review_cannot_submit_or_approve_a_copy():
                 browser, page_html("wrong_order"), "newsletter", "Email", "Subscribe"
             )
             assert all(x["keyboard"] == "review_tab_order" for x in report["states"])
+            for case, expected in [
+                ("transparent_button", "hidden_control"),
+                ("covered_form", "visibility_unknown"),
+                ("below_fold", "controls_reachable"),
+            ]:
+                result = inspect_copy(
+                    browser, page_html(case), "newsletter", "Email", "Subscribe"
+                )
+                assert all(x["keyboard"] == expected for x in result["states"])
+        finally:
+            browser.close()
+
+
+def test_confirmation_needs_a_perceptible_status_after_real_navigation():
+    from playwright.sync_api import sync_playwright
+
+    with fixture() as f, sync_playwright() as api:
+        browser = launch(api)
+        try:
+            for name, signal in [
+                ("transparent_confirmation", "no_confirmation"),
+                ("covered_confirmation", "visibility_unknown"),
+                ("offscreen_confirmation", "visibility_unknown"),
+                ("below_fold", "confirmed"),
+                ("compact_label", "confirmed"),
+            ]:
+                f.site.scenario = name
+                f.propose(name)
+                f.approve(name, 1)
+                previous = f.site.observed_requests
+                result = run_browser(f.client("browser"), name, f.preview, browser)
+                assert f.site.observed_requests - previous == 2
+                assert result["browser"] == [signal, signal]
         finally:
             browser.close()
