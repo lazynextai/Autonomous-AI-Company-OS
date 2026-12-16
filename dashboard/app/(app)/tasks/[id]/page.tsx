@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import { reviewInfo } from "@/lib/task-evidence";
 import { queryApi, parseJson, mutateQuery, mutateFetch } from "@/lib/api";
 import { Card, StatusBadge, Empty, timeAgo } from "@/components/ui";
 import { MissionReportPanel } from "@/components/governance/MissionReportPanel";
@@ -87,6 +88,7 @@ export default function TaskDetailPage() {
       </>
     );
 
+  const info = reviewInfo(task);
   const meta: [string, string][] = [
     ["Agent", task.agent_id.replace(/_/g, " ")],
     ["Task ID", task.task_id],
@@ -94,7 +96,7 @@ export default function TaskDetailPage() {
     ["Attempts", String(task.attempts)],
     ["Created", timeAgo(task.created_at)],
     ["Started", task.started_at ? timeAgo(task.started_at) : "n/a"],
-    ["Completed", task.completed_at ? timeAgo(task.completed_at) : "n/a"],
+    [info ? "Held for review" : "Finished", task.completed_at ? timeAgo(task.completed_at) : "n/a"],
     ["Score", task.performance_score != null ? task.performance_score.toFixed(0) : "n/a"],
   ];
 
@@ -104,7 +106,7 @@ export default function TaskDetailPage() {
         <ArrowLeft className="w-3.5 h-3.5" /> Tasks
       </Link>
 
-      <div className="flex items-start justify-between mb-8">
+      <div className="flex flex-wrap gap-4 items-start justify-between mb-8">
         <div>
           <h1 className="text-xl font-bold text-fg max-w-2xl">{task.description}</h1>
           <p className="text-sm text-muted mt-1">{task.agent_id.replace(/_/g, " ")}</p>
@@ -140,8 +142,14 @@ export default function TaskDetailPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <Card className="lg:col-span-2">
-          <h2 className="text-sm font-semibold mb-3">Result</h2>
-          {task.result ? (
+          <h2 className="text-sm font-semibold mb-3">{info?.title ?? "Execution result"}</h2>
+          {info ? (
+            <>
+              <p className="text-sm mb-3">{info.reason}</p>
+              <p className="text-sm text-muted mb-3">The file writer deferred this request. A comment or draft cannot confirm that the requested outcome occurred.</p>
+              {info.journey && <Link href="/delivery" className="text-sm underline text-accentSoft">Open release checks</Link>}
+            </>
+          ) : task.result ? (
             <pre className="bg-input rounded-lg p-4 text-xs text-fg/80 whitespace-pre-wrap overflow-x-auto">
               {task.result}
             </pre>

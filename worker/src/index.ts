@@ -6,6 +6,7 @@
  * (public /api/v1/* + /mcp).
  */
 
+import { deferExternalOutcome, hasUnfilledSlot } from "./task-outcomes";
 import { Env, json, cors, preflight, listAll, isRead, headEmpty } from "./gateway";
 import { expireDelivery, handleDelivery } from "./delivery/service";
 import { handlePublicApi } from "./public_api";
@@ -1680,6 +1681,8 @@ async function bootstrapRepo(env: Env, ctx: ExecutionContext, brain: Brain) {
 // type allows, plus an LLM task-fit review), retried once on failure, then
 // committed to the product repo and the task marked completed.
 async function executeTask(env: Env, ctx: ExecutionContext, brain: Brain, urls: Record<string, string>, task: Task) {
+  const review = await deferExternalOutcome(env.DB, task);
+  if (review) return { task: task.task_id, ...review };
   if (!env.AI) return { error: "AI binding not configured" };
   const repo = (urls.repo ?? "").replace("https://github.com/", "").replace(/\.git$/, "");
   if (!repo.includes("/")) return { task: task.task_id, error: "no repo" };
@@ -1750,6 +1753,10 @@ async function executeTask(env: Env, ctx: ExecutionContext, brain: Brain, urls: 
       return { task: task.task_id, error: "no artifact produced" };
     }
 
+    if (hasUnfilledSlot(content)) {
+      feedback = "Complete each unfinished field. A template with missing content needs review.";
+      continue;
+    }
     const path = sanitizePath(meta?.path ?? (ext ? `docs/output.${ext}` : `docs/output-${Date.now()}.md`));
     // Core product files are platform-managed — agents kept regenerating
     // index.html (losing features / shipping fences) and CI config (a
@@ -1797,7 +1804,7 @@ async function executeTask(env: Env, ctx: ExecutionContext, brain: Brain, urls: 
       const prNote = pr.error ? ` [PR open failed: ${pr.error}]` : "";
       await env.DB.prepare("UPDATE task_log SET status='completed', result=?, completed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
         .bind(resultUrl + prNote, task.id).run();
-      const text = `Done: ${task.description.slice(0, 80)} → ${resultUrl}${prNote}`;
+      const text = `Draft committed · ${task.description.slice(0, 80)} → ${resultUrl}${prNote}`;
       await publishToBus(env, ctx, "conversations", JSON.stringify({ from: task.agent_id, agent: task.agent_id, text, model: "workers-ai/llama-3.3-70b", event: "task_completed", task: task.task_id }));
       return { task: task.task_id, agent: task.agent_id, path, url: pr.url ?? put.url, pr_error: pr.error, verified: v.how, attempts: attempt + 1 };
     }

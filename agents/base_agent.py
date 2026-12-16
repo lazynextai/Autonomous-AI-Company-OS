@@ -14,6 +14,7 @@ from core.memory.company_brain import CompanyBrain
 from core.memory.episodic_memory import EpisodicMemory
 from core.messaging.bus import MessageBus
 from core.messaging.channels import Channels
+from core.operations.outcomes import review_needed
 from core.messaging.schemas import (
     HRRequestMessage,
     KnowledgeRequestMessage,
@@ -299,6 +300,16 @@ class BaseAgent(ABC):
         except Exception as e:  # noqa: BLE001 — observation is additive only
             self.logger.warning("observer_schedule_failed", error=str(e))
 
+        # A draft or repository write cannot satisfy an external commitment.
+        # Stop before execution or a post-hook. Do not retry, spawn or send.
+        hold = review_needed(task)
+        if hold:
+            self._injected_context = ""
+            self.current_task = None
+            await self.task_tracker.defer_for_review(task.task_id, self.agent_id, task.description, hold)
+            await self.episodic_memory.add_event(self.agent_id, "task_review_required", hold)
+            return
+
         prompts = await self.agent_memory.get_pending_prompts(self.agent_id)
         await self.agent_memory.mark_prompts_consumed(self.agent_id)
         extra_context = "\n".join(prompts) if prompts else ""
@@ -368,23 +379,21 @@ class BaseAgent(ABC):
                 else:
                     break
 
-                if result.success:
-                    # Write hooks run before completion is recorded — a hook
-                    # may veto success (e.g. every generated file was
-                    # protected-skipped) so the task retries instead of
-                    # "completing" with nothing shipped.
-                    await self.post_task_hook(task, result)
                 if result.success and self._unfilled_placeholder(result):
                     # Literal fill-in slots mean the deliverable was never
-                    # finished. Do not land as completed even if a later
-                    # hook appended write evidence — unfinished copy is
-                    # unfinished copy.
+                    # finished. Stop before a writer can commit this content.
                     result.success = False
                     result.error = (
                         "phantom_completion: result contains unfilled "
                         "placeholders ([Insert …] / [TODO] / [Your … here]) "
                         "and is not a finished deliverable"
                     )
+                if result.success:
+                    # Write hooks run before completion is recorded — a hook
+                    # may veto success (e.g. every generated file was
+                    # protected-skipped) so the task retries instead of
+                    # "completing" with nothing shipped.
+                    await self.post_task_hook(task, result)
                 if result.success and self._phantom_artifact_claim(
                     result, task.description
                 ):

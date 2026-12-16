@@ -146,6 +146,27 @@ def run(images: Path | None = None):
         wait("The active evidence for check-41 was deleted.")
         assert f.client("operator").get("board")["items"] == []
         assert f.site.observed_requests == 2
+        # Exercise list, board and detail against a synthetic owner-only read.
+        held = {"task_id":"held-check", "agent_id":"qa_1", "description":"Check the signup form delivery",
+                "status":"escalated", "attempts":0,"created_at":"2026-12-14T00:00:00Z",
+                "result":"deferred:review_required:journey. Verify the independent receipt."}
+        def task_rows(route):
+            body = route.request.post_data_json
+            assert body["sql"].strip().startswith("SELECT ")
+            return route.fulfill(json={"results":[held] if "FROM task_log" in body["sql"] else []})
+        page.route("**/api/query",task_rows)
+        page.goto(url+"/tasks")
+        button("Needs review")
+        wait("Form verification required")
+        button("Board view")
+        wait("Form verification required")
+        assert main.get_by_role("button",name="Needs review",exact=True).get_attribute("aria-pressed")=="true"
+        assert main.locator("span").filter(has_text="pending").count()==0
+        main.get_by_text(held["description"],exact=True).click()
+        wait("Verify the independent receipt.")
+        assert main.get_by_role("button",name="Retry").count()==0
+        assert main.get_by_role("link",name="Open release checks").get_attribute("href")=="/delivery"
+        screenshot("outcome-review")
         with dashboard(f, connected=False) as (disabled, disabled_owner):
             context.add_cookies([{"name": "lazynext_session", "value": disabled_owner, "url": disabled, "httpOnly": True}])
             page.goto(disabled + "/delivery")

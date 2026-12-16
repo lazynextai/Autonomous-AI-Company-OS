@@ -186,6 +186,19 @@ class TaskTracker:
             started_at=_utc_now_iso(),
         )
 
+    async def defer_for_review(self, task_id: str, agent_id: str, description: str, reason: str) -> None:
+        """Preserve an external request without incrementing attempts or replacing a terminal result."""
+        if not self.is_enabled():
+            return
+        await self._client.aexecute(
+            "INSERT INTO task_log (task_id, agent_id, description, status, result, completed_at) "
+            "VALUES (?, ?, ?, 'escalated', ?, ?) "
+            "ON CONFLICT(task_id) DO UPDATE SET status='escalated', "
+            "result=excluded.result, completed_at=excluded.completed_at "
+            "WHERE task_log.status='pending' AND task_log.description=excluded.description",
+            [task_id, agent_id, description[:4000], reason, _utc_now_iso()],
+        )
+
     async def mark_completed(
         self,
         task_id: str,

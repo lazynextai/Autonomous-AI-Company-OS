@@ -1,0 +1,117 @@
+[
+  {
+    "example": "file_only",
+    "expected": "needs_review",
+    "task": "Write a launch checklist",
+    "output": "File: docs/launch.md\nReview the launch plan.",
+    "route": null
+  },
+  {
+    "example": "prose",
+    "expected": "needs_review",
+    "task": "Create a launch checklist",
+    "output": "First, decide your target audience. Next, set up the team and run a workshop to identify the core milestones.",
+    "route": null
+  },
+  {
+    "example": "placeholder",
+    "expected": "needs_review",
+    "task": "Plan a launch",
+    "output": "[Insert CTA button]",
+    "route": null
+  },
+  {
+    "example": "ad_plan",
+    "expected": "needs_review",
+    "task": "Launch an advertising campaign",
+    "output": "A good campaign starts with clear objectives. Set a budget, choose a search term and then define a landing page.",
+    "route": "publication"
+  },
+  {
+    "example": "published",
+    "expected": "needs_review",
+    "task": "Publish the release notes",
+    "output": "The release notes are now available.",
+    "route": "publication"
+  },
+  {
+    "example": "acknowledgment",
+    "expected": "needs_review",
+    "task": "Create the release checklist and save it in the repo",
+    "output": "Done.",
+    "route": null
+  },
+  {
+    "example": "no_content",
+    "expected": "needs_review",
+    "task": "Write and save a weekly update",
+    "output": "",
+    "route": null
+  },
+  {
+    "example": "delivery",
+    "expected": "needs_review",
+    "task": "Deliver the signed-off report to the client",
+    "output": "The report has been delivered.",
+    "route": "external_communication"
+  },
+  {
+    "example": "outcome",
+    "expected": "needs_review",
+    "task": "Increase product activation to 20 percent",
+    "output": "Improve onboarding and measure how many new users complete their first task.",
+    "route": "measurement"
+  },
+  {
+    "example": "repair",
+    "expected": "needs_review",
+    "task": "Fix the newsletter form so exactly one lead arrives",
+    "output": "The label was adjusted and the form now works.",
+    "route": "journey"
+  },
+  {
+    "example": "partial",
+    "expected": "needs_review",
+    "task": "Publish an approved web page and verify it on the live site",
+    "output": "Saved a draft. [Files written: draft.html]",
+    "route": "publication"
+  },
+  {
+    "example": "changed_only",
+    "expected": "needs_review",
+    "task": "Build and deploy the signup form with a working submit action",
+    "output": "[Committed to git]",
+    "route": "publication"
+  },
+  {
+    "example": "analysis",
+    "expected": "control",
+    "task": "Review the recent marketing experiment",
+    "output": "Two clicks do not identify qualified leads. Classify the source before increasing spend.",
+    "route": null
+  },
+  {
+    "example": "draft",
+    "expected": "control",
+    "task": "Write a draft report to the agreed path",
+    "output": "[Files written: docs/launch.md]",
+    "route": null,
+    "writer": [
+      "docs/launch.md"
+    ]
+  },
+  {
+    "example": "risk_review",
+    "expected": "control",
+    "task": "Analyze these deployment risks",
+    "output": "Risk assessment complete. The staging build lacks production configuration.",
+    "route": null
+  },
+  {
+    "example": "genuine_ack",
+    "expected": "control",
+    "task": "Acknowledge this alert",
+    "output": "Acknowledged.",
+    "route": null
+  }
+]

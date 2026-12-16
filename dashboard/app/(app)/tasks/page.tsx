@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { reviewInfo } from "@/lib/task-evidence";
 import { queryApi, parseJson } from "@/lib/api";
 import Link from "next/link";
 import { PageHeader, Card, StatusBadge, Empty, timeAgo } from "@/components/ui";
@@ -20,13 +21,20 @@ interface Task {
   performance_score?: number;
 }
 
-const FILTERS = ["all", "pending", "in_progress", "completed", "failed"];
+const FILTERS = ["all", "pending", "in_progress", "escalated", "completed", "failed"];
+const stateLabel = (state: string) => state === "escalated" ? "Needs review" : state.replace("_", " ");
+
+function ReviewLabel({ task }: { task: Task }) {
+  const info = reviewInfo(task);
+  return info ? <p className="text-xs font-semibold text-accentSoft mt-2">{info.title}</p> : null;
+}
 
 export default function TasksPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [filter, setFilter] = useState("all");
   const [view, setView] = useState<"list" | "board">("list");
   const [page, setPage] = useState(0);
+  const [unavailable, setUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const PAGE_SIZE = 25;
 
@@ -36,8 +44,10 @@ export default function TasksPage() {
         "SELECT * FROM task_log ORDER BY created_at DESC LIMIT 200"
       );
       setTasks(rows.map((t) => ({ ...t, error_log: parseJson(t.error_log, []) })));
+      setUnavailable(false);
       setLoading(false);
     } catch {
+      setUnavailable(true);
       setLoading(false);
     }
   };
@@ -54,12 +64,13 @@ export default function TasksPage() {
 
   return (
     <>
-      <PageHeader title="Tasks" subtitle="Everything the company is doing — queued, working, done.">
+      <PageHeader title="Tasks" subtitle="Latest 200 tasks. Completed work still needs separate evidence of client acceptance.">
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <div className="flex flex-wrap gap-2">
             {FILTERS.map((f) => (
               <button
                 key={f}
+                aria-pressed={filter === f}
                 onClick={() => { setFilter(f); setPage(0); }}
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
                   filter === f
@@ -67,7 +78,7 @@ export default function TasksPage() {
                     : "bg-card text-muted hover:text-fg border border-border"
                 }`}
               >
-                {f.replace("_", " ")}
+                {stateLabel(f)}
               </button>
             ))}
           </div>
@@ -91,24 +102,26 @@ export default function TasksPage() {
         </div>
       </PageHeader>
 
-      {filtered.length === 0 && !loading ? (
+      {unavailable && <p role="status" className="text-sm text-muted mb-4">Task data is unavailable. Any earlier results may be out of date.</p>}
+      {filtered.length === 0 && !loading && !unavailable ? (
         <Empty
-        title={filter === "all" ? "No tasks yet" : `No ${filter.replace("_", " ")} tasks`}
+        title={filter === "all" ? "No tasks yet" : filter === "escalated" ? "No recent tasks need review" : `No ${filter.replace("_", " ")} tasks`}
         hint="Tasks appear when agents start working."
       />
       ) : view === "board" ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {["pending", "in_progress", "completed", "failed"].map((col) => (
+        <div className={filter === "all" ? "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4" : "grid grid-cols-1 gap-4"}>
+          {FILTERS.filter((c) => c !== "all" && (filter === "all" || filter === c)).map((col) => (
             <div key={col}>
               <div className="flex items-center justify-between mb-3 px-1">
-                <span className="text-xs font-semibold capitalize text-muted">{col.replace("_", " ")}</span>
+                <span className="text-xs font-semibold capitalize text-muted">{stateLabel(col)}</span>
                 <span className="text-xs text-muted">{tasks.filter((t) => t.status === col).length}</span>
               </div>
               <div className="space-y-3">
                 {tasks.filter((t) => t.status === col).map((t) => (
-                  <Link key={t.task_id} href={`/tasks/${t.task_id}`}>
+                  <Link key={t.task_id} href={`/tasks/${encodeURIComponent(t.task_id)}`}>
                     <Card className="p-4 hover:border-accentDim transition">
                       <div className="text-sm text-fg line-clamp-2">{t.description}</div>
+                      <ReviewLabel task={t} />
                       <div className="text-xs text-muted mt-2">
                         {t.agent_id.replace(/_/g, " ")} · {timeAgo(t.created_at)}
                       </div>
@@ -132,12 +145,13 @@ export default function TasksPage() {
           {paged.map((t) => (
             <Link
               key={t.task_id}
-              href={`/tasks/${t.task_id}`}
+              href={`/tasks/${encodeURIComponent(t.task_id)}`}
               className="block px-5 py-4 border-b border-border last:border-0 hover:bg-cardHover transition"
             >
               <div className="flex items-center gap-4">
                 <div className="flex-1 min-w-0">
                   <div className="text-sm text-fg">{t.description}</div>
+                  <ReviewLabel task={t} />
                   <div className="text-xs text-muted mt-1">
                     {t.agent_id.replace(/_/g, " ")} · {t.task_id} · {timeAgo(t.created_at)}
                     {t.attempts > 1 && ` · ${t.attempts} attempts`}
