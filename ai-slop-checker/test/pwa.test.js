@@ -118,9 +118,10 @@ function loadOfflineShell(scope, broken = false) {
     },
     async match(req) { return stored.get(req.url || req); },
   };
+  const previous = "lazynext-slop-checker-" + encodeURIComponent(new URL(scope).pathname) + "-v5";
   const storage = {
     async open() { return cache; },
-    async keys() { return ["lazynext-slop-checker-v4", "lazynext-slop-checker-%2Fother%2F-v5", "another-app"]; },
+    async keys() { return ["lazynext-slop-checker-v4", previous, "lazynext-slop-checker-%2Fother%2F-v5", "another-app"]; },
     async delete(key) { deleted.push(key); },
   };
   const offline = () => Promise.reject(new Error("offline"));
@@ -134,17 +135,17 @@ function loadOfflineShell(scope, broken = false) {
     });
     return pending;
   }
-  return { emit, deleted, stored, ready: () => ready };
+  return { emit, deleted, stored, previous, ready: () => ready };
 }
 
 for (const scope of ["https://example.test/", "https://example.test/preview/web/"]) {
   test("offline navigation, engine and registration work under " + scope, async () => {
-    const { emit, deleted, stored, ready } = loadOfflineShell(scope);
+    const { emit, deleted, stored, previous, ready } = loadOfflineShell(scope);
     const url = path => new URL(path, scope).href;
     await emit("install");
     assert.equal(ready(), true);
     await emit("activate");
-    assert.deepEqual(deleted, ["lazynext-slop-checker-v4"]);
+    assert.deepEqual(deleted, ["lazynext-slop-checker-v4", previous]);
     for (const path of ["./", "./index.html"]) {
       const reply = await emit("fetch", { method: "GET", mode: "navigate", url: url(path + "?from=bookmark") });
       assert.equal(reply.url, url(path));
