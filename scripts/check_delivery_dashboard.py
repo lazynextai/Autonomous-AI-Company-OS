@@ -268,6 +268,16 @@ def run(images: Path | None = None):
             main.get_by_role("link", name="Open release checks").get_attribute("href")
             == "/delivery"
         )
+        # Interpolating both colours passes through grey-on-grey even when
+        # each theme passes axe on its own. Keep the switch instantaneous.
+        assert main.get_by_role("link", name="Mission", exact=True).evaluate(
+            """el => {
+                const style = getComputedStyle(el);
+                return style.transitionDuration.split(',').every(v => parseFloat(v) === 0)
+                    || !style.transitionProperty.split(',').some(v =>
+                        ['all', 'color', 'background', 'background-color'].includes(v.trim()));
+            }"""
+        ), "The task link loses contrast while switching themes"
         check_view("outcome-review")
         screenshot("outcome-review")
         with dashboard(f, connected=False) as (disabled, disabled_owner):

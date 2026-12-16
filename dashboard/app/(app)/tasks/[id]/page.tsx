@@ -116,7 +116,7 @@ export default function TaskDetailPage() {
             <button
               onClick={cancel}
               disabled={acting}
-              className="inline-flex items-center gap-1.5 bg-card hover:bg-cardHover border border-border text-bad text-xs font-semibold px-3.5 py-2 rounded-lg transition"
+              className="inline-flex items-center gap-1.5 bg-card hover:bg-cardHover border border-border text-bad text-xs font-semibold px-3.5 py-2 rounded-lg"
             >
               <XCircle className="w-3.5 h-3.5" /> Cancel
             </button>
@@ -125,14 +125,14 @@ export default function TaskDetailPage() {
             <button
               onClick={retry}
               disabled={acting}
-              className="inline-flex items-center gap-1.5 bg-accent hover:bg-accentSoft text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition"
+              className="inline-flex items-center gap-1.5 bg-accentDim hover:underline text-white text-xs font-semibold px-3.5 py-2 rounded-lg"
             >
               <RotateCcw className="w-3.5 h-3.5" /> Retry
             </button>
           )}
           <Link
             href={`/mission/${encodeURIComponent(task.task_id)}`}
-            className="inline-flex items-center gap-1.5 bg-card hover:bg-cardHover border border-border text-fg text-xs font-semibold px-3.5 py-2 rounded-lg transition"
+            className="inline-flex items-center gap-1.5 bg-card hover:bg-cardHover border border-border text-fg text-xs font-semibold px-3.5 py-2 rounded-lg"
           >
             <Crosshair className="w-3.5 h-3.5 text-accentSoft" /> Mission
           </Link>
