@@ -10,7 +10,9 @@ from statistics import median
 from .schema import METHODS, REPS, canonical, need
 
 PROTOCOL = {
-    "version": "paired-release/1",
+    "version": "paired-release/2",
+    "repetitions": "A critical miss or unjustified pass on any attempt fails its check",
+    "comparisons": "Require no worse primary direct cost and no worse error counts or coverage",
     "methods": list(METHODS),
     "repeats": REPS,
     "primary": "First planned attempt, no best-of selection",
@@ -300,6 +302,11 @@ def _method(tickets, truth, runs, decisions, name, as_of):
             r["ticket"] in critical and r["verdict"] == "pass" for r in observations
         ),
         "unsupported_passes": sum(verdict[i] == "pass" for i in questionable),
+        "unsupported_passes_all_attempts": sum(
+            r["ticket"] in questionable and r["verdict"] == "pass" for r in observations
+        ),
+        "direct_usd_primary": sum(r["direct_usd"] for r in primaries) / 100,
+        "elapsed_minutes": quantiles(r["elapsed_minutes"] for r in primaries),
         "unknowns_by_stack_including_missing": by_stack,
         "review_minutes": quantiles(r["review_minutes"] for r in primaries),
         "review_minutes_all_attempts": round(
@@ -391,6 +398,7 @@ def evaluate(book, tables, as_of: date, head: str | None):
             lazy["false_approval"]["n"] <= other["false_approval"]["n"]
             and lazy["false_alarm"]["n"] <= other["false_alarm"]["n"]
             and lazy["coverage"]["n"] >= other["coverage"]["n"]
+            and lazy["direct_usd_primary"] <= other["direct_usd_primary"]
         )
 
     def at_least(metric, threshold):
@@ -417,7 +425,7 @@ def evaluate(book, tables, as_of: date, head: str | None):
         )
         and lazy["critical_false_approval_attempts"] == 0,
         "no_unjustified_pass": bool(lazy["reported_attempts"])
-        and lazy["unsupported_passes"] == 0,
+        and lazy["unsupported_passes_all_attempts"] == 0,
         "coverage_at_least_80_percent": at_least(lazy["coverage"], 0.80),
         "false_alarm_at_most_10_percent": lower_than(lazy["false_alarm"], 0.10),
         "paired_savings_at_least_30_percent": bool(
@@ -439,6 +447,7 @@ def evaluate(book, tables, as_of: date, head: str | None):
             lazy["false_approval"]["n"] < other["false_approval"]["n"]
             or lazy["false_alarm"]["n"] < other["false_alarm"]["n"]
             or lazy["coverage"]["n"] > other["coverage"]["n"]
+            or lazy["direct_usd_primary"] < other["direct_usd_primary"]
             or (paired[name]["median_fraction_saved"] or 0) > 0
         )
         comparison[name] = (
@@ -469,6 +478,16 @@ def evaluate(book, tables, as_of: date, head: str | None):
         "thresholds_met": all(gates.values()),
         "comparisons": comparison,
         "stop": bool(
-            unsafe or disputed or budget or lazy["critical_false_approval_attempts"]
+            unsafe
+            or disputed
+            or budget
+            or lazy["critical_false_approval_attempts"]
+            or any(
+                r["method"] == "lazynext"
+                and r["verdict"] == "pass"
+                and r["ticket"] in blind
+                and truth[r["ticket"]] == "unknown"
+                for r in runs.values()
+            )
         ),
     }

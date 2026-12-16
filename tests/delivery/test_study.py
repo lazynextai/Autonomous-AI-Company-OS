@@ -568,3 +568,31 @@ def test_channel_return_requires_two_permissioned_releases():
     c["return_release"] = "V1"
     with pytest.raises(Invalid, match="different real release"):
         analyze(book, AS_OF)
+
+
+def test_unsupported_repeat_and_primary_cost_limit_the_comparison():
+    book, head = simulated()
+    first = next(
+        a
+        for a in book["tables"]["attempts"]
+        if a["method"] == "lazynext" and a["repeat"] == "1"
+    )
+    first["direct_usd"] = "0.11"
+    result = analyze(book, AS_OF, head)["comparison"]
+    assert result["thresholds_met"]
+    assert result["comparisons"]["fixed"] == "no demonstrated advantage"
+    assert result["methods"]["lazynext"]["direct_usd_primary"] == 3.01
+    # Only a later repetition approves a case the judges cannot resolve.
+    for label in book["tables"]["labels"]:
+        if label["ticket"] == "T1":
+            label["truth"] = "unknown"
+    changed = next(
+        a
+        for a in book["tables"]["attempts"]
+        if a["method"] == "lazynext" and a["ticket"] == "T1" and a["repeat"] == "2"
+    )
+    changed.update(verdict="pass", destination="exact", reason="matched")
+    result = analyze(book, AS_OF, head)["comparison"]
+    assert result["methods"]["lazynext"]["unsupported_passes"] == 0
+    assert result["methods"]["lazynext"]["unsupported_passes_all_attempts"] == 1
+    assert result["stop"] and not result["gates"]["no_unjustified_pass"]
