@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..report import private_file
-from .schema import FIELDS, GROUPS, KEYS, LIMIT, need
+from .schema import FIELDS, GROUPS, KEYS, LIMIT, PREVIOUS_CHANNELS, need
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (
@@ -31,6 +31,12 @@ CAPTIONS = {
     "independent_agency": "Independent buyer with its own budget?",
     "first_real_release": "First authorized client release reference",
     "return_release": "Second authorized client release reference",
+    "source_class": "How was this observation attributed?",
+    "environment_ref": "Connected approved test environment",
+    "completed_ticket_ref": "Completed, reviewed client ticket",
+    "client_use_ref": "Evidence used with the client",
+    "unassisted_return": "Did they return without founder help?",
+    "ci_install_ref": "Confirmed CI installation reference",
     "owner": "Anonymous owner code",
     "sequence": "Registration order",
     "ticket": "Unique study ticket",
@@ -132,6 +138,7 @@ def fieldbook(book, path=None):
     package = {
         "empty": book,
         "fields": FIELDS,
+        "legacyChannels": PREVIOUS_CHANNELS,
         "sections": GROUPS,
         "keys": KEYS,
         "captions": CAPTIONS,
@@ -254,6 +261,7 @@ def report(result):
         "safety_stops": c["safety_stops"],
         "unsupported_receipt_claims": c["unsupported_receipt_claims"],
     }
+    adoption = result["channels"]["adoption"]
     rows = []
     for method, rec in c["methods"].items():
         stats = [
@@ -314,6 +322,9 @@ def report(result):
 <h1>{html.escape(result["decision"])}</h1>
 <p class="lead">{html.escape(result["disclaimer"])}</p>
 <div class="pair"><section class="panel"><h2>Evidence</h2>{_rows(summary)}</section><section class="panel"><h2>Checkpoints</h2>{gates}</section></div>
+<section class="panel"><h2>Voluntary client use</h2>
+<p>Each independent buying organization counts once across channels. A full return requires the connected environment, completed ticket and client use to appear on the same permissioned record. Counts describe observations without a fixed time window.</p>
+<div class="pair">{_rows(adoption["organizations"])}{_rows(adoption["observations"])}</div></section>
 <section class="panel"><h2>Matched release comparison</h2>
 <p>These are planned attempts and first-attempt decisions on eligible blind tickets. Missing results count against coverage. Critical misses include every repeat.</p>
 <div class="scroll" role="region" aria-label="Comparison table" tabindex="0"><table>

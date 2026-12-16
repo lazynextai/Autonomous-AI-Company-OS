@@ -70,6 +70,10 @@
       if (!Array.isArray(rows) || rows.length > 10000) return false;
       for (const row of rows) {
         const columns = Object.keys(fields[section]);
+        // Old voluntary records carry no reliable organizational attribution.
+        if (section === 'channels' && sameColumns(row, config.legacyChannels)) {
+          for (const k of columns) if (!Object.hasOwn(row,k)) row[k] = '';
+        }
         if (!sameColumns(row, columns) || !columns.every(k => check(row[k], fields[section][k]))) return false;
         const ref = key(section, row);
         if (seen.has(ref)) return false;

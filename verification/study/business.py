@@ -108,8 +108,54 @@ def discovery(rows, as_of):
 
 def channel_evidence(rows):
     result = {}
-    for key in ("direct", "partner", "checker", "copy_review", "technical_note"):
-        group = [r for r in rows if r["channel"] == key]
+    sources = Counter(r["source_class"] or "unclassified" for r in rows)
+    distinct = defaultdict(set)
+    confirmed = [r for r in rows if r["source_class"] == "independent"]
+    for r in confirmed:
+        code = r["agency"]
+        distinct["observed"].add(code)
+        if r["environment_ref"]:
+            distinct["connected"].add(code)
+        if r["completed_ticket_ref"]:
+            distinct["finished"].add(code)
+        if r["ci_install_ref"]:
+            distinct["installed"].add(code)
+            if r["return_release"] and r["shared_policy_requested"] == "yes":
+                distinct["policy"].add(code)
+        if r["client_use_ref"]:
+            distinct["used"].add(code)
+            if r["return_release"]:
+                distinct["returned"].add(code)
+                if r["unassisted_return"] == "yes":
+                    distinct["unassisted"].add(code)
+    result["adoption"] = {
+        "organizations": {
+            "independent_organizations": len(distinct["observed"]),
+            "connected_approved_environment": len(distinct["connected"]),
+            "completed_real_ticket": len(distinct["finished"]),
+            "evidence_used_with_client": len(distinct["used"]),
+            "returned_for_second_change": len(distinct["returned"]),
+            "returned_unassisted": len(distinct["unassisted"]),
+            "return_among_client_users": ratio(
+                len(distinct["returned"]), len(distinct["used"])
+            ),
+            "confirmed_ci_installs": len(distinct["installed"]),
+            "ci_return_and_policy_request": len(distinct["policy"]),
+        },
+        "observations": {
+            f"{k}_observations": sources[k]
+            for k in ("independent", "staff", "probe", "automated", "unclassified")
+        },
+    }
+    for key in (
+        "direct",
+        "partner",
+        "checker",
+        "copy_review",
+        "agent_api",
+        "technical_note",
+    ):
+        group = [r for r in confirmed if r["channel"] == key]
         discussions = sum(r["discussion"] == "yes" for r in group)
         repeats = sum(
             bool(
@@ -654,7 +700,24 @@ def analyze_business(tables, as_of):
         len(set(pilot_refs)) == len(pilot_refs),
         "A pilot agreement can be counted only once.",
     )
+    attribution = {}
     for r in tables["channels"]:
+        source = r["source_class"]
+        if source and source != "unclassified":
+            need(
+                attribution.setdefault(r["agency"], source) == source,
+                "Check inconsistent attribution across channels.",
+            )
+        need(
+            (not r["environment_ref"] or r["authorized_replay_ref"])
+            and (
+                not r["completed_ticket_ref"]
+                or (r["environment_ref"] and r["first_real_release"])
+            )
+            and (not r["client_use_ref"] or r["completed_ticket_ref"])
+            and (not r["unassisted_return"] or r["return_release"]),
+            "Client use needs a permissioned environment, completed ticket and matching release.",
+        )
         need(
             not r["first_real_release"] or r["authorized_replay_ref"],
             "Real release evidence requires a permission reference.",

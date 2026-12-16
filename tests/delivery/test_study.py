@@ -464,6 +464,7 @@ def test_channel_and_owner_boundaries():
                 "channels",
                 agency=f"P{i}",
                 channel="partner",
+                source_class="independent",
                 consent_ref=f"C{i}",
                 discussion="yes",
                 authorized_replay_ref=f"PR{i}" if i < 2 else "",
@@ -551,6 +552,7 @@ def test_channel_return_requires_two_permissioned_releases():
         "channels",
         agency="A1",
         channel="checker",
+        source_class="independent",
         consent_ref="OK1",
         discussion="yes",
         first_real_release="V1",
@@ -596,3 +598,54 @@ def test_unsupported_repeat_and_primary_cost_limit_the_comparison():
     assert result["methods"]["lazynext"]["unsupported_passes"] == 0
     assert result["methods"]["lazynext"]["unsupported_passes_all_attempts"] == 1
     assert result["stop"] and not result["gates"]["no_unjustified_pass"]
+
+
+def test_verified_usage_counts_organizations_once_and_keeps_noise_separate(tmp_path):
+    from verification.study.schema import PREVIOUS_CHANNELS
+
+    book = empty(START)
+    fields = {
+        "channel": "agent_api",
+        "consent_ref": "O1",
+        "discussion": "yes",
+        "authorized_replay_ref": "R1",
+        "first_real_release": "Build1",
+        "return_release": "Build2",
+        "shared_policy_requested": "yes",
+        "source_class": "independent",
+        "environment_ref": "Env1",
+        "completed_ticket_ref": "Closed1",
+        "client_use_ref": "Signoff1",
+        "unassisted_return": "yes",
+        "ci_install_ref": "CI1",
+        "minutes": 7,
+        "other_spend_usd": 0,
+    }
+    row(book, "channels", agency="A1", **fields)
+    row(book, "channels", agency="A1", **(fields | {"channel": "copy_review"}))
+    for i, kind in enumerate(("staff", "probe", "automated", "")):
+        row(book, "channels", agency=f"Unknown{i}", **(fields | {"source_class": kind}))
+    result = analyze(book, AS_OF)
+    group = result["channels"]["adoption"]
+    assert group["organizations"]["independent_organizations"] == 1
+    assert group["organizations"]["returned_unassisted"] == 1
+    assert group["organizations"]["ci_return_and_policy_request"] == 1
+    assert group["observations"]["independent_observations"] == 2
+    assert group["observations"]["unclassified_observations"] == 1
+    assert result["channels"]["agent_api"]["second_real_releases"] == 1
+    assert "Signoff1" not in report(result)
+    rows = book["tables"]["channels"]
+    rows[0]["source_class"] = "staff"
+    with pytest.raises(Invalid, match="inconsistent attribution"):
+        analyze(book, AS_OF)
+    rows[0]["source_class"] = "independent"
+    rows[0]["environment_ref"] = ""
+    with pytest.raises(Invalid, match="Client use"):
+        analyze(book, AS_OF)
+    book["tables"]["channels"] = [{k: rows[0][k] for k in PREVIOUS_CHANNELS}]
+    source = tmp_path / "old.json"
+    source.write_text(json.dumps(book))
+    stats = analyze(read(source), AS_OF)["channels"]["adoption"]
+    assert stats["observations"]["unclassified_observations"] == 1
+    assert stats["organizations"]["independent_organizations"] == 0
+    assert stats["organizations"]["return_among_client_users"]["value"] is None

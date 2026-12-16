@@ -43,7 +43,7 @@ GROUPS = {
     ),
     "channels": (
         "Channels",
-        "One organization per channel. Count only voluntary, organization-level observations.",
+        "One record per organization and channel. Count only voluntary company evidence. Classify staff, probes and automation separately. Leave unknowns blank.",
     ),
     "owners": (
         "Owner installation test",
@@ -59,6 +59,14 @@ GROUPS = {
     ),
 }
 BOOL = "yes|no"
+USAGE = {
+    "source_class": "?independent|staff|probe|automated|unclassified",
+    "environment_ref": "?code",
+    "completed_ticket_ref": "?code",
+    "client_use_ref": "?code",
+    "unassisted_return": "?yes|no|unknown",
+    "ci_install_ref": "?code",
+}
 # A leading ? allows an empty cell. Never coerce missing observations to zero.
 FIELDS = {
     "interviews": {
@@ -181,7 +189,7 @@ FIELDS = {
     },
     "channels": {
         "agency": "code",
-        "channel": "direct|partner|checker|copy_review|technical_note",
+        "channel": "direct|partner|checker|copy_review|agent_api|technical_note",
         "consent_ref": "code",
         "discussion": BOOL,
         "authorized_replay_ref": "?code",
@@ -191,6 +199,7 @@ FIELDS = {
         "shared_policy_requested": BOOL,
         "minutes": "number",
         "other_spend_usd": "money",
+        **USAGE,
     },
     "owners": {
         "owner": "code",
@@ -247,6 +256,7 @@ KEYS = {
     "studio": ("product", "month"),
     "requests": ("agency", "extension"),
 }
+PREVIOUS_CHANNELS = [k for k in FIELDS["channels"] if k not in USAGE]
 LIMIT = 8_000_000
 
 
@@ -397,9 +407,20 @@ def read(path: Path) -> dict:
             with source.open(encoding="utf-8-sig", newline="") as f:
                 reader = csv.DictReader(f)
                 need(
-                    reader.fieldnames == list(fields), f"Incorrect {name} CSV headers."
+                    reader.fieldnames == list(fields)
+                    or (name == "channels" and reader.fieldnames == PREVIOUS_CHANNELS),
+                    f"Incorrect {name} CSV headers.",
                 )
                 result["tables"][name] = list(reader)
-        return result
-    need(path.stat().st_size <= LIMIT, "Study exceeds local size limit.")
-    return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique)
+    else:
+        need(path.stat().st_size <= LIMIT, "Study exceeds local size limit.")
+        result = json.loads(
+            path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique
+        )
+    if isinstance(result, dict) and isinstance(result.get("tables"), dict):
+        rows = result["tables"].get("channels")
+        if isinstance(rows, list):
+            for row in rows:
+                if isinstance(row, dict) and set(row) == set(PREVIOUS_CHANNELS):
+                    row.update(dict.fromkeys(USAGE, ""))
+    return result
