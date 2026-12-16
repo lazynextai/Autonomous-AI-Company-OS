@@ -27,7 +27,10 @@ PUBLIC = (
     "interview_question",
 )
 CAPTIONS = {
-    "agency": "Anonymous organization code",
+    "agency": "Organization code shared across tables",
+    "independent_agency": "Independent buyer with its own budget?",
+    "first_real_release": "First authorized client release reference",
+    "return_release": "Second authorized client release reference",
     "owner": "Anonymous owner code",
     "sequence": "Registration order",
     "ticket": "Unique study ticket",
@@ -280,6 +283,9 @@ def report(result):
             "paid_pilots",
             "one_time_pilot_cash_usd",
             "independent_paid_renewals",
+            "qualified_signed_pilots",
+            "qualified_renewals_with_accepted_work",
+            "returning_qualified_payers_with_delivery",
             "current_payers",
             "current_collected_monthly_usd",
             "annualized_current_cash_usd",

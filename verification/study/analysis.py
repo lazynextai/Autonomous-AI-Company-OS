@@ -19,8 +19,8 @@ def analyze(book: dict, as_of: date, head=None) -> dict:
         "field_records": book["purpose"] == "field" and any(tables.values()),
         "discovery": business["discovery"]["gate"],
         "comparison": technical["thresholds_met"],
-        "three_scoped_pilots": agency["priced_signed_pilots"] >= 3,
-        "two_collected_renewals": agency["independent_paid_renewals"] >= 2,
+        "three_scoped_pilots": agency["qualified_signed_pilots"] >= 3,
+        "two_collected_renewals": agency["qualified_renewals_with_accepted_work"] >= 2,
         "observed_margin": recurring_margin is not None and recurring_margin >= 0.75,
     }
     requests = business["current_budgeted_requests"]
@@ -32,7 +32,7 @@ def analyze(book: dict, as_of: date, head=None) -> dict:
         review
         and stronger
         and agency["current_payers"] >= 10
-        and agency["recent_multiple_release_payers"] >= 10
+        and agency["returning_qualified_payers_with_delivery"] >= 10
         and agency["setup_time_declining_in_sample"]
         and sum(m["paying"] > 0 for m in agency["monthly"].values()) >= 2
         and not agency["missing_current_observations"]

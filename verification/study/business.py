@@ -83,7 +83,7 @@ def discovery(rows, as_of):
                 * r["hourly_value_usd"]
                 / 6000
             )
-    return {
+    summary = {
         "states": dict(Counter(r["contact_state"] for r in rows)),
         "interviewed": len(interested),
         "qualified": len(qualified),
@@ -102,6 +102,8 @@ def discovery(rows, as_of):
         and len(replays) >= 5
         and len(budget) >= 3,
     }
+    # The private codes remain in memory only. The report contains counts.
+    return summary, replays
 
 
 def channel_evidence(rows):
@@ -126,7 +128,11 @@ def channel_evidence(rows):
             "discussions": discussions,
             "authorized_replays": replays,
             "permissioned_pilots": pilots,
+            "first_real_releases": sum(bool(r["first_real_release"]) for r in group),
             "second_real_releases": repeats,
+            "return_share_among_first_releases": ratio(
+                repeats, sum(bool(r["first_real_release"]) for r in group)
+            ),
             "policy_requests": sum(
                 r["shared_policy_requested"] == "yes" for r in group
             ),
@@ -223,7 +229,7 @@ def _entries(rows, as_of):
     return sorted(entries, key=lambda x: x["month"])
 
 
-def commercial(rows, as_of):
+def commercial(rows, as_of, *, qualified_replays=frozenset()):
     entries = _entries(rows, as_of)
     latest = month_key(as_of)
     pilots, collected_pilots, renewal, repeat, active, first_paid, signed = (
@@ -275,6 +281,31 @@ def commercial(rows, as_of):
                     if prev["stage"] in {"renewal", "recurring"}:
                         repeat.add(agency)
 
+    # The cash ledger covers all observations. Only buyers with matching
+    # discovery, scope, payment and accepted work may support expansion.
+    segment = signed & qualified_replays
+    delivered_renewals = set()
+    multiple_releases = set()
+    for agency in segment:
+        services = by_account[agency]
+        completed = {
+            m
+            for m, r in services.items()
+            if r["paid"]
+            and r["complete"]
+            and r["accepted_tickets"]
+            and r["release_count"]
+        }
+        pilots_paid = {m for m in completed if services[m]["stage"] == "pilot"}
+        if any(
+            services[m]["stage"] == "renewal"
+            and m - 1 in completed
+            and any(p < m for p in pilots_paid)
+            for m in completed
+        ):
+            delivered_renewals.add(agency)
+        if latest in completed and any(m < latest for m in completed):
+            multiple_releases.add(agency)
     recurring = [r for r in entries if r["stage"] in {"recurring", "renewal", "churn"}]
     cash = sum(r["paid"] for r in recurring)
     costs = sum(r["cost"] for r in recurring)
@@ -349,6 +380,9 @@ def commercial(rows, as_of):
         {
             "recorded_pilots": len(pilots),
             "priced_signed_pilots": len(signed),
+            "qualified_signed_pilots": len(segment),
+            "qualified_renewals_with_accepted_work": len(delivered_renewals),
+            "returning_qualified_payers_with_delivery": len(multiple_releases & active),
             "paid_pilots": len(collected_pilots),
             "one_time_pilot_cash_usd": money(
                 sum(r["paid"] for r in entries if r["stage"] == "pilot")
@@ -622,6 +656,10 @@ def analyze_business(tables, as_of):
     )
     for r in tables["channels"]:
         need(
+            not r["first_real_release"] or r["authorized_replay_ref"],
+            "Real release evidence requires a permission reference.",
+        )
+        need(
             not r["return_release"]
             or (
                 r["first_real_release"]
@@ -634,8 +672,11 @@ def analyze_business(tables, as_of):
             or not (r["signed_pilot_ref"] or r["authorized_replay_ref"]),
             "A signed pilot requires a recorded discussion.",
         )
+    found, replays = discovery(tables["interviews"], as_of)
     agency, active, _ = commercial(
-        [r for r in tables["accounts"] if r["business"] == "agency"], as_of
+        [r for r in tables["accounts"] if r["business"] == "agency"],
+        as_of,
+        qualified_replays=replays,
     )
     owner, _, owner_renewals = commercial(
         [r for r in tables["accounts"] if r["business"] == "owner"], as_of
@@ -643,7 +684,7 @@ def analyze_business(tables, as_of):
     other = alternatives(tables["owners"], tables["studio"], as_of, owner_renewals)
     needs = defaultdict(set)
     for r in tables["requests"]:
-        if r["agency"] in active and r["budget_ref"] and r["budget_usd"] > 0:
+        if r["agency"] in active & replays and r["budget_ref"] and r["budget_usd"] > 0:
             if r["extension"] == "internal_team" and not all(
                 r[k]
                 for k in [
@@ -658,7 +699,7 @@ def analyze_business(tables, as_of):
                 continue
             needs[r["extension"]].add(r["agency"])
     return {
-        "discovery": discovery(tables["interviews"], as_of),
+        "discovery": found,
         "channels": channel_evidence(tables["channels"]),
         "agency": agency,
         "owner": owner,

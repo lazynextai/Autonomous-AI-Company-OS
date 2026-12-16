@@ -522,3 +522,49 @@ def test_cli_local_files_and_pins(tmp_path, capsys):
     assert read(out)["comparison"]["register"]["blind"] == 1
     assert "0 / 3" in html.read_text()
     assert "Collect evidence" in capsys.readouterr().out
+
+
+def test_unrelated_cash_and_unaccepted_work_cannot_unlock_the_service():
+    book = empty(START)
+    discovery(book)
+    for i in (0, 1, 8):
+        pilot(book, i)
+        pilot(book, i, "2027-03", "renewal")
+    result = analyze(book, AS_OF)
+    assert result["agency"]["priced_signed_pilots"] == 3
+    assert result["agency"]["qualified_signed_pilots"] == 2
+    assert not result["gates"]["three_scoped_pilots"]
+    assert result["gates"]["two_collected_renewals"]
+    book["tables"]["accounts"][0]["accepted_tickets"] = "0"
+    result = analyze(book, AS_OF)
+    assert result["agency"]["independent_paid_renewals"] == 3
+    assert result["agency"]["qualified_renewals_with_accepted_work"] == 1
+    assert not result["gates"]["two_collected_renewals"]
+    book["tables"]["interviews"][1]["independent_agency"] = "no"
+    assert analyze(book, AS_OF)["agency"]["qualified_renewals_with_accepted_work"] == 0
+
+
+def test_channel_return_requires_two_permissioned_releases():
+    book = empty(START)
+    c = row(
+        book,
+        "channels",
+        agency="A1",
+        channel="checker",
+        consent_ref="OK1",
+        discussion="yes",
+        first_real_release="V1",
+        return_release="V2",
+        shared_policy_requested="no",
+        minutes=15,
+        other_spend_usd=0,
+    )
+    with pytest.raises(Invalid, match="permission"):
+        analyze(book, AS_OF)
+    c["authorized_replay_ref"] = "P1"
+    result = analyze(book, AS_OF)["channels"]["checker"]
+    assert result["first_real_releases"] == result["second_real_releases"] == 1
+    assert result["return_share_among_first_releases"]["value"] == 1
+    c["return_release"] = "V1"
+    with pytest.raises(Invalid, match="different real release"):
+        analyze(book, AS_OF)
