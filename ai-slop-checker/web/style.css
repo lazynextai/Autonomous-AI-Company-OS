@@ -24,7 +24,10 @@
 
 * { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; }
+html { scroll-padding-block-start: 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
 
 body {
   margin: 0;
@@ -49,9 +52,6 @@ a { color: var(--brand-blue); }
   padding: 18px 24px;
   border-bottom: 1px solid var(--brand-rule);
   background: rgba(252, 252, 252, 0.9);
-  position: sticky;
-  top: 0;
-  z-index: 5;
 }
 
 .brand { display: flex; align-items: center; gap: 14px; }
@@ -60,9 +60,17 @@ a { color: var(--brand-blue); }
 .brand-name .brand-sub { display: block; font-size: 0.95rem; font-weight: 600; color: var(--brand-blue); }
 .brand-tagline { margin: 2px 0 0; font-size: 0.85rem; color: var(--brand-muted); }
 
-.site-nav { display: flex; gap: 18px; font-size: 0.9rem; }
-.site-nav a { text-decoration: none; color: var(--brand-ink); font-weight: 500; }
-.site-nav a:hover { color: var(--brand-blue); }
+.site-nav { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.9rem; }
+.site-nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+  color: var(--brand-ink);
+  font-weight: 500;
+}
+.site-nav a:hover, .site-nav a:focus-visible { text-decoration: underline; }
+.site-nav a:focus-visible { outline: 3px solid #0356d0; outline-offset: 2px; }
 
 /* ---------------------------------- layout */
 main { max-width: 1080px; margin: 0 auto; padding: 28px 24px 60px; }
@@ -357,9 +365,19 @@ textarea { resize: vertical; min-height: 140px; font-family: ui-monospace, SFMon
 
 @media (max-width: 760px) {
   .cols, .rewrite-grid { grid-template-columns: 1fr; }
-  .site-nav { display: none; }
+  .site-header { gap: 8px; padding: 14px; }
+  .site-nav { width: 100%; justify-content: space-between; gap: 6px; }
+  .site-nav a {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding-inline: 6px;
+    border: 1px solid var(--brand-rule);
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+  }
 }
 @media (max-width: 550px) {
+  .site-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   main { padding-inline: 14px; }
   .panel { padding: 16px; overflow-wrap: anywhere; }
   .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }

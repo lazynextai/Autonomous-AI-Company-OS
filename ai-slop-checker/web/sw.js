@@ -23,7 +23,7 @@
 
 const SCOPE = new URL(self.registration.scope);
 const PREFIX = "lazynext-slop-checker-" + encodeURIComponent(SCOPE.pathname) + "-v";
-const CACHE_NAME = PREFIX + "5";
+const CACHE_NAME = PREFIX + "6";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
