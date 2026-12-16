@@ -106,7 +106,7 @@ All state access goes through a single Cloudflare Worker (`worker/`) that fronts
 
 ### Public API + MCP (Gateway)
 
-External consumers use `lzk_*` API keys (issued via `/api/v1/keys` with the admin token) — scoped (`read`/`write`/`admin`), rate-limited per minute via KV, hashed in D1 (`api_keys` table, migration 003). Platform OpenAPI is 93 paths; product OpenAPI is 21 paths (Postman collection has 24 operations — operation count, not path count). See `docs/audit-2026-10-13/REPORT.md` §5.
+The owner issues `lzk_*` API keys at `/api/v1/keys` with `read`, `write` or `admin` scopes. D1 stores key hashes in `api_keys` and per-minute request counts in `api_key_windows`. The [platform contract](https://ai-company.lazynext.com/api/v1/openapi.json) covers 153 operations on 124 paths. The [Accessibility Checker](https://checker.lazynext.com/openapi.json) covers 25 operations on 22 paths, and the [AI Slop Checker](https://slop.lazynext.com/openapi.json) covers 17 operations on 17 paths.
 
 - **REST**: `GET /api/v1/health` (public), `GET /api/v1/status`, `GET /api/v1/briefings[/{id}]`, `GET /api/v1/tasks`, `POST /api/v1/tasks` (write), `POST /api/v1/knowledge/search`, `GET /api/v1/agents`
 - **MCP**: `POST /mcp` — streamable HTTP transport, spec **2026-07-28** (negotiates older versions). Tools: `company_status`, `list_briefings`, `get_briefing`, `list_tasks`, `list_agents`, `search_knowledge`, `create_task` (write), `publish_message` (write). Resources: `lazynext://briefing/{id}`.
@@ -553,6 +553,13 @@ database configured in the Worker. Review the target and backup before running
 the remote command. The schema includes campaign segments, email events,
 scheduled social posts, scan statistics and signing requests alongside the
 core application tables.
+
+Apply `017_api_key_windows.sql` before deploying the gateway update. It
+creates a counter table without altering existing API keys. REST, MCP and A2A
+share each key's per-minute budget. The gateway returns HTTP 429 with
+`Retry-After` for an exhausted budget and HTTP 503 when authorization storage
+is unavailable. A new minute reuses the same row. Rolling back the Worker
+leaves the table unused.
 
 - `company_brain`: Single row with full company state
 - `agent_memories`: Per-agent performance and memory
