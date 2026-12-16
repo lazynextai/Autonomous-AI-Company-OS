@@ -22,6 +22,7 @@ const steps: Record<string, [string, string]> = {
   receipt_unknown: ["Delivery unknown", "Restore the read-only observer and check the same trace without resubmitting."],
   misrouted: ["Wrong destination", "Compare the form mapping to the approved test list. Reconcile both destinations."],
   missing_receipt: ["No matching record", "Check the submission handler and queue after the agreed wait. A success message alone is insufficient."],
+  receipt_changed: ["Record identity changed", "Ask the inbox owner to reconcile the earlier and current evidence. Do not submit again."],
   duplicate: ["Duplicate records", "Compare event identifiers and make processing idempotent before another test."],
   review_declined: ["Reviewer declined", "Resolve the reviewer’s concerns in a draft and request a new review."],
   reviewer_reopened: ["Issue reopened", "Reproduce the reported regression on a newly approved version."],

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import { pilot } from "../scripts/pilot-runtime.mjs";
 
@@ -46,17 +46,21 @@ async function observed(p, id = "A") {
     await send("browser", { ...arm, revision, operation: randomUUID() }, 409);
   }
   const results = probes.map(({ trace, width }) => ({
-    trace, width, release: job.release, labelIndex: 0, elapsedMs: 444, signal: "confirmed", fingerprint: "c".repeat(64),
+    trace, width, release: job.release, labelIndex: 0, elapsedMs: 444, signal: "confirmed", fingerprint:
+      createHash("sha256").update(JSON.stringify(["1.0.0", job.release, width, job.form, job.labels[0], job.button,
+        job.confirmation, "/_lazynext/submit/" + job.form])).digest("hex"),
   }));
   const tool = { runner: "1.0.0", browser: "Chromium-151.0" };
   const sendPage = data => send("browser", cmd("browser", revision, { run, tool, probes: data }), 400);
   await sendPage([results[0]]);
   await sendPage([results[0], { ...results[1], release: "old" }]);
   await sendPage([results[0], { ...results[1], fingerprint: null }]);
+  await sendPage([results[0], { ...results[1], labelIndex: 1 }]);
+  await sendPage([results[0], { ...results[1], fingerprint: results[0].fingerprint }]);
   await sendPage([results[0], { ...results[1], html: "<script>" }]);
   await send("browser", cmd("browser", revision, { run, tool, probes: results }));
   const receipt = (patches = []) => ({ run, probes: probes.map((probe, i) =>
-    ({ ...probe, matches: 1, other: 0, available: true, digest: "a".repeat(64), ...patches[i] })) });
+    ({ ...probe, matches: 1, other: 0, available: true, digest: (i ? "b" : "a").repeat(64), ...patches[i] })) });
   return { receipt, send, run, job, probes };
 }
 
@@ -137,6 +141,7 @@ test("destination evidence, independent acceptance, history verification and a l
   const details = () => read(p.request("operator", "tickets/A"));
   assert.equal((await details()).status, "unknown");
   await send("receiver", cmd("receipts", 7, unavailable), 409);
+  await send("receiver", cmd("receipts", 7, receipt([{ digest: "b".repeat(64) }])) , 400);
   await send("receiver", cmd("receipts", 7, receipt()));
   assert.equal((await details()).status, "verified");
   const client = await read(p.request("reviewer", "review/A"));
@@ -149,7 +154,7 @@ test("destination evidence, independent acceptance, history verification and a l
   assert.equal(accepted.status, "accepted");
   assert.equal(accepted.current.lastAccepted.release, approval.release);
   await send("receiver", cmd("receipts", 9, receipt()), 409);
-  await send("receiver", cmd("receipts", 9, receipt([{ matches: 2 }])));
+  await send("receiver", cmd("receipts", 9, receipt([{ matches: 2, digest: "c".repeat(64) }])));
   const reopened = await details();
   assert.equal(reopened.status, "reopened");
   assert.equal(reopened.current.reason, "duplicate");
@@ -198,4 +203,22 @@ test("pilot isolation, daily limit, revocation and scoped deletion", async t => 
   assert.equal((await read(a.request("operator", "board"))).items.length, 0);
   await (await a.mf.getWorker()).scheduled();
   assert.equal((await a.db.prepare("SELECT COUNT(*) AS n FROM delivery_events").first()).n, 0);
+});
+
+
+test("a replaced or lost receipt reopens the review, even if the count is unchanged", async t => {
+  const p = await create(t);
+  const pairs = [await observed(p, "TA"), await observed(p, "TB")];
+  await pause(1050);
+  for (let i = 0; i < pairs.length; i++) {
+    const { send, receipt, run } = pairs[i];
+    await send("receiver", cmd("receipts", 6, receipt()));
+    await send("reviewer", cmd("accept", 7, { run, reviewer: proposal.reviewer, reference: "signed-1" }));
+    await send("receiver", cmd("receipts", 8, receipt([{ digest: "c".repeat(64), matches: i }])));
+    const reopened = await read(p.request("operator", "tickets/" + (i ? "TB" : "TA")));
+    assert.equal(reopened.status, "reopened");
+    assert.equal(reopened.current.reason, "receipt_changed");
+    assert.equal(reopened.reconcile, true);
+    await send("reviewer", cmd("accept", 9, { run, reviewer: proposal.reviewer, reference: "signed-2" }), 409);
+  }
 });

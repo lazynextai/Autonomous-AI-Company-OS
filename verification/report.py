@@ -1,64 +1,205 @@
 """Verify an audit chain offline and create a redacted, self-contained handover."""
+
 from __future__ import annotations
 
 import html
 import json
 import os
+import re
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
-from . import PROTOCOL
+from . import PROTOCOL, WIDTHS
 from .transport import Client, Stopped, checksum, code
 
-ORDER = ("space", "ticket", "revision", "operation", "action", "actor",
-         "at_ms", "retain_until", "request_hash", "previous_hash", "snapshot")
+ORDER = (
+    "space",
+    "ticket",
+    "revision",
+    "operation",
+    "action",
+    "actor",
+    "at_ms",
+    "retain_until",
+    "request_hash",
+    "previous_hash",
+    "snapshot",
+)
+
+
+ACTORS = {
+    **dict.fromkeys(
+        ("propose", "authorize", "reconcile", "repair", "cost", "revoke"), "operator"
+    ),
+    **dict.fromkeys(("arm", "claim", "browser"), "browser"),
+    **dict.fromkeys(("accept", "reject", "reopen"), "reviewer"),
+    "receipts": "receiver",
+}
+
+
+def verify_positive(t: dict) -> None:
+    """Check the actual conditions in a snapshot, beyond the event checksum."""
+    run, spec = t["run"], t["spec"]
+    if not (
+        run["authorizedAt"] <= run["startedAt"] <= run["reportedAt"]
+        and run["observeAfter"] == run["reportedAt"] + spec["windowSeconds"] * 1000
+        and run["observeAfter"]
+        <= run["observedAt"]
+        < run["expiresAt"]
+        <= t["retainUntil"]
+    ):
+        raise ValueError
+    readings = run["probes"]
+    if [p["width"] for p in readings] != list(WIDTHS):
+        raise ValueError
+    for p in readings:
+        b, r = p["browser"], p["receipt"]
+        index = b["labelIndex"]
+        if not (
+            run["startedAt"] <= p["armedAt"] <= run["reportedAt"]
+            and re.fullmatch("[a-f0-9]{32}", p["trace"])
+            and b["signal"] == "confirmed"
+            and b["release"] == run["release"]
+            and type(index) is int
+            and 0 <= index < len(spec["labels"])
+            and r["available"] is True
+            and not r.get("conflict")
+            and r["matches"] == 1
+            and r["other"] == 0
+            and re.fullmatch("[a-f0-9]{64}", r["digest"])
+        ):
+            raise ValueError
+        control = checksum(
+            [
+                run["tool"]["runner"],
+                run["release"],
+                p["width"],
+                spec["form"],
+                spec["labels"][index],
+                spec["button"],
+                spec["confirmation"],
+                "/_lazynext/submit/" + spec["form"],
+            ]
+        )
+        if not secrets.compare_digest(control, b["fingerprint"]):
+            raise ValueError
+    if len({p["trace"] for p in readings}) != len(readings) or len(
+        {p["receipt"]["digest"] for p in readings}
+    ) != len(readings):
+        raise ValueError
+    if t["status"] == "accepted":
+        d = t["review"]
+        if not (
+            d["accepted"] is True
+            and d["reference"]
+            and d["reference"] != run["permission"]
+            and run["observedAt"] <= d["at"] < run["expiresAt"]
+            and t["lastAccepted"]
+            == {"release": run["release"], "at": d["at"], "reference": d["reference"]}
+        ):
+            raise ValueError
 
 
 def verify(document: dict, trusted_head: str | None = None) -> list[dict]:
     previous, entries = "", []
+    operations = set()
     try:
-        assert_fields = (document["protocol"] == PROTOCOL and 1 <= len(document["events"]) <= 501)
+        assert_fields = (
+            document["protocol"] == PROTOCOL and 1 <= len(document["events"]) <= 501
+        )
         if not assert_fields:
             raise ValueError
         for number, event in enumerate(document["events"], 1):
-            if (set(event) != set(ORDER) | {"digest"} or event["space"] != document["space"]
-                    or event["ticket"] != document["id"] or event["revision"] != number
-                    or event["previous_hash"] != previous or not isinstance(event["snapshot"], str)):
+            if (
+                set(event) != set(ORDER) | {"digest"}
+                or event["space"] != document["space"]
+                or event["ticket"] != document["id"]
+                or event["revision"] != number
+                or event["previous_hash"] != previous
+                or not isinstance(event["snapshot"], str)
+            ):
                 raise ValueError
+            if (
+                (number == 1) != (event["action"] == "propose")
+                or event["actor"] != ACTORS[event["action"]]
+                or event["operation"] in operations
+                or (
+                    number > 1
+                    and event["at_ms"] < document["events"][number - 2]["at_ms"]
+                )
+            ):
+                raise ValueError
+            operations.add(event["operation"])
             expected = checksum([event[name] for name in ORDER])
             if not secrets.compare_digest(expected, event["digest"]):
                 raise ValueError
             current = json.loads(event["snapshot"])
-            if (current["protocol"] != PROTOCOL or current["spec"]["space"] != event["space"]
-                    or current["retainUntil"] != event["retain_until"]
-                    or (entries and entries[0]["spec"] != current["spec"])):
+            if (
+                current["protocol"] != PROTOCOL
+                or current["spec"]["space"] != event["space"]
+                or current["retainUntil"] != event["retain_until"]
+                or (entries and entries[0]["spec"] != current["spec"])
+            ):
                 raise ValueError
+            if current["status"] in {"verified", "accepted"}:
+                verify_positive(current)
+                if not entries or entries[-1]["status"] != current["status"]:
+                    expected_action = (
+                        "accept" if current["status"] == "accepted" else "receipts"
+                    )
+                    if event["action"] != expected_action:
+                        raise ValueError
             entries.append(current)
             previous = expected
         if not secrets.compare_digest(document["head"], previous):
             raise ValueError
-        if trusted_head is not None and not secrets.compare_digest(previous, trusted_head):
+        if trusted_head is not None and not secrets.compare_digest(
+            previous, trusted_head
+        ):
             raise ValueError
         return entries
-    except (KeyError, ValueError, TypeError, AttributeError, RecursionError):
-        raise Stopped("Evidence chain or reference digest does not match.") from None
+    except (
+        KeyError,
+        ValueError,
+        TypeError,
+        AttributeError,
+        RecursionError,
+        IndexError,
+    ):
+        raise Stopped(
+            "Evidence, actor, receipt or reference digest does not match."
+        ) from None
 
 
 def private_file(path: Path, value: str) -> None:
     """Never overwrite an existing decision or silently expose a private record."""
     data = value.encode()
-    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as out:
+    with os.fdopen(
+        os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb"
+    ) as out:
         out.write(data)
 
 
-def decision(client: Client, issue: str, action: str, *, run: str, revision: int,
-             reviewer: str, reference: str) -> dict:
+def decision(
+    client: Client,
+    issue: str,
+    action: str,
+    *,
+    run: str,
+    revision: int,
+    reviewer: str,
+    reference: str,
+) -> dict:
     if action not in {"accept", "reject", "reopen"}:
         raise Stopped("Unknown decision.")
     ticket = client.get("review", issue)
-    if (ticket["run"] != run or ticket["revision"] != revision or ticket["scope"]["reviewer"] != reviewer
-            or ticket["status"] != ("accepted" if action == "reopen" else "verified")):
+    if (
+        ticket["run"] != run
+        or ticket["revision"] != revision
+        or ticket["scope"]["reviewer"] != reviewer
+        or ticket["status"] != ("accepted" if action == "reopen" else "verified")
+    ):
         raise Stopped("The reviewed release, reviewer or decision state has changed.")
     data = {"reference": code(reference)}
     if action != "reopen":
@@ -69,7 +210,7 @@ def decision(client: Client, issue: str, action: str, *, run: str, revision: int
 def stamp(ms: int | None) -> str:
     if not ms:
         return "Pending"
-    return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%d %b %Y, %H:%M:%S UTC")
+    return datetime.fromtimestamp(ms / 1000, UTC).strftime("%d %b %Y, %H:%M:%S UTC")
 
 
 def esc(value) -> str:
@@ -86,7 +227,7 @@ def handover(document: dict, trusted_head: str | None = None) -> str:
     spec = last["spec"]
     synthetic = spec["mode"] == "fixture"
     when = document["exportedAt"]
-    if not synthetic and last["retainUntil"] <= datetime.now(timezone.utc).timestamp() * 1000:
+    if not synthetic and last["retainUntil"] <= datetime.now(UTC).timestamp() * 1000:
         raise Stopped("This evidence is past its agreed retention date.")
     runs = {}
     for entry in entries:
@@ -99,33 +240,48 @@ def handover(document: dict, trusted_head: str | None = None) -> str:
         rows = []
         for p in run["probes"]:
             b, r = p.get("browser", {}), p.get("receipt", {})
-            count = f'{r.get("matches")} correct · {r.get("other")} other' if r.get("available") else "Unknown"
+            count = (
+                f"{r.get('matches')} correct · {r.get('other')} other"
+                if r.get("available")
+                else "Unknown"
+            )
+            if r.get("conflict"):
+                count += " · Evidence changed"
             key = "Pending"
             if r.get("digest"):
                 key = esc(r["digest"][:12])
-            rows.append(f'<tr><th scope="row">{p["width"]} px</th><td>{human(b.get("signal","unobserved"))}</td>'
-                        f'<td>{esc(count)}</td><td><code>{key}</code></td></tr>')
-        label = "First check" if n == 1 else f"Recheck {n-1}"
+            rows.append(
+                f'<tr><th scope="row">{p["width"]} px</th><td>{human(b.get("signal", "unobserved"))}</td>'
+                f"<td>{esc(count)}</td><td><code>{key}</code></td></tr>"
+            )
+        label = "First check" if n == 1 else f"Recheck {n - 1}"
         blocks.append(f"""<section><p class="eyebrow">{label} · {esc(run["release"])}</p>
-          <h2>{human(attempt['status'])} <span>· {human(attempt['reason'])}</span></h2>
+          <h2>{human(attempt["status"])} <span>· {human(attempt["reason"])}</span></h2>
           <div tabindex="0" role="region" aria-label="Observations for check {n}"><table>
           <thead><tr><th>Width</th><th>Browser</th><th>Test records</th><th>Receipt hash</th></tr></thead>
-          <tbody>{''.join(rows)}</tbody></table></div>
-          <p>Release permission <b>{esc(run["permission"])}</b> · {stamp(run.get('authorizedAt'))} to {stamp(run.get("expiresAt"))}</p>
+          <tbody>{"".join(rows)}</tbody></table></div>
+          <p>Release permission <b>{esc(run["permission"])}</b> · {stamp(run.get("authorizedAt"))} to {stamp(run.get("expiresAt"))}</p>
           <p>Browser report {stamp(run.get("reportedAt"))} · Inbox observation {stamp(run.get("observedAt"))}</p>
-          <p>{esc(tool.get("browser", "No browser result"))} · Runner {esc(tool.get("runner","unknown"))}
-          · {spec['windowSeconds']} s observation window</p></section>""")
+          <p>{esc(tool.get("browser", "No browser result"))} · Runner {esc(tool.get("runner", "unknown"))}
+          · {spec["windowSeconds"]} s observation window</p></section>""")
     stamp_label = "Synthetic walkthrough" if synthetic else "Private review copy"
-    note = ("All checks, records, repair references and reviewer decisions here are simulated. No customer or payment was involved."
-            if synthetic else "This snapshot covers one approved preview. Check the latest revision and permissions before acting.")
+    note = (
+        "All checks, records, repair references and reviewer decisions here are simulated. No customer or payment was involved."
+        if synthetic
+        else "This snapshot covers one approved preview. Check the latest revision and permissions before acting."
+    )
     decision_record = last.get("review") or {}
     reference = decision_record.get("reference", "Pending")
     repair = last.get("repair") or {}
     site = "Local preview" if synthetic else spec["origin"]
     status = last["status"]
-    if status in ("verified", "authorized", "awaiting", "running") and when >= last.get("run", {}).get("expiresAt", when + 1):
-        status = "expired"
-    title = f'{esc(spec["task"])} · {human(spec["kind"])}'
+    if status in ("verified", "authorized", "awaiting", "running"):
+        latest = last.get("run", {})
+        if status == "running" and when >= latest.get("leaseUntil", 0):
+            status = "unknown"
+        elif when >= latest.get("expiresAt", 0):
+            status = "unknown" if status in ("running", "awaiting") else "expired"
+    title = f"{esc(spec['task'])} · {human(spec['kind'])}"
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -137,8 +293,8 @@ def handover(document: dict, trusted_head: str | None = None) -> str:
 <p>Use Tab and Enter with {esc(" or ".join(spec["labels"]))} and {esc(spec["button"])}.
 See “{esc(spec["confirmation"])}” and one new record in the agreed test destination at each width.</p>
 <p>Designated reviewer <b>{esc(spec["reviewer"])}</b> · Latest decision reference <b>{esc(reference)}</b> ·
-Draft repair <b>{esc(repair.get("reference","None"))}</b></p></section>
-{''.join(blocks) or '<p>No submitted check yet.</p>'}
+Draft repair <b>{esc(repair.get("reference", "None"))}</b></p></section>
+{"".join(blocks) or "<p>No submitted check yet.</p>"}
 <section><h2>What still needs review</h2><p>Confirm the change with the release owner. Check related journeys, assistive technology,
 messages and any processing after the observation window. A receipt hash identifies the observed set of test records.
 This check covers one path, one browser engine and two widths. It cannot establish accessibility conformance,

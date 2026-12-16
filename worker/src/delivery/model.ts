@@ -93,7 +93,7 @@ export interface PageCheck {
   // Computed only from approved controls, never raw HTML, screenshots or lead data.
   fingerprint: string | null;
 }
-export interface Receipt { available: boolean; matches: number; other: number; digest: string | null }
+export interface Receipt { available: boolean; matches: number; other: number; digest: string | null; conflict?: true }
 export interface Probe {
   width: number;
   trace: string;
@@ -150,6 +150,7 @@ export function compatible(spec: Scope, scope: Scope) {
 }
 
 export function verdict(p: Probe, release: string): string {
+  if (p.receipt?.conflict) return "receipt_changed";
   if (p.receipt?.available && p.receipt.other > 0) return "misrouted";
   if (p.receipt?.available && p.receipt.matches > 1) return "duplicate";
   const b = p.browser;
@@ -173,7 +174,7 @@ export function needsReconciliation(run?: Run): boolean {
   if (!run?.startedAt || run.resolvedBy) return false;
   return run.probes.some(p => !p.browser || !p.receipt?.available ||
     p.browser.signal === "outside_scope" || p.browser.signal === "unavailable" ||
-    p.receipt.matches > 1 || p.receipt.other > 0 ||
+    p.receipt.conflict || p.receipt.matches > 1 || p.receipt.other > 0 ||
     (p.armedAt && (p.receipt.matches !== 1 || p.browser.signal !== "confirmed")) ||
     (!p.armedAt && p.receipt.matches > 0));
 }
@@ -232,13 +233,17 @@ function receiverResult(t: Ticket, run: Run, data: Payload, now: number) {
     const digest = row.digest;
     requireThat((row.available && typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest)) ||
       (!row.available && digest === null), "A digest of the observed event identifiers is required.");
-    // Monotone evidence. A later empty poll cannot remove an observed duplicate.
+    // A complete contradictory reading must remain visible, including replacement
+    // of the only record with a different identifier. Preserve both via history.
     const old = probe.receipt;
     if (!old?.available || row.available) {
-      requireThat(!old?.available || (matches >= old.matches && other >= old.other), "Observation went backwards.", 409);
-      probe.receipt = { available: row.available, matches, other, digest };
+      const conflict = old?.available && (old.conflict || matches < old.matches || other < old.other ||
+        ((matches === old.matches && other === old.other) !== (digest === old.digest)));
+      probe.receipt = { available: row.available, matches, other, digest, ...(conflict ? { conflict: true as const } : {}) };
     }
   });
+  const seen = run.probes.map(p => p.receipt?.digest).filter(Boolean);
+  requireThat(seen.length === new Set(seen).size, "Different traces need distinct receipt evidence.");
   requireThat(before !== JSON.stringify(run.probes), "No additional receipt evidence.", 409);
   run.observedAt = now;
   const decision = evaluate(run.probes, run.release);

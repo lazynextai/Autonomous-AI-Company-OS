@@ -1,4 +1,5 @@
 import copy
+import json
 
 import pytest
 
@@ -6,11 +7,13 @@ from verification.browser import Probe, launch, run_browser
 from verification.demo import walkthrough
 from verification.fixtures import fixture
 from verification.receipts import inspect_events, observe
-from verification.report import decision, handover, private_file, verify
-from verification.transport import Stopped, origin
+from verification.report import ORDER, decision, handover, private_file, verify
+from verification.transport import Stopped, checksum, origin
 
 
-def test_local_walkthrough_has_linked_consent_repair_retest_and_independent_review(tmp_path):
+def test_local_walkthrough_has_linked_consent_repair_retest_and_independent_review(
+    tmp_path,
+):
     audit = walkthrough(lambda *_: None)
     tickets = verify(audit, audit["head"])
     assert tickets[6]["reason"] == "missing_receipt"
@@ -19,24 +22,48 @@ def test_local_walkthrough_has_linked_consent_repair_retest_and_independent_revi
     assert tickets[-1]["lastAccepted"]["release"] == "build-102"
     assert tickets[-1]["costs"]["recordedRuns"] == 2
     assert audit["events"][-1]["actor"] == "reviewer"
-    assert len({p["trace"] for t in tickets if t.get("run") for p in t["run"]["probes"]}) == 4
+    assert (
+        len({p["trace"] for t in tickets if t.get("run") for p in t["run"]["probes"]})
+        == 4
+    )
     report = handover(audit)
     assert "Synthetic walkthrough" in report
     assert "0 correct" in report and "1 correct" in report
     assert "127.0.0.1" not in report and "lazynext.invalid" not in report
-    assert all(p["trace"] not in report for t in tickets if t.get("run") for p in t["run"]["probes"])
+    assert all(
+        p["trace"] not in report
+        for t in tickets
+        if t.get("run")
+        for p in t["run"]["probes"]
+    )
     target = tmp_path / "report.html"
     private_file(target, report)
     assert target.stat().st_mode & 0o077 == 0
     with pytest.raises(FileExistsError):
         private_file(target, "replacement")
-    for key in ("action", "actor", "request_hash", "previous_hash", "snapshot", "digest"):
+    for key in (
+        "action",
+        "actor",
+        "request_hash",
+        "previous_hash",
+        "snapshot",
+        "digest",
+    ):
         changed = copy.deepcopy(audit)
         changed["events"][2][key] = "edited"
         with pytest.raises(Stopped):
             verify(changed)
     with pytest.raises(Stopped):
         verify(audit, "a" * 64)
+    # Even an internally rehashed snapshot cannot substitute a different form.
+    changed = copy.deepcopy(audit)
+    last = changed["events"][-1]
+    snapshot = json.loads(last["snapshot"])
+    snapshot["run"]["probes"][0]["browser"]["labelIndex"] = 0
+    last["snapshot"] = json.dumps(snapshot)
+    last["digest"] = changed["head"] = checksum([last[k] for k in ORDER])
+    with pytest.raises(Stopped):
+        verify(changed)
     truncated = copy.deepcopy(audit)
     truncated["events"].pop()
     truncated["head"] = truncated["events"][-1]["digest"]
@@ -44,10 +71,17 @@ def test_local_walkthrough_has_linked_consent_repair_retest_and_independent_revi
         verify(truncated, audit["head"])
 
 
-@pytest.mark.parametrize("value", [
-    "http://example.com", "https://user@preview.example", "https://127.0.0.1",
-    "https://example.com/path", "https://example.com?client", "http://localhost:9999",
-])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "http://example.com",
+        "https://user@preview.example",
+        "https://127.0.0.1",
+        "https://example.com/path",
+        "https://example.com?client",
+        "http://localhost:9999",
+    ],
+)
 def test_unsafe_origins(value):
     for mode in ("pilot", "fixture"):
         with pytest.raises(Stopped):
@@ -59,10 +93,20 @@ def test_receipt_id_deduplication_preserves_wrong_destination_and_stale_version(
     base = {"complete": True, "trace": "trace", "events": [valid, valid]}
     result = inspect_events(base, "trace", "test", "r1")
     assert result["matches"] == 1 and result["other"] == 0
-    records = [*base["events"], {**valid, "id": "B"}, {**valid, "release": "r0"}, {**valid, "destination": "x"}]
+    records = [
+        *base["events"],
+        {**valid, "id": "B"},
+        {**valid, "release": "r0"},
+        {**valid, "destination": "x"},
+    ]
     result = inspect_events({**base, "events": records}, "trace", "test", "r1")
     assert result["matches"] == 2 and result["other"] == 2
-    for bad in [{"complete": False}, {"trace": "wrong"}, {"events": [dict(valid, email="unexpected")]}, {"events": None}]:
+    for bad in [
+        {"complete": False},
+        {"trace": "wrong"},
+        {"events": [dict(valid, email="unexpected")]},
+        {"events": None},
+    ]:
         with pytest.raises(Stopped):
             inspect_events({**base, **bad}, "trace", "test", "r1")
 
@@ -86,10 +130,24 @@ def test_missing_observer_can_resume_without_new_contact_then_a_duplicate_reopen
         good = poll()
         assert good["status"] == "verified" and f.site.observed_requests == 2
         with pytest.raises(Stopped):
-            decision(reviewer, issue, "accept", run=initial["run"], revision=initial["revision"],
-                     reviewer="review-1", reference="stale")
-        decision(reviewer, issue, "accept", run=good["run"], revision=good["revision"],
-                 reviewer="review-1", reference="reviewed")
+            decision(
+                reviewer,
+                issue,
+                "accept",
+                run=initial["run"],
+                revision=initial["revision"],
+                reviewer="review-1",
+                reference="stale",
+            )
+        decision(
+            reviewer,
+            issue,
+            "accept",
+            run=good["run"],
+            revision=good["revision"],
+            reviewer="review-1",
+            reference="reviewed",
+        )
         f.site.add(next(iter(f.site.records)))
         assert poll()["status"] == "reopened"
         assert f.site.observed_requests == 2
@@ -97,16 +155,25 @@ def test_missing_observer_can_resume_without_new_contact_then_a_duplicate_reopen
 
 def test_redirect_scope_change_unexpected_data_and_ambiguous_controls_never_leave_the_preview():
     from playwright.sync_api import sync_playwright
+
     with fixture() as f, sync_playwright() as api:
         browser = launch(api)
         try:
-            for i, (case, expected) in enumerate([
-                ("redirect", "outside_scope"), ("external", "outside_scope"), ("extra_field", "outside_scope"),
-                ("ambiguous_field", "ambiguous"), ("wrong_form", "wrong_form"),
-                ("hidden_label", "missing_field"), ("duplicate_form", "ambiguous"),
-                ("contradictory_label", "missing_field"), ("wrong_order", "unreachable"),
-                ("removed_from_tab", "unreachable"), ("drift", "version_mismatch"),
-            ]):
+            for i, (case, expected) in enumerate(
+                [
+                    ("redirect", "outside_scope"),
+                    ("external", "outside_scope"),
+                    ("extra_field", "outside_scope"),
+                    ("ambiguous_field", "ambiguous"),
+                    ("wrong_form", "wrong_form"),
+                    ("hidden_label", "missing_field"),
+                    ("duplicate_form", "ambiguous"),
+                    ("contradictory_label", "missing_field"),
+                    ("wrong_order", "unreachable"),
+                    ("removed_from_tab", "unreachable"),
+                    ("drift", "version_mismatch"),
+                ]
+            ):
                 issue = f"p{i}"
                 f.site.scenario = case
                 f.propose(issue)
@@ -140,19 +207,29 @@ def test_revocation_between_page_and_submit_stops_the_test(monkeypatch):
 
 def test_offline_review_cannot_submit_or_approve_a_copy():
     from playwright.sync_api import sync_playwright
-    from verification.frontend import inspect_copy
+
     from verification.fixtures import page_html
+    from verification.frontend import inspect_copy
 
     with sync_playwright() as api:
         browser = launch(api)
         try:
-            copy = page_html("control") + '<script>document.body.remove()</script>'
+            copy = page_html("control") + "<script>document.body.remove()</script>"
             report = inspect_copy(browser, copy, "newsletter", "Email", "Subscribe")
-            assert [x["keyboard"] for x in report["states"]] == ["controls_reachable"] * 2
-            assert report["delivery"] == "unknown" and report["client_acceptance"] == "unavailable"
-            report = inspect_copy(browser, page_html("external"), "newsletter", "Email", "Subscribe")
+            assert [x["keyboard"] for x in report["states"]] == [
+                "controls_reachable"
+            ] * 2
+            assert (
+                report["delivery"] == "unknown"
+                and report["client_acceptance"] == "unavailable"
+            )
+            report = inspect_copy(
+                browser, page_html("external"), "newsletter", "Email", "Subscribe"
+            )
             assert all(x["resources_skipped"] == 1 for x in report["states"])
-            report = inspect_copy(browser, page_html("wrong_order"), "newsletter", "Email", "Subscribe")
+            report = inspect_copy(
+                browser, page_html("wrong_order"), "newsletter", "Email", "Subscribe"
+            )
             assert all(x["keyboard"] == "review_tab_order" for x in report["states"])
         finally:
             browser.close()

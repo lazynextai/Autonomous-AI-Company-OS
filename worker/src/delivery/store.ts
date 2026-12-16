@@ -91,6 +91,18 @@ export async function apply(
   requireThat(revision < 500 || action === "revoke", "Review limit reached. Start a new ticket.", 409);
   if (action === "accept" || action === "claim") await history(db, scope.space, id, now);
   const t = transition(row ? snapshot(row) : null, scope, action, data, now);
+  if (action === "browser" || action === "accept") {
+    // Check the runner's own account of the control against the approved
+    // fields. This binds the evidence, it cannot prove that a runner is honest.
+    const run = t.run!;
+    const spec = t.spec;
+    for (const { browser, width } of run.probes) {
+      if (browser?.signal !== "confirmed") continue;
+      const expected = await hash([run.tool!.runner, run.release, width, spec.form, spec.labels[browser.labelIndex!],
+        spec.button, spec.confirmation, "/_lazynext/submit/" + spec.form]);
+      requireThat(expected === browser.fingerprint, "Control evidence does not match the approved release.");
+    }
+  }
   if (action === "authorize") {
     const old = await db.prepare(
       "SELECT 1 FROM delivery_events WHERE space=? AND ticket=? AND action='authorize' AND json_extract(snapshot,'$.run.permission')=? LIMIT 1",
