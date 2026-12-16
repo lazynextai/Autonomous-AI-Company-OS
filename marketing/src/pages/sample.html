@@ -2,15 +2,15 @@
   <div class="pitch">
     <p class="eyebrow">Sample report · WEB-41</p>
     <h1>Two confirmations. <em>An empty inbox.</em></h1>
-    <p class="lead">The original signup showed “Subscribed” at both widths. Neither test record arrived in the expected list. We kept the ticket open.</p>
-    <p>This walkthrough uses a local test page and a separate disposable inbox. The repair and reviewer decision are simulated.</p>
+    <p class="lead">The form said “Subscribed” on both screens. The test list stayed empty. We kept the ticket open.</p>
+    <p>We used a local test page and a separate test inbox. The fix and the review are simulated.</p>
     <a class="more" href="/sample.json">Open the sample JSON <span aria-hidden="true">↗</span></a>
   </div>
   {{report}}
 </div>
 <section class="section" id="evidence" aria-labelledby="before">
   <h2 id="before">Before and after</h2>
-  <p class="measure">Each approved version must show a named field, permit keyboard submission and display a fresh confirmation. The test list must receive one unique record per width within the observation window.</p>
+  <p class="measure">Can you find the field by its label and sign up with a keyboard? Look for a new reply on the page. Then check the list. For each screen size, one new record must arrive within a second.</p>
   <div class="tablebox" tabindex="0" role="region" aria-label="Scrollable evidence by release">
     <table><caption>Local Chromium preview · one-second test window</caption>
       <thead><tr><th scope="col">Observation</th><th scope="col">Build 101</th><th scope="col">Build 102</th></tr></thead>
@@ -26,10 +26,10 @@
     </table>
   </div>
   <div class="tiles">
-    <div class="tile"><h3>What changed</h3><p>After reconciling the initial test records, we switched the fixture from discarding submissions to delivering them. The revised label was already allowed. A fresh authorization covered the retest.</p></div>
-    <div class="tile"><h3>What remains unknown</h3><p>If the inbox cannot be read or the version changes during testing, stop and reconcile before another submission. A real reviewer must decide if the result is enough for release.</p></div>
+    <div class="tile"><h3>What changed</h3><p>We checked the first run, then fixed the test form so it saved each signup. Both field labels were in scope. We got fresh permission to test again.</p></div>
+    <div class="tile"><h3>What remains unknown</h3><p>If the inbox is offline or the build changes, stop. Check the first run before you try again. A reviewer still has to decide whether to ship.</p></div>
   </div>
-  <p class="measure">These checks cover one scripted task in two browser viewports. Production routing, spam filters, physical devices, screen reader usability, other forms and future releases remain untested.</p>
+  <p class="measure">We tested one task at two browser widths. We did not test live routing, spam filters, real devices, screen readers, other forms or later builds.</p>
   <div class="actions"><a class="button" href="/pilot">Request a supervised pilot</a><a class="more" href="/benchmark">Compare six decision rules</a></div>
 </section>
 <section class="section two routing" aria-labelledby="routing">
@@ -40,7 +40,7 @@
   <div>
     <p class="eyebrow">Another failure · Wrong destination</p>
     <h2 id="routing">Would you close this ticket?</h2>
-    <p>Both forms saved a record and showed the same confirmation. We compared the confirmation images at 390 and 1280 pixels. Each pair was identical.</p>
+    <p>Each form saved a record. We took a screenshot of each reply at 390 and 1280 pixels. At each width the two images were identical.</p>
     <details>
       <summary>Reveal the inbox results</summary>
       <p><strong>First installation · Hold.</strong> At each width, one record reached a different test list. The intended list received none.</p>
