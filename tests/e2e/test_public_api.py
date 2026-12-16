@@ -1,12 +1,10 @@
-"""E2E tests against the live Lazynext deployment.
+"""API checks against the selected Lazynext Worker.
 
-These hit the real production worker — they verify the deployed system,
-not a mock. Run: pytest tests/e2e -v
+Use `make local-api-test` to run against a fresh loopback Worker compiled
+from this branch. The harness supplies a temporary read key and local URL.
+Direct execution uses `LAZYNEXT_API_URL` and defaults to the deployed
+public service. These checks use HTTP in both modes.
 
-Every test in this module is genuinely network-dependent: CI has no local
-worker to point at, so each request crosses the public internet to
-`LAZYNEXT_API_URL` (production by default) and a transport-level hiccup on
-that path — a reset connection, a read timeout — is not a product defect.
 `_with_retry` therefore retries *only* transport failures. HTTP status codes
 are never retried: a real 404/500 still fails the test on the first response.
 """

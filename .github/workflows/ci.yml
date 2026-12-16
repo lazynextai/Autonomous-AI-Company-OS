@@ -14,13 +14,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e . pytest
-      - run: pytest tests/unit tests/integration tests/e2e -q
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
       - run: npm ci --prefix worker
       - run: python -m playwright install --with-deps chromium
-      - run: pytest tests/delivery -q
+      - run: make local-test PY=python
       - run: PYTHONPATH=. python scripts/check_fieldbook.py
       - run: make site-test
 

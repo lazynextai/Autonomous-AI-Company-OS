@@ -43,6 +43,10 @@ mkdir -p .delivery
 
 **Operational boundary.** `make dev` starts the company fleet and can act on configured systems. The live fleet is separate from the pilot. A member login, a stored template, a clean scan and a sandbox checkout each have a limited meaning. None authorizes testing a client site.
 
+## Check the branch locally
+
+Run `make local-test` from a clean checkout after installing the worker, Python test and browser dependencies. This compiles a local Worker bundle in dry-run mode with a disposable configuration, initializes local D1 and KV, and runs the Python suite including authenticated integration and API checks. It rejects a checkout containing a root `.env`. Use `make local-api-test` for only the API and integration checks. Neither target deploys the application. Running `pytest tests/e2e` directly uses its configured network endpoint.
+
 ## Live platform
 
 | Surface | URL | What it is |

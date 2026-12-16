@@ -17,6 +17,7 @@ Follow the [local setup](../../README.md#start-with-a-disposable-agency) and run
 | `make release-demo` | One changed form, two regression paths, two releases and private handovers under `.delivery/`. |
 | `make delivery-drill` | 30 sequential and 120 burst proposals, paging, contention, replay refusal, restore, revocation, a missed sweep and cleanup |
 | `make delivery-benchmark` | Published fixture comparisons. The sibling scanner is included if its checkout exists. |
+| `make local-test` | Full Python suite including the OS public, authenticated and integration checks on a disposable loopback Worker |
 | `make delivery-test` | Python integration and Node worker tests. Install the full project and test dependencies first. |
 | `make delivery-ui-test` | Local built dashboard, owner session, role limits, evidence, sign-off, export and erasure. Install `npm ci --prefix dashboard` first. |
 | `make site-test` | Public pages, source parity, claim limits, accessibility checks and offline browser cases. |
