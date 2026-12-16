@@ -1,6 +1,6 @@
 /**
  * Gateway layer for the public Lazynext API + MCP endpoint.
- * API keys (lzk_*) hashed with SHA-256 in D1, per-minute rate limit in KV.
+ * API keys (lzk_*) hashed with SHA-256 in D1, one atomic D1 counter per key.
  * Scopes: read (query), write (mutations). Internal admin uses env.API_TOKEN.
  */
 
@@ -116,11 +116,14 @@ export async function authorize(
     };
   }
   const hash = await sha256(raw);
-  const key = await env.DB.prepare(
-    "SELECT * FROM api_keys WHERE key_hash = ? AND revoked_at IS NULL",
-  )
-    .bind(hash)
-    .first<ApiKey>();
+  let key: ApiKey | null;
+  try {
+    key = await env.DB.prepare(
+      "SELECT * FROM api_keys WHERE key_hash = ? AND revoked_at IS NULL",
+    ).bind(hash).first<ApiKey>();
+  } catch {
+    return { res: authUnavailable() };
+  }
   if (!key) return { res: json({ error: "invalid or revoked API key" }, 401) };
 
   const scopes = key.scopes.split(",").map((s) => s.trim());
@@ -128,19 +131,45 @@ export async function authorize(
     return { res: json({ error: `scope '${scope}' required` }, 403) };
   }
 
-  // Fixed-window per-minute rate limit via KV
-  const bucket = Math.floor(Date.now() / 60000);
-  const rlKey = `rl:${hash.slice(0, 16)}:${bucket}`;
-  const used = parseInt((await env.EPHEMERAL.get(rlKey)) ?? "0", 10);
-  if (used >= key.rate_limit_rpm) {
+  // REST, MCP and A2A share this minute. A KV read followed by a write
+  // can lose concurrent increments and can reject normal dashboard bursts.
+  // Upsert a single row per API key, checking the cap in the same statement
+  // that increments it. A delayed request cannot reopen an older window.
+  const now = Date.now();
+  const minute = Math.floor(now / 60000);
+  let reserved: { requests: number } | null;
+  try {
+    reserved = await env.DB.prepare(`
+      INSERT INTO api_key_windows (api_key_id, minute, requests)
+      SELECT id, ?, 1 FROM api_keys
+      WHERE id = ? AND revoked_at IS NULL AND scopes = ? AND rate_limit_rpm = ? AND rate_limit_rpm > 0
+      ON CONFLICT(api_key_id) DO UPDATE SET
+        minute = excluded.minute,
+        requests = CASE WHEN minute < excluded.minute THEN 1 ELSE requests + 1 END
+      WHERE minute < excluded.minute OR (minute = excluded.minute AND requests < ?)
+      RETURNING requests
+    `).bind(minute, key.id, key.scopes, key.rate_limit_rpm, key.rate_limit_rpm)
+      .first<{ requests: number }>();
+  } catch {
+    // A storage outage must not grant unmetered access or leak database errors.
+    return { res: authUnavailable() };
+  }
+  if (!reserved) {
     return {
       res: json({ error: "rate limit exceeded", limit: key.rate_limit_rpm }, 429, {
-        "retry-after": String(60 - (Math.floor(Date.now() / 1000) % 60)),
+        "retry-after": String(60 - (Math.floor(now / 1000) % 60)),
+        "cache-control": "no-store",
       }),
     };
   }
-  await env.EPHEMERAL.put(rlKey, String(used + 1), { expirationTtl: 120 });
   return { key };
+}
+
+function authUnavailable(): Response {
+  return json({ error: "API authorization temporarily unavailable" }, 503, {
+    "retry-after": "5",
+    "cache-control": "no-store",
+  });
 }
 
 export function touchKey(env: Env, ctx: ExecutionContext, id: number): void {
