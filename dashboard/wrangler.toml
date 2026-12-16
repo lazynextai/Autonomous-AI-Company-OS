@@ -4,6 +4,11 @@ compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
 preview_urls = false
 
+# The hosted board has only the operator credential for a synthetic workspace.
+# Keep the other roles, test inbox, preview and company setup off the dashboard.
+[vars]
+DELIVERY_MODE = "rehearsal"
+
 [assets]
 directory = ".open-next/assets"
 binding = "ASSETS"
@@ -12,6 +17,10 @@ binding = "ASSETS"
 [[services]]
 binding = "COMPANY_API"
 service = "ai-company-os"
+
+[[services]]
+binding = "DELIVERY_API"
+service = "lazynext-rehearsal-control"
 
 # Server-side env: CLOUDFLARE_API_URL + CLOUDFLARE_API_TOKEN
 # Set with: npx wrangler secret put CLOUDFLARE_API_URL / CLOUDFLARE_API_TOKEN --name ai-company-dashboard

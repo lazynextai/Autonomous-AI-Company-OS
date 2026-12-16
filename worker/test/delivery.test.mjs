@@ -12,6 +12,24 @@ const approval = {
   release: "build-101", permission: "permit-1", minutes: 10, sandboxConfirmed: true,
 };
 const cmd = (action, revision, data) => ({ action, revision, data, operation: randomUUID() });
+
+test("a dashboard bound to the wrong workspace cannot read or create a check", async (t) => {
+  for (const mode of ["pilot", "fixture"]) {
+    const p = await create(t, mode === "pilot" ? {
+      DELIVERY_MODE: mode, DELIVERY_PREVIEW_ORIGIN: "https://preview.example.invalid", DELIVERY_WINDOW_SECONDS: "5",
+    } : {});
+    const options = expected => ({ headers: {
+      authorization: "Bearer " + p.bindings.DELIVERY_OPERATOR_TOKEN,
+      "content-type": "application/json", "x-lazynext-expected-mode": expected,
+    } });
+    const wrong = options(mode === "fixture" ? "pilot" : "fixture");
+    await read(p.request("operator", "board", undefined, wrong), 409);
+    await read(p.request("operator", "tickets/A", cmd("propose", 0, proposal), wrong), 409);
+    const board = await read(p.request("operator", "board", undefined, options(mode)));
+    assert.equal(board.scope.mode, mode);
+    assert.deepEqual(board.items, []);
+  }
+});
 async function read(response, expected = 200) {
   const r = await response;
   const value = await r.json();

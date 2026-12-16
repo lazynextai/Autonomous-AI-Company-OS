@@ -58,6 +58,10 @@ The saved copy may lack styles and dynamic behavior. Its output leaves receipt e
 
 ## 3. Isolate the pilot
 
+The Lazynext dashboard configuration targets an [internal rehearsal](hosted-rehearsal.md).
+Its synthetic records stay separate from client evidence. Use a dedicated
+installation for each authorized client.
+
 Provision only after the owner approves the specific infrastructure, location and costs. Use a different private deployment, storage, scoped credentials, test destination and runner for each agency or incompatible scope. The supplied configuration examples have no live identifiers and no public route. Keep the company fleet, its graph, billing and general SQL interface out of these workers.
 
 | Component | Setup and authority |

@@ -89,6 +89,10 @@ function reviewDetails(t: Ticket, row: EventRow, now: number) {
 async function route(req: Request, env: DeliveryEnv) {
   const { db, scope, tokens, dailyLimit } = config(env);
   const actor = authenticate(req, tokens);
+  // Check the dashboard's expected workspace before any reads or writes.
+  // A rehearsal may use deployed storage but its evidence stays synthetic.
+  const expected = req.headers.get("x-lazynext-expected-mode");
+  requireThat(expected === null || expected === scope.mode, "Wrong workspace mode.", 409);
   const now = Date.now();
   const url = new URL(req.url);
   const read = req.method === "GET" || req.method === "HEAD";

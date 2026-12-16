@@ -45,13 +45,17 @@ async function send(path: string, body?: object, file?: string) {
   const key = env.DELIVERY_OPERATOR_TOKEN;
   const url = env.DELIVERY_API_URL || "";
   const fixture = env.DELIVERY_MODE === "fixture" && /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(url);
-  const service = env.DELIVERY_MODE === "pilot" && env.DELIVERY_API?.fetch ? env.DELIVERY_API : null;
+  const hosted = env.DELIVERY_MODE === "pilot" || env.DELIVERY_MODE === "rehearsal";
+  const service = hosted && env.DELIVERY_API?.fetch ? env.DELIVERY_API : null;
   if (!key || !/^[a-zA-Z0-9_-]{40,128}$/.test(key) || (!fixture && !service)) {
     return error("No isolated delivery workspace is connected.", 503);
   }
   const init: RequestInit = {
     method: body ? "POST" : "GET", redirect: "manual", ...(service ? {} : { cache: "no-store" as const }),
-    headers: { "content-type": "application/json", authorization: "Bearer " + key },
+    headers: {
+      "content-type": "application/json", authorization: "Bearer " + key,
+      "x-lazynext-expected-mode": env.DELIVERY_MODE === "pilot" ? "pilot" : "fixture",
+    },
     body: body ? JSON.stringify(body) : undefined,
   };
   try {

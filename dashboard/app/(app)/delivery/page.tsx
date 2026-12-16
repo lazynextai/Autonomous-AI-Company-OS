@@ -143,6 +143,7 @@ export default function DeliveryPage() {
         <div className="min-w-0">
           <p className="text-sm font-semibold break-words">{scope.space} · {scope.mode === "fixture" ? "Synthetic workspace" : "Supervised pilot"}</p>
           <p className="text-sm opacity-80 break-all">{scope.origin} → {scope.destination}</p>
+          {scope.mode === "fixture" && <p className="text-sm mt-1">Use test identifiers only. A rehearsal cannot approve a client release.</p>}
         </div>
       </div>
       <div className="min-w-[180px] text-sm space-y-1.5">

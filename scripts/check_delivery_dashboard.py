@@ -161,6 +161,7 @@ def run(images: Path | None = None):
                 ) from None
 
         wait("New check")
+        wait("Use test identifiers only. A rehearsal cannot approve a client release.")
         button("New check")
         fill(
             id="check-41",
@@ -176,7 +177,7 @@ def run(images: Path | None = None):
         button("Save proposal")
         wait("Approve a release")
         fill(release=f.site.release, permission="permit-1")
-        main.get_by_role("checkbox").first.check()
+        main.get_by_role("checkbox", name="I authorize one synthetic rehearsal", exact=False).check()
         button("Authorize one run")
         wait("Ready for a keyboard check")
         run_browser(f.client("browser"), "check-41", f.preview, browser)

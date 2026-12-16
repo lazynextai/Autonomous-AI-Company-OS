@@ -145,7 +145,9 @@ export function Controls({ current: item, command, busy }: Edit & { current: Det
         <Field title="Fresh permission reference" name="permission" example="permit-1" />
         <Field title="Permission duration in minutes" name="minutes" value={60} min={5} max={1440} />
       </div>
-      <Confirm>I have the client’s authorization for this release, both widths and this isolated test destination. The preview cannot contact live users or charge an account.</Confirm>
+      <Confirm>{item.current.spec.mode === "fixture"
+        ? "I authorize one synthetic rehearsal at both widths in this test inbox. This does not approve a client release."
+        : "I have the client’s authorization for this release, both widths and this isolated test destination. The preview cannot contact live users or charge an account."}</Confirm>
       <button className={primary}>Authorize one run</button>
     </form>}
     {!active && item.attempts >= item.maxRuns && <p className="text-sm opacity-80">Run allowance used. Further testing needs a new scope.</p>}
