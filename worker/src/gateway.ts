@@ -69,7 +69,7 @@ export function json(data: unknown, status = 200, extra?: Record<string, string>
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
-  "access-control-allow-methods": "GET, HEAD, POST, DELETE, OPTIONS",
+  "access-control-allow-methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
   "access-control-allow-headers": "authorization, content-type, mcp-protocol-version, mcp-method, mcp-name, x-api-key",
 };
 

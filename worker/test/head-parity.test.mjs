@@ -22,7 +22,7 @@ test("gateway exports isRead + headEmpty helpers", () => {
   assert.match(gatewaySource, /export function isRead\(req: Request\): boolean/);
   assert.match(gatewaySource, /req\.method === "GET" \|\| req\.method === "HEAD"/);
   assert.match(gatewaySource, /export function headEmpty\(req: Request, res: Response\)/);
-  assert.match(gatewaySource, /access-control-allow-methods": "GET, HEAD, POST, DELETE, OPTIONS"/);
+  assert.match(gatewaySource, /access-control-allow-methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS"/);
 });
 
 test("fetch wraps every response in headEmpty so HEAD bodies stay empty", () => {

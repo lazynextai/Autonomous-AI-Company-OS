@@ -39,7 +39,7 @@ export async function handleOAuth(
       const row = results?.[0] as { id: number; scopes: string } | undefined;
       if (!row) return json({ error: "invalid_client" }, 401);
       // OAuth token = the lzk key itself (already scoped + rate-limited).
-      return json({ access_token: key, token_type: "Bearer", scope: row.scopes });
+      return json({ access_token: key, token_type: "Bearer", scope: row.scopes }, 200, { "cache-control": "no-store" });
     }
 
     // authorization_code: code → token
@@ -49,7 +49,7 @@ export async function handleOAuth(
       if (!stored) return json({ error: "invalid_grant" }, 400);
       await env.EPHEMERAL.delete(`oauth_code:${code}`);
       const { key, scopes } = JSON.parse(stored) as { key: string; scopes: string };
-      return json({ access_token: key, token_type: "Bearer", scope: scopes });
+      return json({ access_token: key, token_type: "Bearer", scope: scopes }, 200, { "cache-control": "no-store" });
     }
 
     return json({ error: "unsupported_grant_type" }, 400);
@@ -58,8 +58,12 @@ export async function handleOAuth(
   // Authorize — mints a code the owner can hand to a third party.
   if (req.method === "POST" && path === "/oauth/authorize") {
     const auth = req.headers.get("authorization") ?? "";
-    if (auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "admin token required" }, 401);
-    const b = (await req.json()) as { scopes?: string };
+    if (!env.API_TOKEN || auth !== `Bearer ${env.API_TOKEN}`) return json({ error: "admin token required" }, 401);
+    const b = await req.json<{ scopes?: string }>().catch(() => null);
+    if (!b || typeof b !== "object" || Array.isArray(b) ||
+        (b.scopes !== undefined && typeof b.scopes !== "string")) {
+      return json({ error: "expected an object with optional scopes" }, 400);
+    }
     const code = crypto.randomUUID();
     // Generate a fresh lzk_ key for the third party.
     const key = `lzk_${crypto.randomUUID().replace(/-/g, "")}`;
@@ -72,7 +76,7 @@ export async function handleOAuth(
       JSON.stringify({ key, scopes: b.scopes ?? "read" }),
       { expirationTtl: 300 },
     );
-    return json({ code, redirect_uri: url.searchParams.get("redirect_uri") ?? null });
+    return json({ code, redirect_uri: url.searchParams.get("redirect_uri") ?? null }, 200, { "cache-control": "no-store" });
   }
 
   return json({ error: "not found" }, 404);
