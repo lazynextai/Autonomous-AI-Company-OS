@@ -35,6 +35,7 @@ jobs:
         run: npx tsc --noEmit
       - working-directory: worker
         run: node --test
+      - run: make company-demo delivery-drill
 
   dashboard:
     runs-on: ubuntu-latest

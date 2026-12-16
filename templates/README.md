@@ -7,8 +7,8 @@ multiplies runtime agents.
 
 | Pack | Shape | Review thresholds |
 |---|---|---|
-| `lean-startup.json` | The shipped Lazynext configuration distilled — 13 real agents across marketing, sales, engineering and ops | `cost_cents 2500` · `min_evidence 2` · `risk medium` |
-| `agency-accessibility.json` | Accessibility consulting agency — client audit/remediation delivery | `cost_cents 1000` · `min_evidence 3` · `risk high` (stricter: client-facing work) |
+| `lean-startup.json` | Owner-reviewed software maintenance on a preview | `cost_cents 2500` · `min_evidence 2` · `risk medium` |
+| `agency-accessibility.json` | Web agency checking one approved form, test destination and handover | `cost_cents 1000` · `min_evidence 3` · `risk high` (stricter: client-facing work) |
 
 ## Invariants
 
@@ -16,13 +16,12 @@ multiplies runtime agents.
   (`validateManifest`) — pinned by `worker/test/templates.test.mjs` against the
   real JSON files, the real connector catalogue (`CONNECTOR_IDS` in
   `worker/src/services.ts`) and the real fleet roster (`scripts/run_agents.py`).
-- No pack grants `admin` connector permission by default.
+- Version 2 packs start with no connector permissions, no automatic schedules and human-reviewed roles. These are declarations. An existing fleet has separate settings that a template cannot revoke.
 - Every `roles[].id` maps to an agent the fleet actually runs (`ceo`, `cto`,
   `marketing`, `sales`, `customer_success`, `backend`, `frontend`, `qa`,
   `devops`, `code_review`, `knowledge`, `hr`, `finance`) — no invented personas.
 - Editing a pack requires bumping its `version`: `POST /manifests/validate`
-  upserts by `(name, version)` with `INSERT OR IGNORE`, so the same version
-  keeps the previously stored body.
+  accepts an identical replay and refuses a different body at the same version.
 
 ## Listing the packs
 
@@ -46,7 +45,7 @@ A pack is validated and activated through the **existing** routes. Nothing in
 the platform activates a pack by itself.
 
 ```bash
-BASE=https://ai-company.lazynext.com
+BASE="${CLOUDFLARE_API_URL:?Use your own isolated OS worker}"
 AUTH="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
 
 # 1. copy pack -> manifest body -> validate (stores a validated version)
@@ -57,7 +56,7 @@ curl -s -H "$AUTH" -H "content-type: application/json" \
 
 # 2. activate the stored version returned above (name + version)
 curl -s -H "$AUTH" -H "content-type: application/json" \
-  -d '{"name":"agency-accessibility","version":1}' \
+  -d '{"name":"agency-accessibility","version":2}' \
   "$BASE/manifests/activate"
 ```
 

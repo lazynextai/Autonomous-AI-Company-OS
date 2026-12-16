@@ -2,8 +2,11 @@
 
 PY := $(shell [ -x .venv/bin/python ] && echo .venv/bin/python || echo python3)
 
-.PHONY: demo delivery-demo delivery-test
-demo: delivery-demo
+.PHONY: demo company-demo delivery-demo delivery-test delivery-drill delivery-benchmark delivery-ui-test
+demo: company-demo delivery-demo
+
+company-demo:
+	node worker/scripts/company-demo.mjs
 
 delivery-demo:
 	PYTHONPATH=. $(PY) -m verification demo
@@ -11,6 +14,17 @@ delivery-demo:
 delivery-test:
 	PYTHONPATH=. $(PY) -m pytest tests/delivery
 	cd worker && node --test test/delivery*.test.mjs
+
+delivery-drill:
+	node worker/scripts/delivery-drill.mjs
+
+delivery-benchmark:
+	mkdir -p .delivery
+	PYTHONPATH=. $(PY) -m verification.benchmark $(if $(wildcard products/accessibility-checker/src/scan_pipeline.js),--checker products/accessibility-checker) --output .delivery/benchmark-$$(date +%Y%m%d-%H%M%S).json
+
+delivery-ui-test:
+	npm run build --prefix dashboard
+	PYTHONPATH=. $(PY) scripts/check_delivery_dashboard.py
 
 validate-env:
 	@echo "Validating .env and API keys..."

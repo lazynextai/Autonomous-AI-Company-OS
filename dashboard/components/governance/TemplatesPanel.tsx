@@ -33,7 +33,7 @@ function goalCount(body: Record<string, unknown> | undefined): number {
 function connectorCount(body: Record<string, unknown> | undefined): number {
   const perms = body?.connector_permissions;
   return perms && typeof perms === "object" && !Array.isArray(perms)
-    ? Object.keys(perms).length
+    ? Object.values(perms).filter(p => p !== "none").length
     : 0;
 }
 
@@ -169,8 +169,15 @@ export function TemplatesPanel() {
                     <p className="text-xs text-muted mt-1">{pack.description || "No description."}</p>
                     <p className="text-[10px] text-muted mt-1">
                       {goalCount(pack.body)} goals · {roleCount(pack.body)} roles ·{" "}
-                      {connectorCount(pack.body)} connector permissions
+                      {connectorCount(pack.body)} requested connector permissions
                     </p>
+                    {pack.body && <details className="mt-2 text-xs">
+                      <summary className="cursor-pointer text-accentSoft">Review goals and permission limits</summary>
+                      <ul className="list-disc pl-5 my-2 space-y-1">
+                        {Array.isArray(pack.body.goals) && pack.body.goals.map(goal => <li key={String(goal)}>{String(goal)}</li>)}
+                      </ul>
+                      <p>{String(pack.body.notes ?? "")}</p>
+                    </details>}
                   </div>
                   <div className="flex gap-2 shrink-0">
                     <button

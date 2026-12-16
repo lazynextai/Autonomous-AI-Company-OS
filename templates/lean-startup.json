@@ -1,108 +1,108 @@
 {
   "name": "lean-startup",
-  "description": "Solo-founder product company: the Lazynext configuration distilled — 13 real agents across marketing, sales, engineering and ops, external dispatch behind approvals.",
-  "version": 1,
+  "description": "Small software company verifying one maintenance issue at a time on an owned preview. The owner decides what ships.",
+  "version": 2,
   "goals": [
-    "Grow the accessibility-checker funnel from free scans to paid Pro subscriptions.",
-    "Ship product changes through reviewed PRs that keep the test suite green.",
-    "Keep every outbound post, campaign and public claim honest and evidence-backed.",
-    "Hold infrastructure cost near zero on the Cloudflare free tier."
+    "Reproduce a reported maintenance issue on an approved preview.",
+    "Propose a narrow change in a draft, test the changed release and prepare a release note.",
+    "Require the owner to review changes, communications, costs and deployment.",
+    "Measure time to first useful result, repeat use, support effort and collected renewals."
   ],
   "roles": [
     {
       "id": "ceo",
       "title": "Chief Executive Officer",
       "mission": "Set company direction, review priorities and approve cross-team trade-offs.",
-      "autonomy": "approval"
+      "autonomy": "human_only"
     },
     {
       "id": "cto",
       "title": "Chief Technology Officer",
-      "mission": "Break work into safe tasks, review engineering output and guard the protected product files.",
+      "mission": "Break an approved issue into verifiable tasks and draft repairs. Preserve the original acceptance criteria.",
       "autonomy": "approval"
     },
     {
       "id": "marketing",
       "title": "Marketing Lead",
       "mission": "Run growth experiments and draft posts that wait for an approved decision package before dispatch.",
-      "autonomy": "approval"
+      "autonomy": "human_only"
     },
     {
       "id": "sales",
       "title": "Sales Lead",
-      "mission": "Qualify CRM leads and draft outreach campaigns for a human to send, never auto-blast.",
-      "autonomy": "approval"
+      "mission": "Evaluate documented demand and draft an offer for human review. Never send outreach as part of setup.",
+      "autonomy": "human_only"
     },
     {
       "id": "customer_success",
       "title": "Customer Success Lead",
-      "mission": "Answer support tickets and keep customers informed when fixes land.",
-      "autonomy": "auto"
+      "mission": "Prepare a handover draft from observed evidence. Ask the designated reviewer before communicating externally.",
+      "autonomy": "human_only"
     },
     {
       "id": "backend",
       "title": "Backend Engineer",
       "mission": "Implement worker and API changes with tests on a per-task branch, never on main directly.",
-      "autonomy": "auto"
+      "autonomy": "approval"
     },
     {
       "id": "frontend",
       "title": "Frontend Engineer",
       "mission": "Implement dashboard and UI changes without touching protected product files.",
-      "autonomy": "auto"
+      "autonomy": "approval"
     },
     {
       "id": "qa",
       "title": "QA Engineer",
-      "mission": "Run the test gate and reject any artifact whose verdict is not a real green run.",
-      "autonomy": "auto"
+      "mission": "Check the authorized version, field labels, focus, keyboard path and test destination. Record any gaps for manual review.",
+      "autonomy": "approval"
     },
     {
       "id": "devops",
       "title": "DevOps Engineer",
       "mission": "Handle deploys, Cloudflare resources and CI configuration, gated on explicit approval.",
-      "autonomy": "approval"
+      "autonomy": "human_only"
     },
     {
       "id": "code_review",
       "title": "Code Reviewer",
       "mission": "Review pull requests for defects, secret leaks and scope drift before merge.",
-      "autonomy": "auto"
+      "autonomy": "approval"
     },
     {
       "id": "knowledge",
       "title": "Knowledge Engineer",
       "mission": "Maintain company-brain entries and the vector knowledge index the fleet reads.",
-      "autonomy": "auto"
+      "autonomy": "approval"
     },
     {
       "id": "hr",
       "title": "HR Coordinator",
       "mission": "Review agent performance and recommend fleet roster changes.",
-      "autonomy": "auto"
+      "autonomy": "approval"
     },
     {
       "id": "finance",
       "title": "Finance Analyst",
-      "mission": "Track the outcome ledger, subscription revenue and cost per task.",
-      "autonomy": "auto"
+      "mission": "Measure all direct costs and verify collections separately from test-mode activity.",
+      "autonomy": "human_only"
     }
   ],
   "connector_permissions": {
-    "x": "dispatch",
-    "brevo": "dispatch",
-    "listmonk": "dispatch",
-    "github": "dispatch",
-    "gitlab": "read",
-    "mattermost": "dispatch",
-    "telegram": "dispatch",
-    "postiz": "dispatch",
-    "ayrshare": "dispatch",
-    "buffer": "dispatch",
-    "wordpress": "dispatch",
-    "discord": "dispatch",
-    "slack": "dispatch",
-    "webhook": "dispatch"
+    "x": "none",
+    "brevo": "none",
+    "listmonk": "none",
+    "github": "none",
+    "gitlab": "none",
+    "mattermost": "none",
+    "telegram": "none",
+    "postiz": "none",
+    "ayrshare": "none",
+    "buffer": "none",
+    "wordpress": "none",
+    "discord": "none",
+    "slack": "none",
+    "webhook": "none"
   },
   "review_thresholds": {
     "cost_cents": 2500,
@@ -113,17 +113,17 @@
     {
       "id": "agent_tick",
       "cron": "*/10 * * * *",
-      "enabled": true
+      "enabled": false
     },
     {
       "id": "daily_maintenance",
       "cron": "0 3 * * *",
-      "enabled": true
+      "enabled": false
     },
     {
       "id": "weekly_backup",
       "cron": "0 3 * * 0",
-      "enabled": true
+      "enabled": false
     }
   ],
   "icp": {
@@ -148,5 +148,5 @@
       "timing": 0.4
     }
   },
-  "notes": "The shipped Lazynext configuration as of 2026-11: 13 running agents, Dodo billing in test mode, external dispatch gated by the approval decision package, cron every 10 minutes with daily and weekly maintenance sweeps."
+  "notes": "Use make demo first. A template changes lead qualification only. It cannot start runners, approve external actions, configure accounts or provide client access. Review each permission separately."
 }

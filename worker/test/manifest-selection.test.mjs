@@ -13,7 +13,7 @@ const ids = [...services.match(/const CONNECTOR_IDS = \[([\s\S]*?)\];/)[1].match
 test("selecting a pack and rolling back is atomic across names and versions", async t => {
   if (Number(process.versions.node.split(".")[0]) < 22) return t.skip("Node with built-in SQLite required");
   const { DatabaseSync } = await import("node:sqlite");
-  for (const [a, b] of [packs, [...packs].reverse(), [packs[0], { ...packs[0], version: 2, icp: packs[1].icp }]]) {
+  for (const [a, b] of [packs, [...packs].reverse(), [packs[0], { ...packs[0], version: packs[0].version + 1, icp: packs[1].icp }]]) {
     const db = new DatabaseSync(":memory:");
     t.after(() => db.close());
     db.exec("CREATE TABLE episodic_events(scope TEXT, payload TEXT)");
