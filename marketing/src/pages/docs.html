@@ -2,7 +2,7 @@
   <p class="eyebrow">How it works</p>
   <h1>A release decision <em>you can trace.</em></h1>
   <p class="lead">The browser records what a visitor saw. A separate observer checks the test destination. Only the designated reviewer can accept the result.</p>
-  <div class="actions"><a class="more" href="#local">Local example</a><a class="more" href="#os">Company OS</a><a class="more" href="#interfaces">APIs</a></div>
+  <div class="actions"><a class="more" href="#local">Local example</a><a class="more" href="#os">Company OS</a><a class="more" href="#connectors">Connectors</a><a class="more" href="#interfaces">APIs</a></div>
 </div>
 <div class="reading">
   <section>
@@ -21,6 +21,7 @@
 npm ci --prefix worker
 make demo</code></pre>
     <p>The demo switches two inactive company profiles, then uses disposable local services to reproduce a dropped submission and a successful retest. The reviewer is simulated. The demo needs no provider keys or customer access.</p>
+    <p>Run <code>make release-demo</code> to repeat two release reviews across three forms. One form goes missing from the test inbox on the first build. The local folder contains the decision, handovers and an unsent tracker reply.</p>
     <p>See the <a href="https://github.com/lazynextai/Autonomous-AI-Company-OS">project repository</a>. Check your revision for <code>docs/delivery/README.md</code> and <code>verification/</code> first. The pilot requires separate, permissioned infrastructure and a customer-controlled preview and inbox.</p>
   </section>
   <section id="os">
@@ -36,6 +37,11 @@ make demo</code></pre>
     <details><summary>Who controls access?</summary>
       <p>The dashboard is owner-operated. A login alone does not authorize operational data or changes. In the pilot, the agency approves scope, writes, deployment and the final decision. A supervisor stops on unexpected side effects. No production form submission, publishing, spending or sending is part of the review.</p>
     </details>
+  </section>
+  <section id="connectors">
+    <h2>What can a connector prove?</h2>
+    {{connectors}}
+    <p><a href="/connectors.json">Download the connector catalogue</a>. Public status is unknown for every installation. Operational data stays private.</p>
   </section>
   <section id="interfaces">
     <h2>APIs and tools</h2>

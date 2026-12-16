@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {pageNames, render} from "../src/render.mjs";
+import {pageNames, render, connectorCatalogue} from "../src/render.mjs";
 
 const get = name => readFileSync(new URL('../public/'+name,import.meta.url),"utf8");
 
@@ -60,4 +60,14 @@ test('opaque status and commits cannot be presented as verified uptime or deploy
   assert.doesNotMatch(status,/no-cors|>shipped<|answering now/);
   assert.match(status,/Some checks are unconfirmed/);
   assert.match(status,/redirect:'error'/);
+});
+
+test("connector catalogue distinguishes available read checks from actual proof", () => {
+  const data=JSON.parse(get("connectors.json"));
+  assert.deepEqual(data,connectorCatalogue());
+  assert.ok(data.connectors.every(c=>c.installation==="unknown" && c.delivery==="unverified" && !c.included_in_pilot));
+  assert.equal(new Set(data.connectors.map(c=>c.id)).size,45);
+  const doc=get("docs.html");
+  for(const {id} of data.connectors) assert.ok(doc.includes("<code>"+id+"</code>"));
+  assert.doesNotMatch(get("connectors.json"),/https?:|token|last_error|keystore|@|probe.ok/);
 });
