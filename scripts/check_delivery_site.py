@@ -32,7 +32,7 @@ def check(images: Path | None = None):
             page.on("pageerror", lambda error: failures.append(error.name))
             calls = []
 
-            def respond(route, calls=calls):
+            def respond(route, _request=None, *, calls=calls):
                 request = route.request
                 url = urlsplit(request.url)
                 if url.hostname == "lazynext.com" and request.method == "GET":

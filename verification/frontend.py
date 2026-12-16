@@ -25,7 +25,7 @@ def inspect_copy(browser, html: str, form_id: str, label: str, button: str) -> d
         )
         blocked = []
 
-        def skip(route, blocked=blocked):
+        def skip(route, _request=None, *, blocked=blocked):
             blocked.append(1)
             route.abort()
 

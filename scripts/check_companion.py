@@ -22,7 +22,7 @@ def check_drafts(browser, images):
         errors = []
         page.on("pageerror", lambda e, errors=errors: errors.append(e.name))
 
-        def local(route, unexpected=unexpected):
+        def local(route, _request=None, *, unexpected=unexpected):
             request = route.request
             if request.url.startswith('file:') and request.method == 'GET':
                 return route.continue_()
@@ -72,7 +72,7 @@ def check(root: Path, images: Path | None):
             page.on("pageerror", lambda err: warnings.append(err.name))
             requests = []
 
-            def respond(route, requests=requests):
+            def respond(route, _request=None, *, requests=requests):
                 req = route.request
                 path = urlsplit(req.url).path
                 if not req.url.startswith(prefix + "/") or path not in cases:
