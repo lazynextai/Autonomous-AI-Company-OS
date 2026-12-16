@@ -1,0 +1,40 @@
+import { effective, needsReconciliation, verdict } from "./model";
+import type { Ticket } from "./model";
+
+// Operator-reviewed repair suggestions. Nothing here mutates the client's site.
+const steps: Record<string, [string, string]> = {
+  permission_required: ["Awaiting approval", "Confirm the test environment, controls, destination and reviewer with the client."],
+  ready: ["Ready for a keyboard check", "Run the browser once against the approved release."],
+  browser_pending: ["Browser claimed", "Wait for the runner. Never repeat an uncertain submission."],
+  receipt_pending: ["Waiting for receipts", "Let the observation window close. Check each trace in the test destination."],
+  exact_match: ["Ready for review", "Both sizes passed. Record the designated reviewer’s decision for this exact run."],
+  signed_off: ["Accepted", "Retain the review reference and retest on the next approved change."],
+  missing_form: ["Form missing", "Restore the agreed form on this preview or request a new scope if the journey moved."],
+  wrong_form: ["Unexpected form", "Compare the form identifier and approved action with this release before testing."],
+  missing_field: ["Field not identified", "Restore a visible label bound to the email field. Retest with a keyboard and assistive technology."],
+  ambiguous: ["Several matching controls", "Give the intended form and control distinct accessible names. Do not guess which one to submit."],
+  unreachable: ["Keyboard path blocked", "Restore logical Tab order and native input and button behavior."],
+  disabled: ["Submit stayed disabled", "Check validation with a valid test address. Make the submit control reachable after input."],
+  no_confirmation: ["Confirmation missing", "Check the receipt before retrying. Show a clear status message when the signup succeeds."],
+  version_mismatch: ["Release could not be confirmed", "Check the preview release header. Ask for approval again if the build changed."],
+  outside_scope: ["Unexpected external request", "Pause the pilot. Review the preview’s connections with its owner before another run."],
+  unavailable: ["Browser evidence unavailable", "Investigate the interrupted observation and reconcile the destination before retrying."],
+  receipt_unknown: ["Delivery unknown", "Restore the read-only observer and check the same trace without resubmitting."],
+  misrouted: ["Wrong destination", "Compare the form mapping to the approved test list. Reconcile both destinations."],
+  missing_receipt: ["No matching record", "Check the submission handler and queue after the agreed wait. A success message alone is insufficient."],
+  duplicate: ["Duplicate records", "Compare event identifiers and make processing idempotent before another test."],
+  review_declined: ["Reviewer declined", "Resolve the reviewer’s concerns in a draft and request a new review."],
+  reviewer_reopened: ["Issue reopened", "Reproduce the reported regression on a newly approved version."],
+};
+
+export function guidance(t: Ticket, now: number) {
+  const status = effective(t, now);
+  const reconcile = needsReconciliation(t.run) && !["running", "awaiting"].includes(status);
+  const [title, next] = status === "revoked" ? ["Access revoked", "No further submissions are permitted."]
+    : status === "expired" ? ["Approval expired", "Obtain fresh permission for another check."]
+    : status === "unknown" && status !== t.status ? ["Observation timed out", "Reconcile any prior effects before reauthorizing."]
+    : steps[t.reason] ?? ["Review required", "Inspect this run before proceeding."];
+  return { status, title, next, reconcile, checks: t.run?.probes.map(p => ({
+    width: p.width, result: verdict(p, t.run!.release),
+  })) ?? [] };
+}

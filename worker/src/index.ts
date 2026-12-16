@@ -7,6 +7,7 @@
  */
 
 import { Env, json, cors, preflight, listAll, isRead, headEmpty } from "./gateway";
+import { expireDelivery, handleDelivery } from "./delivery/service";
 import { handlePublicApi } from "./public_api";
 import { handleMcp } from "./mcp";
 import { handleA2a } from "./a2a";
@@ -649,6 +650,7 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
+    if (path.startsWith("/delivery/")) return handleDelivery(req, env);
     try {
       // Public surface: API-key gateway (own auth) + CORS
       if (path === "/favicon.ico") return new Response(null, { status: 204 });
@@ -714,6 +716,7 @@ export default {
   // Continuous agent loop: a Cloudflare cron tick makes agents act
   // autonomously on a schedule .
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
+    if (env.DELIVERY_DB) ctx.waitUntil(expireDelivery(env));
     // Dead-man heartbeat — external checks can read cron:last_tick to prove
     // the trigger itself is still firing (sweeps/tasks ride this tick).
     ctx.waitUntil(env.EPHEMERAL.put("cron:last_tick", String(Date.now())).catch(() => {}));

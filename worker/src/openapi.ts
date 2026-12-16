@@ -1,3 +1,10 @@
+const deliveryId = [{ in: "path", name: "id", required: true, schema: { type: "string", pattern: "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$" } }];
+function deliveryRead(summary: string, roles: string[] = ["deliveryOperator"]) {
+  return { summary, "x-internal": true, security: roles.map(role => ({ [role]: [] })),
+    responses: { "200": { description: "Authorized projection" }, "403": { description: "Wrong role" },
+      "409": { description: "State changed" }, "410": { description: "Expired" }, "503": { description: "Unavailable" } } };
+}
+
 /** OpenAPI 3.1 spec for the public Lazynext API + MCP endpoint. */
 export const OPENAPI_SPEC = {
   openapi: "3.1.0",
@@ -10,7 +17,7 @@ export const OPENAPI_SPEC = {
       "(or `X-API-Key` header). Keys are scoped `read`/`write`/`admin` and rate-limited per minute. " +
       "GET routes need `read`; mutations need `write`; routes that act as the company " +
       "(connector dispatch, scheduled posts, ticket replies) need `admin`. " +
-      "Paths marked `x-internal` use the operator bearer token, not `lzk_` keys.",
+      "Internal paths require the operator bearer token. The optional /delivery/ service uses separate role credentials.",
   },
   servers: [{ url: "https://ai-company.lazynext.com" }],
   components: {
@@ -18,10 +25,43 @@ export const OPENAPI_SPEC = {
       bearerAuth: { type: "http", scheme: "bearer", description: "lzk_ API key" },
       apiKey: { type: "apiKey", in: "header", name: "X-API-Key" },
       internalAuth: { type: "http", scheme: "bearer", description: "Operator token (env.API_TOKEN) — not an lzk_ key" },
+      deliveryOperator: { type: "http", scheme: "bearer", description: "Scoped pilot operator" },
+      deliveryReviewer: { type: "http", scheme: "bearer", description: "Designated reviewer only" },
+      deliveryBrowser: { type: "http", scheme: "bearer", description: "Isolated browser runner" },
+      deliveryReceiver: { type: "http", scheme: "bearer", description: "Read-only destination observer" },
     },
   },
   security: [{ bearerAuth: [] }, { apiKey: [] }],
   paths: {
+    "/delivery/board": {
+      get: { ...deliveryRead("Pilot configuration and up to 50 ticket summaries"),
+        parameters: [{ in: "query", name: "after", schema: { type: "string" } }] },
+    },
+    "/delivery/tickets/{id}": {
+      parameters: deliveryId,
+      get: deliveryRead("Ticket evidence and activity"),
+      post: {
+        ...deliveryRead("Append one revision under the action-specific role",
+          ["deliveryOperator", "deliveryReviewer", "deliveryBrowser", "deliveryReceiver"]),
+        requestBody: { required: true, content: { "application/json": { schema: {
+          type: "object", additionalProperties: false, required: ["operation", "action", "revision", "data"],
+          properties: { operation: { type: "string", minLength: 16, maxLength: 63 },
+            revision: { type: "integer", minimum: 0, maximum: 500 },
+            action: { type: "string", enum: ["propose","authorize","claim","arm","browser","receipts",
+              "accept","reject","reopen","cost","repair","reconcile","revoke"] }, data: { type: "object" } },
+        } } } },
+      },
+    },
+    "/delivery/jobs/{id}": { parameters: deliveryId, get: deliveryRead("One approved job for this observer", ["deliveryBrowser","deliveryReceiver"]) },
+    "/delivery/review/{id}": { parameters: deliveryId, get: deliveryRead("Scoped handover for the named reviewer", ["deliveryReviewer"]) },
+    "/delivery/export/{id}": { parameters: deliveryId, get: deliveryRead("Complete private chain with revision hashes") },
+    "/delivery/erase/{id}": {
+      parameters: deliveryId,
+      post: { ...deliveryRead("Erase a revoked issue after confirming its ID and revision"),
+        requestBody: { required: true, content: { "application/json": { schema: {
+          type: "object", required: ["revision", "confirm"], properties: { revision: { type: "integer" }, confirm: { type: "string" } },
+        } } } } },
+    },
     "/api/v1/health": {
       get: { summary: "Service health (public)", security: [], responses: { "200": { description: "ok" } } },
     },

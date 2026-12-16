@@ -4,7 +4,9 @@
  * Scopes: read (query), write (mutations). Internal admin uses env.API_TOKEN.
  */
 
-export interface Env {
+import type { DeliveryEnv } from "./delivery/service";
+
+export interface Env extends DeliveryEnv {
   DB: D1Database;
   EPHEMERAL: KVNamespace;
   VECTORS: VectorizeIndex;
