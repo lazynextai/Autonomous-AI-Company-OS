@@ -97,3 +97,13 @@ def test_marker_set_covers_veto_classes_not_test_gate() -> None:
     for msg in (TEST_FAIL, "boom", "Task returned unsuccessful result"):
         assert not BaseAgent._is_deterministic_veto(msg), msg
     assert all(m == m.lower() for m in _DETERMINISTIC_VETO_MARKERS)
+
+
+@pytest.mark.asyncio
+async def test_identical_deterministic_veto_only_retries_with_feedback_once():
+    agent = _StubAgent(["phantom_completion: no evidence"])
+    await agent.handle_task(_task())
+    assert agent._call == 2
+    assert agent.task_tracker.mark_failed.await_args.args[-1] == 2
+    assert agent.task_tracker.mark_in_progress.await_count == 2
+    agent.task_tracker.mark_escalated.assert_not_awaited()

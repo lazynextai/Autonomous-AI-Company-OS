@@ -40,17 +40,8 @@ _DETERMINISTIC_VETO_MARKERS = (
     "phantom_completion:",
 )
 
-# A result claims a file deliverable when it carries a File: path marker in
-# comment/header form (``// File:``, ``# File:``, ``<!-- File:``, ``#### File:``),
-# opens straight with a code fence, or cites a GitHub /pull/ URL. Real code
-# completions always carry write evidence appended by post_task_hook ([Files
-# written:], [Committed to git], [Pushed to remote], git_branch) — a PR URL
-# alone is a CLAIM, not evidence: hallucinated and real links are text-
-# identical, and every real PR is preceded by a commit our hooks mark. Claim
-# without evidence = phantom completion: the blob was produced but write_code
-# placed/committed nothing (protected path, veto, parse failure) — historically
-# these were marked `completed` anyway, and 200+ such rows had to be corrected
-# by hand (bare-URL phantoms 661808ac/5ff7cd78/4723feb3 corrected 2026-09-27).
+# Text can describe an artifact but cannot attest that it was written.
+# Only trusted writer code populates TaskResult.artifacts.
 _ARTIFACT_CLAIM_RE = re.compile(
     r"(?m)^\s*(?:#{1,4}|/{2}|<!--|\*{1,2})?\s*File:\s*[\w./-]+\.[a-z0-9]+",
     re.IGNORECASE,
@@ -75,11 +66,11 @@ _PLACEHOLDER_RE = re.compile(
 # A2 write-evidence gate. Create/build/publish/launch/write tasks (and the
 # close synonyms develop/produce/draft/ship) must not complete on prose
 # alone — a knowledge-base outline or strategy essay with no
-# [Files written:] / git markers is a phantom even when it never says
+# writer-confirmed paths is a phantom even when it never says
 # "we shipped". conduct/outline also require write evidence unless the
 # description is a genuine analysis/review/investigate/measure/security-
-# review task, whose deliverable may be a written review. Short operational
-# acknowledgements ("Done.", "Queued.") are not deliverable claims.
+# review task, whose deliverable may be a written review. Deployment
+# acknowledgments go through the devops post-hook, not the file writer.
 _CREATE_VERB_RE = re.compile(
     r"\b(?:create|build|publish|launch|write|develop|produce|draft|ship)"
     r"(?:s|ed|ing|es)?\b",
@@ -92,12 +83,6 @@ _CONDUCT_OUTLINE_RE = re.compile(
 _ANALYSIS_TASK_RE = re.compile(
     r"\b(analy[sz]e|review|investigate|measure)\w*\b|\bsecurity[\s-]?review\b",
     re.IGNORECASE,
-)
-_OPERATIONAL_ACK_RE = re.compile(
-    r"^(?:ok(?:ay)?|done|acknowledged|ack|queued|scheduled|skipped|"
-    r"no[- ]op|no action(?: taken)?|nothing to (?:do|change)|"
-    r"already (?:done|complete|completed))\b.{0,80}$",
-    re.IGNORECASE | re.DOTALL,
 )
 
 
@@ -435,6 +420,12 @@ class BaseAgent(ABC):
                         await self.agent_memory.add_pattern_learned(
                             self.agent_id, result.lesson
                         )
+                    # Give the corrected prompt one chance. A second identical
+                    # deterministic rejection is a stop, not three more model calls.
+                    if (attempt == 2 and len(attempt_errors) == 2
+                            and attempt_errors[0] == err_msg
+                            and self._is_deterministic_veto(err_msg)):
+                        break
             except Exception as e:
                 last_error = str(e)
                 last_result = TaskResult(
@@ -461,7 +452,7 @@ class BaseAgent(ABC):
                 task.task_id,
                 self.agent_id,
                 f"infeasible: spec-level veto — {last_error or 'deterministic rejection'}",
-                5,
+                attempt,
             )
             await self.episodic_memory.add_event(
                 self.agent_id, "task_failed_terminal",
@@ -472,7 +463,7 @@ class BaseAgent(ABC):
                 task.task_id,
                 self.agent_id,
                 last_error or f"Task {task.task_id} failed after retries",
-                5,
+                attempt,
             )
             await self.episodic_memory.add_event(
                 self.agent_id, "task_escalated", f"Task {task.task_id} escalated after 5 attempts"
@@ -482,7 +473,7 @@ class BaseAgent(ABC):
                 QAAlertMessage(
                     from_agent=self.agent_id,
                     severity="HIGH",
-                    error_details=f"Task {task.task_id} failed after 5 attempts. Last error: {last_error}",
+                    error_details=f"Task {task.task_id} failed after {attempt} attempts. Last error: {last_error}",
                 ),
             )
             await self.message_bus.publish(
@@ -533,40 +524,29 @@ class BaseAgent(ABC):
 
     @staticmethod
     def _phantom_artifact_claim(result: TaskResult, description: str = "") -> bool:
-        """Result asserts a file deliverable that never touched disk or git.
+        """A written artifact is distinct from publication or client acceptance.
 
-        Also true when a create/build/publish/launch/write task (or a
-        conduct/outline deliverable that is not an analysis review) returns
-        prose with no write evidence. Analysis/review/investigate/
-        security-review/measure tasks whose description has no create-class
-        verb may still complete as prose. Short operational acknowledgements
-        are not treated as phantom deliverables. Write evidence always wins
-        for this check.
+        The execution hook records paths after the writer has succeeded. Markers
+        and short acknowledgments can be generated by the model itself.
         """
-        out = result.output or ""
-        if not out or _ARTIFACT_EVIDENCE_RE.search(out):
+        if any(path.strip() for path in result.artifacts):
             return False
-        if (
+        out = result.output or ""
+        return bool(
             out.lstrip().startswith("```")
             or _ARTIFACT_CLAIM_RE.search(out)
             or _PR_CLAIM_RE.search(out)
-        ):
-            return True
-        if BaseAgent._short_operational_ack(out):
-            return False
-        return BaseAgent._create_task_requires_write(description or "")
-
-    @staticmethod
-    def _short_operational_ack(output: str) -> bool:
-        """True for a brief status line, not a prose deliverable."""
-        text = " ".join((output or "").split())
-        return bool(text) and len(text) <= 80 and bool(_OPERATIONAL_ACK_RE.match(text))
+            or _ARTIFACT_EVIDENCE_RE.search(out)
+            or BaseAgent._create_task_requires_write(description or "")
+        )
 
     @staticmethod
     def _create_task_requires_write(description: str) -> bool:
         """Create-class tasks need write evidence; analysis reviews do not."""
         if not description:
             return False
+        if re.match(r"^\s*(?:fix|repair|deliver|save)\b", description, re.I):
+            return True
         if _CREATE_VERB_RE.search(description):
             return True
         if _CONDUCT_OUTLINE_RE.search(description) and not _ANALYSIS_TASK_RE.search(

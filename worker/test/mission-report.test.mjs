@@ -152,7 +152,7 @@ test("a mission with a package + ledger rows returns the full shape", async () =
   assert.equal(body.totals.duration_ms, 15471);
   assert.equal(body.totals.retries, 1);
   assert.equal(body.totals.est_cost_cents, 4);
-  assert.deepEqual(body.totals.acceptance, { passed: 2, failed: 0, na: 0, pass_rate: 1 });
+  assert.deepEqual(body.totals.acceptance, { passed: 0, failed: 0, na: 2, pass_rate: null });
   assert.equal(body.totals.cost_kind, "estimated");
   assert.match(body.totals.cost_derivation, /estimateCostCents/);
 

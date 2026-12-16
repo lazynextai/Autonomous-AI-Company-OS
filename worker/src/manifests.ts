@@ -3,10 +3,9 @@
  * permissions, review thresholds and schedules, validated before activation.
  *
  * Roles/prompts stay DATA (no runtime agent is multiplied per persona). The
- * active manifest pointer is stored in KV (`config:manifest:active`) plus the
- * activated D1 row, so activation never mutates the live `company_brain` row
- * the fleet reads — migrations stay idempotent (SQLite has no ADD COLUMN IF
- * NOT EXISTS) and rollback is "activate the previous version".
+ * single active D1 row is authoritative for this deployment. KV is a
+ * best-effort compatibility mirror. Selection never rewrites company_brain.
+ * Sales reads the selected customer profile via /manifests/latest.
  */
 import { Env, json } from "./gateway";
 import { CONNECTOR_IDS } from "./services";
@@ -238,6 +237,14 @@ export async function validateAndStoreManifest(env: Env, body: unknown): Promise
   const res = await env.DB.prepare(
     "INSERT OR IGNORE INTO company_manifests (name, version, body, valid, validation_errors) VALUES (?, ?, ?, ?, ?)",
   ).bind(name, version, JSON.stringify(manifest), result.ok ? 1 : 0, JSON.stringify(result.errors)).run();
+  if (result.ok && !res.meta.changes) {
+    const existing = await env.DB.prepare(
+      "SELECT valid, body FROM company_manifests WHERE name = ? AND version = ?",
+    ).bind(name, version).first<{ valid: number; body: string }>();
+    if (existing?.valid !== 1 || existing.body !== JSON.stringify(manifest)) {
+      return json({ ok: false, error: "This name and version already refer to other content. Increment version." }, 409);
+    }
+  }
   return json({
     ok: result.ok,
     name,
@@ -263,11 +270,15 @@ export async function activateManifest(env: Env, body: Record<string, unknown>):
     return json({ error: "manifest failed validation and cannot be activated", errors: JSON.parse(row.validation_errors || "[]") }, 400);
   }
   const manifest = JSON.parse(row.body) as Record<string, unknown>;
-  await env.DB.prepare("UPDATE company_manifests SET activated = 0 WHERE name = ?").bind(name).run();
-  await env.DB.prepare("UPDATE company_manifests SET activated = 1 WHERE id = ?").bind(row.id).run();
-
-  // Intent surface only: a KV pointer. Nothing in the runtime reads it yet, so
-  // activation cannot change agent behaviour by accident.
+  // Switch across names *and* versions in one statement. Do not deactivate
+  // anything if the validated target disappeared between read and write.
+  const selected = await env.DB.prepare(
+    `UPDATE company_manifests SET activated = CASE WHEN id = ? THEN 1 ELSE 0 END
+     WHERE (activated = 1 OR id = ?) AND EXISTS (
+       SELECT 1 FROM company_manifests WHERE id = ? AND valid = 1 AND body = ?
+     )`,
+  ).bind(row.id, row.id, row.id, row.body).run();
+  if (!selected.meta.changes) return json({ error: "Template changed. Validate again." }, 409);
   const pointer = {
     name,
     version,
@@ -276,11 +287,12 @@ export async function activateManifest(env: Env, body: Record<string, unknown>):
     roles: Array.isArray(manifest.roles) ? manifest.roles.length : 0,
     activated_at: Date.now(),
   };
-  await env.EPHEMERAL.put("config:manifest:active", JSON.stringify(pointer)).catch(() => undefined);
+  const mirrored = await env.EPHEMERAL.put("config:manifest:active", JSON.stringify(pointer))
+    .then(() => true, () => false);
   await env.EPHEMERAL.put("manifests:last_activate", JSON.stringify({ at: Date.now(), name, version })).catch(() => undefined);
   await env.DB.prepare("INSERT INTO episodic_events (scope, payload) VALUES ('manifest', ?)")
     .bind(JSON.stringify({ action: "activated", name, version })).run().catch(() => undefined);
-  return json({ ok: true, name, version, intent_surface: "kv:config:manifest:active", pointer });
+  return json({ ok: true, name, version, authority: "d1", mirrored, intent_surface: "kv:config:manifest:active", pointer });
 }
 
 export async function listManifests(env: Env, url: URL): Promise<Response> {
@@ -299,10 +311,15 @@ export async function listManifests(env: Env, url: URL): Promise<Response> {
 export async function latestManifest(env: Env): Promise<Response> {
   await ensureManifestSchema(env);
   const row = await env.DB.prepare(
-    "SELECT id, name, version, body, valid, activated, created_at FROM company_manifests WHERE activated = 1 ORDER BY id DESC LIMIT 1",
-  ).first();
+    `SELECT id, name, version, body, valid, activated, created_at,
+      (SELECT COUNT(*) FROM company_manifests WHERE activated = 1) AS active_count
+     FROM company_manifests WHERE activated = 1 LIMIT 1`,
+  ).first<{ active_count: number; valid: number }>();
   if (!row) return json({ active: null }, 200);
-  return json({ active: row });
+  if (row.active_count !== 1 || row.valid !== 1) {
+    return json({ active: null, error: "Ambiguous or invalid selection. Activate one validated template." }, 409);
+  }
+  return json({ active: row, authority: "d1" });
 }
 
 export async function handleManifestRoutes(env: Env, path: string, body: Record<string, unknown>): Promise<Response | null> {

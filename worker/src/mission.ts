@@ -230,6 +230,8 @@ export function ledgerQueryFor(taskId: string, packages: MissionPackage[]): { sq
 }
 
 function annotate(row: Omit<MissionLedgerRow, "link" | "link_confidence">): MissionLedgerRow {
+  // Legacy sweeps called a sent request or completed task a pass. No client saw it yet.
+  if (row.acceptance === "passed" && row.ref_type !== "scan") row = { ...row, acceptance: "n/a" };
   return row.ref_type === "task"
     ? { ...row, link: "task_direct", link_confidence: "exact" }
     : { ...row, link: "package_target", link_confidence: "derived" };

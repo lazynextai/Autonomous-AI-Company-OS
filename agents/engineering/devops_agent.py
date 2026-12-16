@@ -170,6 +170,7 @@ class DevOpsAgent(BaseAgent):
                     self.role,
                 )
                 if write_result.get("files_written"):
+                    result.artifacts.extend(write_result["files_written"])
                     logger.info(
                         "config_written",
                         task_id=task.task_id,
@@ -711,6 +712,7 @@ Provide the complete fixed workflow file wrapped in ```yaml code block with file
                     return TaskResult(
                         task_id=task.task_id,
                         success=True,
+                        artifacts=write_result["files_written"],
                         output=f"✅ Fixed workflow {workflow_name}. Files written: {write_result.get('files_written')}",
                         time_taken_seconds=int(time.time() - start),
                     )

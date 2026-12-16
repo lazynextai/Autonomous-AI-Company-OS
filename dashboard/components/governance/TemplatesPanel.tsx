@@ -6,6 +6,7 @@ import { Pill } from "./Pill";
 import { useGov } from "./useGov";
 import {
   govPost,
+  govGet,
   type LatestManifestResponse,
   type ManifestActivateResponse,
   type ManifestValidateResponse,
@@ -44,7 +45,7 @@ export function TemplatesPanel() {
   const [lastNote, setLastNote] = useState("");
 
   const list = packs.data?.packs ?? [];
-  const active = latest.data?.active ?? null;
+  const active = latest.error ? null : latest.data?.active ?? null;
 
   const validatePack = async (pack: TemplatePackSummary) => {
     if (!pack.body) {
@@ -88,7 +89,11 @@ export function TemplatesPanel() {
         toast(res.error ?? "Activate failed");
         return;
       }
-      toast(`Activated ${res.name}@${res.version}`);
+      const selection = await govGet<LatestManifestResponse>("/manifests/latest");
+      if (selection.active?.name !== pending.name || selection.active.version !== pending.version) {
+        throw new Error("Selection changed. Reload before using this profile.");
+      }
+      toast(`Confirmed ${res.name}@${res.version} for lead qualification`);
       setPending(null);
       setLastNote(`Active: ${res.name}@${res.version}`);
       window.setTimeout(() => window.location.reload(), 400);
@@ -107,8 +112,8 @@ export function TemplatesPanel() {
             <Layers className="w-4 h-4 text-accentSoft" /> Company template packs
           </h2>
           <p className="text-xs text-muted mt-1">
-            Starter manifests from GET /templates. Activation is copy → validate → activate —
-            nothing auto-activates from this panel.
+            Selection sets the customer profile for lead qualification. Roles, schedules and
+            review thresholds describe intent. They do not start a fleet or grant access.
           </p>
         </div>
         <span className="text-[10px] text-muted shrink-0">{list.length} packs</span>
@@ -120,10 +125,10 @@ export function TemplatesPanel() {
           <span className="font-mono text-fg">
             {active.name}@{active.version}
           </span>
-          <span className="text-muted">since {timeAgo(active.created_at)}</span>
+          <span className="text-muted">stored {timeAgo(active.created_at)}</span>
         </div>
       )}
-      {latest.data && !active && (
+      {latest.data && !latest.error && !active && (
         <p className="text-xs text-muted mt-3">No active manifest pointer yet.</p>
       )}
 
@@ -170,7 +175,7 @@ export function TemplatesPanel() {
                   <div className="flex gap-2 shrink-0">
                     <button
                       type="button"
-                      disabled={busy === pack.name}
+                      disabled={busy !== null}
                       onClick={() => validatePack(pack)}
                       className="inline-flex items-center gap-1.5 bg-card hover:bg-cardHover border border-border text-fg text-xs font-semibold px-3 py-2 rounded-lg transition disabled:opacity-50"
                     >
@@ -180,7 +185,7 @@ export function TemplatesPanel() {
                     {isPending && pending && (
                       <button
                         type="button"
-                        disabled={busy === pack.name}
+                        disabled={busy !== null}
                         onClick={activatePending}
                         className="inline-flex items-center gap-1.5 bg-accent hover:bg-accentSoft text-white text-xs font-semibold px-3 py-2 rounded-lg transition disabled:opacity-50"
                       >

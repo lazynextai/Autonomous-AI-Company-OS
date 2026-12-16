@@ -163,7 +163,7 @@ export async function recordDispatchLedger(
       duration_ms: input.duration_ms ?? null,
       retries: input.retries ?? 0,
       est_cost_cents: estimateCostCents(connector),
-      acceptance: input.ok ? "passed" : "failed",
+      acceptance: input.ok ? "n/a" : "failed",
       downstream_note: input.source ? `source: ${input.source}` : null,
     });
   } catch {
@@ -208,7 +208,8 @@ export function taskLedgerRows(tasks: TaskRow[], model: string | null = null): L
       duration_ms: durationMs(t.started_at ?? t.created_at, t.completed_at),
       retries: Math.max(nonNegInt(t.attempts, 0) - 1, 0),
       est_cost_cents: estimateCostCents("workers-ai"),
-      acceptance: status === "completed" ? "passed" : status === "failed" ? "failed" : "n/a",
+      // Execution and engagement never constitute client sign-off.
+      acceptance: status === "failed" ? "failed" : "n/a",
       downstream_note: pr ? `pr: ${pr}` : null,
       dedupe_key: `task:${t.task_id}`,
     });
@@ -242,7 +243,7 @@ export function campaignLedgerRows(
       provider: "brevo",
       retries: 0,
       est_cost_cents: estimateCostCents("brevo", sent),
-      acceptance: sent > 0 ? "passed" : "failed",
+      acceptance: sent > 0 ? "n/a" : "failed",
       downstream_note: `sent ${sent}; opens ${e.opens}; clicks ${e.clicks}`,
       dedupe_key: `campaign:${c.id}`,
     });
@@ -344,9 +345,9 @@ export async function ledgerSummary(env: Env, url: URL): Promise<Response> {
   const days = Math.min(Math.max(Number(url.searchParams.get("days") ?? 7), 1), 365);
   const { results } = await env.DB.prepare(
     `SELECT ref_type, provider, COUNT(*) total, SUM(est_cost_cents) est_cost_cents,
-            SUM(CASE WHEN acceptance = 'passed' THEN 1 ELSE 0 END) passed,
+            SUM(CASE WHEN acceptance = 'passed' AND ref_type = 'scan' THEN 1 ELSE 0 END) passed,
             SUM(CASE WHEN acceptance = 'failed' THEN 1 ELSE 0 END) failed,
-            SUM(CASE WHEN acceptance = 'n/a' THEN 1 ELSE 0 END) na
+            SUM(CASE WHEN acceptance = 'n/a' OR (acceptance = 'passed' AND ref_type != 'scan') THEN 1 ELSE 0 END) na
        FROM outcome_ledger WHERE datetime(created_at) >= datetime('now', ?)
       GROUP BY ref_type, provider`,
   ).bind(`-${days} days`).all<{ ref_type: string; provider: string | null; total: number; est_cost_cents: number; passed: number; failed: number; na: number }>();
@@ -361,7 +362,7 @@ export async function ledgerSummary(env: Env, url: URL): Promise<Response> {
     }),
     { total: 0, est_cost_cents: 0 },
   );
-  return json({ days, totals, groups });
+  return json({ days, totals, groups, cost_kind: "estimated", acceptance_scope: "operational only", client_acceptance: "delivery tickets" });
 }
 
 export async function handleLedgerRoutes(env: Env, path: string, body: Record<string, unknown>): Promise<Response | null> {

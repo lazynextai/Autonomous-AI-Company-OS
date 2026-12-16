@@ -61,6 +61,10 @@ curl -s -H "$AUTH" -H "content-type: application/json" \
   "$BASE/manifests/activate"
 ```
 
-Activation writes the D1 row (`company_manifests`) plus the KV intent pointer
-`config:manifest:active` — it never mutates `company_brain`. Rollback is
-activating the previous version (or the other pack).
+Activation selects one validated D1 row across all template names in this company's database.
+Sales reads that row to qualify leads. Other declarations do not grant runtime
+authority. KV is a compatibility mirror only. The selection does not overwrite
+`company_brain`. Confirm it with `GET /manifests/latest` after every change.
+If an old deployment has multiple active rows, explicitly activate the intended
+version again. An unreadable or ambiguous selection pauses qualification.
+To roll back, select a previously validated version and confirm the new selection.

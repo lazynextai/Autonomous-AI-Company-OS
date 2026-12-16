@@ -207,10 +207,9 @@ test("activation re-activates by flipping pointers, never duplicating", async ()
   ]);
   const kv = fakeKv();
   await mod.activateManifest({ DB: db, EPHEMERAL: kv }, { name: "company", version: 2 });
-  const deactivates = db.calls.filter((c) => /SET activated = 0/.test(c.sql));
-  assert.equal(deactivates.length, 1, "the previous active row is cleared");
-  const activates = db.calls.filter((c) => /SET activated = 1/.test(c.sql));
-  assert.equal(activates.length, 1);
+  const writes = db.calls.filter((c) => /UPDATE company_manifests/.test(c.sql));
+  assert.equal(writes.length, 1, "the selection changes atomically across packs");
+  assert.match(writes[0].sql, /CASE WHEN id = \? THEN 1 ELSE 0 END/);
   assert.equal(JSON.parse(kv.map.get("config:manifest:active")).version, 2);
 });
 
@@ -228,7 +227,7 @@ test("listing hides the body unless asked and latest returns the active row", as
   assert.match(db.calls[0].sql, /^SELECT id, name, version, valid/);
   assert.ok(!/body/.test(db.calls[0].sql.split("FROM")[0]), "body is opt-in");
 
-  const active = fakeDb([{ match: /FROM company_manifests WHERE activated = 1/, handle: () => ({ id: 4, name: "company", version: 2, valid: 1, activated: 1 }) }]);
+  const active = fakeDb([{ match: /FROM company_manifests WHERE activated = 1/, handle: () => ({ id: 4, name: "company", version: 2, valid: 1, activated: 1, active_count: 1 }) }]);
   const latest = await mod.latestManifest({ DB: active });
   assert.equal((await readJson(latest)).active.version, 2);
 });

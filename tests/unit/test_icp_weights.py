@@ -164,3 +164,18 @@ async def test_get_active_icp_ignores_a_non_dict_block(sales_mod):
     agent._cf = AsyncMock()
     agent._cf.aget = AsyncMock(return_value=_live_shape("not-a-dict"))
     assert await agent._get_active_icp() is None
+
+@pytest.mark.asyncio
+async def test_qualification_pauses_on_conflict_and_does_not_guess(sales_mod):
+    agent = sales_mod.SalesAgent.__new__(sales_mod.SalesAgent)
+    agent._cf = AsyncMock()
+    agent._cf.aget.return_value = _live_shape({"signals": {"fit": 1}}, active_count=2)
+    with pytest.raises(ValueError):
+        await agent._active_profile()
+    agent._cf.aget.return_value = {"active": None}
+    assert await agent._active_profile() == (0, None)
+    agent._cf.aget.return_value = _live_shape({"signals": {"fit": 0.7}})
+    assert await agent._active_profile() == (5, {"signals": {"fit": 0.7}})
+    agent._cf.aget.return_value = _live_shape(None, name="elsewhere")
+    with pytest.raises(ValueError):
+        await agent._active_profile()

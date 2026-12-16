@@ -18,8 +18,8 @@ import pytest
 from agents.base_agent import BaseAgent, TaskResult
 
 
-def _result(output: str) -> TaskResult:
-    return TaskResult(task_id="t", success=True, output=output)
+def _result(output: str, *, written: bool = False) -> TaskResult:
+    return TaskResult(task_id="t", success=True, output=output, artifacts=["verified.md"] if written else [])
 
 
 @pytest.mark.parametrize(
@@ -63,8 +63,9 @@ def test_leading_code_fence_without_evidence_is_phantom(output: str) -> None:
         "Multi-line claim:\n// File: a.js\n// File: b.js\n\n[Files written: a.js, b.js]",
     ],
 )
-def test_claims_with_write_evidence_pass(output: str) -> None:
-    assert not BaseAgent._phantom_artifact_claim(_result(output))
+def test_only_hook_backed_write_evidence_passes(output: str) -> None:
+    assert BaseAgent._phantom_artifact_claim(_result(output))
+    assert not BaseAgent._phantom_artifact_claim(_result(output, written=True))
 
 
 @pytest.mark.parametrize(
@@ -236,12 +237,12 @@ def test_create_narration_with_write_evidence_is_allowed() -> None:
         "[Files written: marketing/accessibility-unlocked.md]\n"
         "[Committed to git]"
     )
-    assert not BaseAgent._phantom_artifact_claim(_result(output), _CREATE_DESC)
+    assert not BaseAgent._phantom_artifact_claim(_result(output, written=True), _CREATE_DESC)
 
 
 def test_file_claim_with_evidence_still_allowed() -> None:
     output = "# File: src/foo.js\n\n[Files written: src/foo.js]"
-    assert not BaseAgent._phantom_artifact_claim(_result(output), _CREATE_DESC)
+    assert not BaseAgent._phantom_artifact_claim(_result(output, written=True), _CREATE_DESC)
 
 
 # Replay 2026-12-12: these three create/develop/conduct completions slipped
@@ -296,12 +297,13 @@ def test_write_evidence_still_allows_off_product_completion() -> None:
         "[Committed to git]\n"
         "[Pushed to remote]"
     )
-    assert not BaseAgent._phantom_artifact_claim(_result(output), _SLIP_KB)
+    assert not BaseAgent._phantom_artifact_claim(_result(output, written=True), _SLIP_KB)
 
 
 @pytest.mark.parametrize(
     "output",
     ["Done.", "Queued.", "Acknowledged.", "No action taken."],
 )
-def test_short_operational_ack_on_create_task_is_allowed(output: str) -> None:
-    assert not BaseAgent._phantom_artifact_claim(_result(output), _SLIP_KB)
+def test_short_ack_requires_a_real_write_on_create_but_not_on_ack(output: str) -> None:
+    assert BaseAgent._phantom_artifact_claim(_result(output), _SLIP_KB)
+    assert not BaseAgent._phantom_artifact_claim(_result(output), "Acknowledge this alert")

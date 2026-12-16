@@ -155,6 +155,7 @@ class BackendAgent(BaseAgent):
                     self.role,
                 )
                 if write_result.get("files_written"):
+                    result.artifacts.extend(write_result["files_written"])
                     files_info = f"[Files written: {', '.join(write_result['files_written'])}]"
                     
                     # Add test results if available

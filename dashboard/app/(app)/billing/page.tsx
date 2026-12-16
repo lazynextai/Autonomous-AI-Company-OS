@@ -92,7 +92,7 @@ export default function BillingPage() {
 
   return (
     <>
-      <PageHeader title="Billing" subtitle="Plan and usage. The company runs on your infrastructure credits." />
+      <PageHeader title="Billing" subtitle="Dodo is in test mode. Trials, checkouts and test subscriptions do not represent collected revenue." />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 max-w-4xl">
         <Card>

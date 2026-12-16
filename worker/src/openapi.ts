@@ -803,7 +803,7 @@ export const OPENAPI_SPEC = {
     "/manifests/activate": {
       post: {
         summary: "Activate a validated manifest version",
-        description: "Writes only the KV intent pointer (config:manifest:active); the live company_brain row the fleet reads is never mutated. Reversible by activating a previous version.",
+        description: "Selects one validated template across all names in this company database. Sales reads its customer profile. KV is a compatibility mirror. Does not rewrite company_brain.",
         "x-internal": true,
         security: [{ internalAuth: [] }],
         responses: { "200": { description: "Activated" }, "400": { description: "invalid or unvalidated" }, "404": { description: "not found" } },
