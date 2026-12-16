@@ -659,7 +659,7 @@ export const OPENAPI_SPEC = {
       post: {
         summary: "Widget chat — ask the company a question (public)",
         security: [],
-        description: "Used by /widget.js embeds. Replies synchronously via Workers AI, grounded in the product/company profile. Rate-limited per IP.",
+        description: "Used by /widget.js embeds. Replies synchronously via Workers AI, grounded in the product/company profile. Messages and replies are logged on the company bus. Rate-limited per IP.",
         requestBody: {
           content: {
             "application/json": {
@@ -667,7 +667,12 @@ export const OPENAPI_SPEC = {
             },
           },
         },
-        responses: { "200": { description: "Reply" }, "400": { description: "text required" }, "429": { description: "rate limit exceeded" } },
+        responses: {
+          "200": { description: "Plain text reply in the reply property" },
+          "400": { description: "Provide a question of up to 500 characters" },
+          "429": { description: "Rate limit exceeded" },
+          "503": { description: "No reply available. The message may have been recorded." },
+        },
       },
     },
     "/api/v1/openapi.json": {
@@ -691,7 +696,7 @@ export const OPENAPI_SPEC = {
       },
     },
     "/widget.js": {
-      get: { summary: "Embeddable chat widget script (public)", security: [], responses: { "200": { description: "JavaScript bundle" } } },
+      get: { summary: "Embeddable API health and chat widgets (public)", security: [], responses: { "200": { description: "JavaScript bundle" } } },
     },
     "/query": {
       post: { summary: "Run a read/write SQL statement against D1", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Rows" } } },
