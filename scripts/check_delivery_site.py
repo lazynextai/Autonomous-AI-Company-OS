@@ -105,6 +105,21 @@ def check(images: Path | None = None):
                 assert page.locator("[data-check].ok").count() == 1
                 assert "1 succeeded · 0 errors · 8 unconfirmed" in page.locator("#checked-at").inner_text()
                 assert "HTTP 200" in page.locator("[data-check].ok").inner_text()
+                # Exercise the same-origin readings with a partial outage.
+                targets = page.locator("[data-server]").evaluate_all(
+                    "items => items.map(el => el.dataset.check)"
+                )
+                assert len(targets) == 4
+                page.route(ORIGIN + "/status/pages.json", lambda route: route.fulfill(json={
+                    "checkedAt": "2026-12-16T08:12:31Z",
+                    "pages": [{"url": url, "status": code} for url, code in
+                              zip(targets, (200, 503, 302, None), strict=True)],
+                }))
+                page.reload()
+                page.get_by_text("Some services need attention", exact=True).wait_for()
+                assert "08:12:31 UTC" in page.locator("[data-server].ok").inner_text()
+                assert "HTTP 503" in page.locator("[data-server].warn").inner_text()
+                assert page.locator("[data-server].unknown").count() == 2
             context.close()
         context = browser.new_context(java_script_enabled=False, service_workers="block")
         context.route("**/*", respond)
