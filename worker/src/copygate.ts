@@ -352,9 +352,8 @@ export const SLOP_RULE_CAPS: Readonly<Record<string, number>> = {
  * 20) and neither can two: it takes either three empty marketing phrases plus
  * the "not just X, it's Y" frame, or three empty phrases plus repeated
  * puffery — i.e. machine tells in consecutive sentences, which is the pattern
- * a reader recognises. Competent product copy scores 0, and the live
- * `SEQUENCE` nurture mail scores 0 (pinned by a static test), because the
- * threshold has to sit far above copy we already send.
+ * a reader recognises. The educational drafts score 0, as asserted in
+ * the copy quality tests. Those drafts are for manual review only.
  *
  * Nothing in either runtime blocks on this number. It is returned and logged
  * so an operator can watch it, and so CI can fail on a *regression* against a

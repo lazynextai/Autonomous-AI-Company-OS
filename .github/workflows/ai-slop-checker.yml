@@ -15,10 +15,12 @@ on:
   push:
     paths:
       - "ai-slop-checker/**"
+      - "scripts/copy_check_sequence.mjs"
       - ".github/workflows/ai-slop-checker.yml"
   pull_request:
     paths:
       - "ai-slop-checker/**"
+      - "scripts/copy_check_sequence.mjs"
       - ".github/workflows/ai-slop-checker.yml"
   schedule:
     - cron: "0 4 * * *" # daily 04:00 UTC — live-check of the deployed worker
@@ -93,8 +95,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      # worker deps first: the sequence check below transpiles the shipped
-      # copygate.ts with the worker's own esbuild, so esbuild must exist.
+      # The draft checker and worker tests load the same TypeScript exports.
       - name: Worker deps (esbuild ships with wrangler)
         working-directory: worker
         run: npm install
@@ -118,5 +119,5 @@ jobs:
       - name: Marketing slop gate — regression vs the committed baseline
         run: node scripts/slop_gate.mjs
 
-      - name: Campaign copy — production SEQUENCE still passes the gate
+      - name: Check the current educational drafts for unsupported claims
         run: node scripts/copy_check_sequence.mjs

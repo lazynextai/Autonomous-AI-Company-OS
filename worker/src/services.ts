@@ -883,7 +883,7 @@ export async function brevoAddContact(
 }
 
 // --- Marketing-email unsubscribe (CAN-SPAM / GDPR / RFC 8058) ----------------
-// Every marketing send (lead sequence + campaigns) carries an HMAC-signed
+// Every marketing campaign send carries an HMAC-signed
 // per-recipient unsubscribe link. Signing key is API_TOKEN — the product
 // worker's PLATFORM_TOKEN holds the same secret, so checker.lazynext.com's
 // public /unsubscribe route can verify links this worker minted. A wrong or
@@ -1004,7 +1004,7 @@ export async function unsubHeaders(
 }
 
 // Single mutation path for every unsubscribe surface: KV suppression flag
-// (sequence/campaign loops check it), D1 opt-out (campaign recipient query),
+// (interest requests and campaigns check it), D1 opt-out (campaign recipient query),
 // and the Brevo-side blacklist (last-resort wire block). Idempotent.
 export async function unsubscribeEmail(env: Env, email: string): Promise<void> {
   email = email.toLowerCase();
@@ -1014,7 +1014,7 @@ export async function unsubscribeEmail(env: Env, email: string): Promise<void> {
   await brevoBlacklist(env, email).catch(() => {});
 }
 
-// --- Lead enrollment + Pro conversion sequence -----------------------------
+// --- Interest requests and educational drafts -------------------------------
 // Drafts for manual editorial review only. A waitlist entry is never
 // permission to send an email, import a contact or start a campaign.
 export const EDUCATION_DRAFTS = [
