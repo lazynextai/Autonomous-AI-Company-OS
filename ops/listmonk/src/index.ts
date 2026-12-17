@@ -1,7 +1,7 @@
 // Listmonk stack worker — a single Cloudflare Container running postgres +
 // listmonk + nginx on 127.0.0.1, zero external services (same pattern as
 // ops/postiz). State lives in container fs (/data/pg, survives sleep) with
-// pg_dumpall snapshots to R2 every 15min (survives eviction).
+// encrypted Postgres snapshots while running.
 import { Container } from "@cloudflare/containers";
 
 interface Env {
@@ -15,6 +15,8 @@ interface Env {
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
   R2_ACCOUNT_ID?: string;
+  R2_ARCHIVE_PASSWORD?: string;
+  RECOVERY_ANCHOR_SHA256?: string;
   R2_BUCKET?: string;
 }
 
@@ -26,7 +28,8 @@ export class ListmonkStack extends Container {
     super(ctx, env);
     // Worker secrets reach the container only through envVars.
     this.envVars = {
-      R2_BUCKET: env.R2_BUCKET ?? "lazynext-media",
+      R2_BUCKET: env.R2_BUCKET ?? "",
+      REQUIRE_PRIVATE_ARCHIVE: "1",
       ...Object.fromEntries(
         [
           "POSTGRES_LOCAL_PASSWORD",
@@ -37,6 +40,8 @@ export class ListmonkStack extends Container {
           "R2_ACCESS_KEY_ID",
           "R2_SECRET_ACCESS_KEY",
           "R2_ACCOUNT_ID",
+          "R2_ARCHIVE_PASSWORD",
+          "RECOVERY_ANCHOR_SHA256",
         ]
           .filter((k) => (env as unknown as Record<string, string | undefined>)[k])
           .map((k) => [k, (env as unknown as Record<string, string>)[k]]),
@@ -49,12 +54,23 @@ export class ListmonkStack extends Container {
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/__admin/restart-container") {
+      if (request.method !== "POST") {
+        return new Response("method not allowed", { status: 405, headers: { Allow: "POST" } });
+      }
       const key = (this.env as Record<string, string | undefined>)
         .ADMIN_RESTART_KEY;
       if (!key || request.headers.get("x-admin-key") !== key) {
         return new Response("forbidden", { status: 403 });
       }
       if (url.searchParams.get("hard") === "1") {
+        const archive = this.envVars;
+        if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(archive.R2_BUCKET ?? "") ||
+            archive.R2_BUCKET === archive.CLOUDFLARE_BUCKETNAME ||
+            !/^[A-Za-z0-9_-]{64,}$/.test(archive.R2_ARCHIVE_PASSWORD ?? "") ||
+            !/^[a-f0-9]{64}$/.test(archive.RECOVERY_ANCHOR_SHA256 ?? "") ||
+            !archive.R2_ACCESS_KEY_ID || !archive.R2_SECRET_ACCESS_KEY || !archive.R2_ACCOUNT_ID) {
+          return new Response("archive settings missing", { status: 409 });
+        }
         await this.destroy();
         return new Response("destroyed — next request rebuilds from R2");
       }

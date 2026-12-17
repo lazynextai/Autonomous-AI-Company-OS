@@ -2,6 +2,15 @@
 # Local R2 substitute inside a container with no external network or secrets.
 set -euo pipefail
 [[ -f /tmp/recovery-test ]] || exit 2
+# Fail even in the fixture if an archive tries to bypass the encrypted
+# transport. In the separate crypt exercise replace only its S3 backend.
+[[ ${RCLONE_CONFIG_VAULT_TYPE:-} == crypt ]]
+[[ ${RCLONE_CONFIG_VAULT_REMOTE:-} == r2:test/sealed-v1/* ]]
+[[ -n ${RCLONE_CONFIG_VAULT_PASSWORD:-} ]]
+if [[ -f /tmp/crypt-exercise ]]; then
+  export RCLONE_CONFIG_VAULT_REMOTE=/tmp/objects
+  exec /test-rclone "$@"
+fi
 mode=${FAULT:-ok}
 cmd="$1"; shift
 immutable=0
@@ -11,12 +20,16 @@ while [[ ${1:-} == --* ]]; do
 done
 to_file() {
   case "$1" in
-    r2:test/*) printf '/tmp/bucket/%s' "${1##*/}" ;;
+    vault:*) printf '/tmp/bucket/%s' "${1#vault:}" ;;
     /data*/.archive.*/snapshot.sql.gz) printf '%s' "$1" ;;
     *) exit 2 ;;
   esac
 }
 src=$(to_file "$1")
+if [[ $cmd == cat ]]; then
+  if [[ $mode == corrupt-transfer ]]; then printf damaged; else cat "$src"; fi
+  exit 0
+fi
 if [[ $cmd == ls ]]; then
   [[ $mode != list-error ]] || exit 5
   [[ -e "$src" ]] || exit 4

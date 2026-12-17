@@ -9,6 +9,8 @@ cp /test/remote /tmp/tools/rclone
 chmod +x /tmp/tools/rclone
 export PATH="/tmp/tools:$PATH"
 export R2_BUCKET=test R2_ACCESS_KEY_ID=fake R2_SECRET_ACCESS_KEY=fake R2_ACCOUNT_ID=fake
+export R2_ARCHIVE_PASSWORD=$(printf '%080d' 1)
+export RECOVERY_ANCHOR_SHA256=$(printf 1 | sha256sum | cut -d' ' -f1)
 export PGPASS='local synthetic'
 db=$1
 if [[ $db == postiz ]]; then
@@ -16,11 +18,15 @@ if [[ $db == postiz ]]; then
   owner=(runuser -u postgres --)
   table='"Integration"'
   companion='"Organization"'
+  queue='"Post"'
+  pending='QUEUE'
 else
   base=/data
   owner=(su-exec postgres)
   table=lists
   companion=users
+  queue=campaigns
+  pending='scheduled'
 fi
 mkdir -p "$base/pg"
 chown postgres:postgres /run/postgresql "$base/pg"
@@ -38,7 +44,8 @@ createdb -h 127.0.0.1 -U postgres "$db"
 if [[ $db == postiz ]]; then
   for name in temporal temporal_visibility; do createdb -h 127.0.0.1 -U postgres "$name"; done
 fi
-sql -c "CREATE TABLE $table(value text); CREATE TABLE $companion(id int);
+sql -c "CREATE TABLE $table(value text, uuid text DEFAULT '1'); CREATE TABLE $companion(id int);
+        CREATE TABLE $queue(state text, status text, \"deletedAt\" timestamp);
         INSERT INTO $companion VALUES (1);
         INSERT INTO $table VALUES ('private-row'),('CREATE ROLE postgres;');" >/dev/null
 pg_dumpall -h 127.0.0.1 -U postgres | gzip -c >"$latest"
@@ -51,13 +58,21 @@ fail_expected /opt/r2-restore.sh
 # Make the next export larger. The archive must not change after a failed export,
 # an incomplete credential map, or a failure at any remote step.
 sql -c "INSERT INTO $table VALUES ('new private-row');" >/dev/null
-for mode in dated-error list-error promote-error; do
+for mode in dated-error list-error corrupt-transfer promote-error; do
   rm -f /tmp/bucket/pg-*.sql.gz
   FAULT=$mode fail_expected /opt/backup.sh
   cmp "$first" "$latest"
   if [[ $mode != dated-error ]]; then gzip -t /tmp/bucket/pg-*.sql.gz; fi
 done
 R2_SECRET_ACCESS_KEY='' fail_expected /opt/backup.sh
+R2_ACCESS_KEY_ID='' R2_SECRET_ACCESS_KEY='' R2_ACCOUNT_ID='' R2_BUCKET='' \
+  R2_ARCHIVE_PASSWORD='' RECOVERY_ANCHOR_SHA256='' REQUIRE_PRIVATE_ARCHIVE=1 \
+  fail_expected /opt/backup.sh
+R2_ARCHIVE_PASSWORD='' fail_expected /opt/backup.sh
+CLOUDFLARE_BUCKETNAME=test fail_expected /opt/backup.sh
+RECOVERY_ANCHOR_SHA256=$(printf 2 | sha256sum | cut -d' ' -f1) fail_expected /opt/backup.sh
+grep -q 'account continuity check failed' /tmp/failure
+cmp "$first" "$latest"
 rm -f /tmp/bucket/pg-*.sql.gz
 mv "$latest" /tmp/withheld.sql.gz
 fail_expected /opt/backup.sh
@@ -78,6 +93,9 @@ gzip -t /tmp/bucket/pg-*.sql.gz
 # A healthy-looking export of an empty account catalogue must not replace
 # even an equally sized baseline. It must also fail during a cold restore.
 cp "$first" "$latest"
+sql -c "INSERT INTO $queue (state, status) VALUES ('$pending', '$pending')" >/dev/null
+pg_dumpall -h 127.0.0.1 -U postgres | gzip -c >/tmp/pending.gz
+sql -c "DELETE FROM $queue" >/dev/null
 sql -c "DELETE FROM $companion" >/dev/null
 pg_dumpall -h 127.0.0.1 -U postgres | gzip -c >/tmp/no-owners.gz
 fail_expected /opt/backup.sh
@@ -90,6 +108,10 @@ echo "$db: dated backup, baseline protection and failure checks passed"
 ctl stop -m fast
 mv "$base/pg" "$base/original"
 mkdir "$base/pg"
+cp /tmp/pending.gz "$latest"
+fail_expected /opt/r2-restore.sh
+grep -q 'queued activity needs review' /tmp/failure
+[[ -z $(ls -A "$base/pg") ]]
 cp /tmp/no-owners.gz "$latest"
 fail_expected /opt/r2-restore.sh
 grep -q 'no application owner records' /tmp/failure

@@ -1,0 +1,34 @@
+#!/bin/bash
+# Fetch a checksum-pinned Linux test tool before starting the offline tests.
+set -euo pipefail
+umask 077
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+arch=$(docker version --format '{{.Server.Arch}}')
+case "$arch" in
+  amd64) expected=76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31 ;;
+  arm64) expected=3eef4b7ed3f71f9d8c37ab63939caafb35f61441819bb91c53b4ce5c1181c698 ;;
+  *) echo 'No pinned Linux rclone test tool for this architecture' >&2; exit 2 ;;
+esac
+name="rclone-v1.76.1-linux-$arch"
+archive=${RCLONE_TEST_ZIP:-$work/tool.zip}
+if [[ -z ${RCLONE_TEST_ZIP:-} ]]; then
+  curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' \
+    "https://github.com/rclone/rclone/releases/download/v1.76.1/$name.zip" -o "$archive"
+fi
+if command -v sha256sum >/dev/null; then
+  hash=(sha256sum)
+else
+  hash=(shasum -a 256)
+fi
+[[ $("${hash[@]}" <"$archive" | cut -d' ' -f1) == "$expected" ]] || exit 3
+unzip -p "$archive" "$name/rclone" >"$work/rclone"
+chmod 755 "$work/rclone"
+for app in postiz listmonk mattermost; do
+  if [[ $app == postiz ]]; then image=postgres:15; else image=postgres:16-alpine; fi
+  docker run --rm --network none --entrypoint /bin/bash \
+    --mount "type=bind,source=$PWD/ops/$app,target=/opt,readonly" \
+    --mount "type=bind,source=$PWD/ops/recovery-test,target=/test,readonly" \
+    --mount "type=bind,source=$work/rclone,target=/test-rclone,readonly" \
+    "$image" /test/crypt "$app"
+done

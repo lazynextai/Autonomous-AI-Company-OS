@@ -9,7 +9,7 @@ chown -R postgres:postgres /data/pg /var/run/postgresql /run/postgresql
 
 # Boot beacon: timestamped markers into R2 at each phase.
 beacon() {
-  [ -z "${R2_ACCESS_KEY_ID:-}" ] && return 0
+  [[ -n ${R2_ACCESS_KEY_ID:-} && -n ${R2_BUCKET:-} ]] || return 0
   echo "$1" > /tmp/beacon.txt
   RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare \
   RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
@@ -17,7 +17,7 @@ beacon() {
   RCLONE_CONFIG_R2_ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
   RCLONE_CONFIG_R2_REGION=auto RCLONE_CONFIG_R2_ACL=private \
   rclone --contimeout 10s --timeout 20s --retries 1 \
-    copyto /tmp/beacon.txt "r2:${R2_BUCKET:-lazynext-media}/listmonk-boot/$(hostname)-$1.txt" 2>/dev/null || true
+    copyto /tmp/beacon.txt "r2:${R2_BUCKET}/listmonk-boot/$(hostname)-$1.txt" 2>/dev/null || true
 }
 beacon start
 if wget -qO- --timeout=5 http://127.0.0.1:9000/__health 2>/dev/null | grep -q ok; then

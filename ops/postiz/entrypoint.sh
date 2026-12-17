@@ -11,7 +11,7 @@ chown -R elasticsearch:elasticsearch /data2/es /data2/es-logs
 # timestamped markers into R2 at each phase (observability shows nothing until
 # the instance is fully active).
 beacon() {
-  [ -z "${R2_ACCESS_KEY_ID:-}" ] && return 0
+  [[ -n ${R2_ACCESS_KEY_ID:-} && -n ${R2_BUCKET:-} ]] || return 0
   echo "$1" > /tmp/beacon.txt
   RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare \
   RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
@@ -19,7 +19,7 @@ beacon() {
   RCLONE_CONFIG_R2_ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
   RCLONE_CONFIG_R2_REGION=auto RCLONE_CONFIG_R2_ACL=private \
   rclone --contimeout 10s --timeout 20s --retries 1 \
-    copyto /tmp/beacon.txt "r2:${R2_BUCKET:-lazynext-media}/postiz-boot/$(hostname)-$1.txt" 2>/dev/null || true
+    copyto /tmp/beacon.txt "r2:${R2_BUCKET}/postiz-boot/$(hostname)-$1.txt" 2>/dev/null || true
 }
 beacon start
 
@@ -43,36 +43,19 @@ if [ ! -s /data2/pg/PG_VERSION ]; then
   beacon initdb-start
   NEW_CLUSTER=1
   if ! runuser -u postgres -- initdb -D /data2/pg -U postgres -A trust > /tmp/initdb.log 2>&1; then
-    tail -5 /tmp/initdb.log > /tmp/beacon.txt
-    RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare \
-    RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
-    RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
-    RCLONE_CONFIG_R2_ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
-    rclone copyto /tmp/beacon.txt "r2:${R2_BUCKET:-lazynext-media}/postiz-boot/$(hostname)-initdb-fail.txt" 2>/dev/null || true
+    beacon initdb-fail
     exit 1
   else
     beacon initdb-done
   fi
 fi
 beacon pgctl-start
-# Ship pg.log + pgctl.log to R2 every 5s during the start attempt — when
-# pg_ctl wedges (corrupt cluster), this is the only way to see why.
-( for _i in $(seq 1 30); do sleep 5; tail -40 /data2/pg/pg.log /tmp/pgctl.log > /tmp/pglog-snap.txt 2>/dev/null && \
-    RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare \
-    RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
-    RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
-    RCLONE_CONFIG_R2_ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
-    RCLONE_CONFIG_R2_REGION=auto RCLONE_CONFIG_R2_ACL=private \
-    rclone --contimeout 5s --timeout 10s copyto /tmp/pglog-snap.txt "r2:${R2_BUCKET:-lazynext-media}/postiz-boot/$(hostname)-pglog.txt" 2>/dev/null; done ) &
-PGLOG_SHIPPER=$!
+# Raw diagnostics stay on local disk.
 runuser -u postgres -- timeout 150 pg_ctl -D /data2/pg -o "$PGOPTS" -l /data2/pg/pg.log -w -t 120 start > /tmp/pgctl.log 2>&1 || {
-  tail -8 /tmp/pgctl.log /data2/pg/pg.log > /tmp/beacon.txt 2>/dev/null || true
   beacon pg-fail
   # Leave the existing cluster untouched for an operator to inspect.
-  kill "$PGLOG_SHIPPER" 2>/dev/null || true
   exit 1
 }
-kill $PGLOG_SHIPPER 2>/dev/null || true
 beacon pgctl-done
 if psql -h 127.0.0.1 -U postgres -c "SELECT 1" >/dev/null 2>&1; then
   # The password comes from the current environment, never a command argument.

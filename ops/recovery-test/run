@@ -3,6 +3,7 @@
 # host credentials, no published ports and no network for the test processes.
 set -euo pipefail
 cmp ops/postiz/pg-archive.sh ops/listmonk/pg-archive.sh
+cmp ops/postiz/pg-archive.sh ops/mattermost/pg-archive.sh
 for app in postiz listmonk; do
   if [[ $app == postiz ]]; then image=postgres:15; else image=postgres:16-alpine; fi
   docker run --rm --network none --entrypoint /bin/bash \

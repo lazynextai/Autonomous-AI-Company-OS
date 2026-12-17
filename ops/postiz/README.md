@@ -21,7 +21,7 @@ https://postiz.lazynext.com/*
 - The current image runs PostgreSQL, Temporal, Redis and Elasticsearch
   alongside Postiz. The worker and image must agree on the service ports,
   data paths and startup commands.
-- Treat the container disk as ephemeral. The dated `postiz-backup/` R2
+- Treat the container disk as ephemeral. The dated encrypted R2
   objects are recovery candidates. An empty disk with storage configured
   needs a trusted baseline. See the [recovery checks](../recovery-test/README.md).
 - The backup loop attempts a snapshot every 15 minutes after its initial
@@ -35,23 +35,25 @@ https://postiz.lazynext.com/*
 
 ## Setup
 
-1. **R2 API token** (dashboard → R2 → API tokens → Object Read & Write on
-   `lazynext-media`) — one token serves both Postiz's S3 uploader and the
-   backup sidecar.
+1. Use separate single-bucket credentials for public uploads and private
+   backups. The backup bucket must have no public domain. Check
+   `make storage-check` and the [recovery setup](../recovery-test/README.md)
+   before provisioning the image.
 2. **Secrets** (from repo root `.env`-loaded shell):
 
    ```bash
    cd ops/postiz
    export CLOUDFLARE_API_TOKEN=$CLOUDFLARE_DEPLOY_TOKEN
    for k in JWT_SECRET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_ACCOUNT_ID \
+            R2_BUCKET R2_ARCHIVE_PASSWORD RECOVERY_ANCHOR_SHA256 \
             CLOUDFLARE_ACCESS_KEY CLOUDFLARE_SECRET_ACCESS_KEY \
             CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_BUCKETNAME CLOUDFLARE_BUCKET_URL \
             POSTGRES_LOCAL_PASSWORD; do npx wrangler secret put $k; done
    ```
 
-   `CLOUDFLARE_*` vars = Postiz's own storage config (same R2 creds);
-   `R2_*` vars = the backup sidecar.
-3. Run `bash ops/recovery-test/run` from the repository root to test synthetic
+   Postiz uses `CLOUDFLARE_*` for public uploads. The archive process uses
+   `R2_*` for private storage.
+3. Run `bash ops/recovery-test/run` and `bash ops/recovery-test/run-crypt` to test synthetic
    backups with external network access disabled. Verify the intended image,
    snapshot and delivery settings before any replacement. The manual Postiz
    release on `main` pins the image digest from that build. Ordinary source
@@ -66,4 +68,5 @@ https://postiz.lazynext.com/*
 
 `GET /` → Postiz frontend (after container warm). Logs:
 `npx wrangler tail postiz-stack`. Backup verify:
-`rclone lsf r2:lazynext-media/postiz-backup/` (or the R2 dashboard).
+Use `rclone lsf vault:` in a protected maintenance session with the correct
+service's encrypted remote configured. Keep credentials and results private.

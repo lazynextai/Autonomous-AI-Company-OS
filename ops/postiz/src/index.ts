@@ -2,8 +2,8 @@
 // Postiz stack worker — a single Cloudflare Container running the fat
 // all-in-one image: postgres + redis + temporal + postiz-app, all on
 // 127.0.0.1 inside the container. ZERO external services: state lives in
-// the container fs (survives sleep) with pg_dumpall snapshots to R2 every
-// 15min (survives eviction). The worker's only job: wake + fetch.
+// the container filesystem with encrypted snapshots while running.
+// Verify recovery before replacing the container.
 import { Container } from "@cloudflare/containers";
 
 interface Env {
@@ -13,6 +13,8 @@ interface Env {
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
   R2_ACCOUNT_ID?: string;
+  R2_ARCHIVE_PASSWORD?: string;
+  RECOVERY_ANCHOR_SHA256?: string;
   R2_BUCKET?: string;
   CLOUDFLARE_ACCOUNT_ID?: string;
   CLOUDFLARE_ACCESS_KEY?: string;
@@ -46,7 +48,8 @@ export class PostizStack2 extends Container {
       // `; exec pnpm run pm2` or the app never starts.
       ...(env.POSTIZ_CMD ? { POSTIZ_CMD: env.POSTIZ_CMD } : {}),
       TEMPORAL_NAMESPACE: "default",
-      R2_BUCKET: env.R2_BUCKET ?? "lazynext-media",
+      R2_BUCKET: env.R2_BUCKET ?? "",
+      REQUIRE_PRIVATE_ARCHIVE: "1",
       ...(env.JWT_SECRET ? { JWT_SECRET: env.JWT_SECRET } : {}),
       ...(env.POSTGRES_LOCAL_PASSWORD
         ? { POSTGRES_LOCAL_PASSWORD: env.POSTGRES_LOCAL_PASSWORD }
@@ -56,6 +59,8 @@ export class PostizStack2 extends Container {
         ? { R2_SECRET_ACCESS_KEY: env.R2_SECRET_ACCESS_KEY }
         : {}),
       ...(env.R2_ACCOUNT_ID ? { R2_ACCOUNT_ID: env.R2_ACCOUNT_ID } : {}),
+      ...(env.R2_ARCHIVE_PASSWORD ? { R2_ARCHIVE_PASSWORD: env.R2_ARCHIVE_PASSWORD } : {}),
+      ...(env.RECOVERY_ANCHOR_SHA256 ? { RECOVERY_ANCHOR_SHA256: env.RECOVERY_ANCHOR_SHA256 } : {}),
       // Postiz's own R2 uploader config (same creds, its env names)
       ...(env.CLOUDFLARE_ACCOUNT_ID ? { CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID } : {}),
       ...(env.CLOUDFLARE_ACCESS_KEY ? { CLOUDFLARE_ACCESS_KEY: env.CLOUDFLARE_ACCESS_KEY } : {}),
@@ -111,6 +116,9 @@ export class PostizStack2 extends Container {
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/__admin/restart-container") {
+      if (request.method !== "POST") {
+        return new Response("method not allowed", { status: 405, headers: { Allow: "POST" } });
+      }
       const key = (this.env as Record<string, string | undefined>)
         .ADMIN_RESTART_KEY;
       if (!key || request.headers.get("x-admin-key") !== key) {
@@ -120,6 +128,14 @@ export class PostizStack2 extends Container {
       // entrypoint's r2-restore.sh rebuilds pg from the latest R2 snapshot.
       // Use when a wedged boot (dead pg/temporal) survives a plain restart.
       if (url.searchParams.get("hard") === "1") {
+        const archive = this.envVars;
+        if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(archive.R2_BUCKET ?? "") ||
+            archive.R2_BUCKET === archive.CLOUDFLARE_BUCKETNAME ||
+            !/^[A-Za-z0-9_-]{64,}$/.test(archive.R2_ARCHIVE_PASSWORD ?? "") ||
+            !/^[a-f0-9]{64}$/.test(archive.RECOVERY_ANCHOR_SHA256 ?? "") ||
+            !archive.R2_ACCESS_KEY_ID || !archive.R2_SECRET_ACCESS_KEY || !archive.R2_ACCOUNT_ID) {
+          return new Response("archive settings missing", { status: 409 });
+        }
         await this.destroy();
         return new Response("destroyed — next request rebuilds from R2");
       }
