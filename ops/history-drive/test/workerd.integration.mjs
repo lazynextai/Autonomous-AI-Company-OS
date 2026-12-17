@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { generateHybridIdentity, identityToRecipient } from "age-encryption";
 import { sha } from "../src/safety.mjs";
-import { untar, tick } from "./fakes.mjs";
+import { google, untar, tick } from "./fakes.mjs";
 import { Decrypter } from "age-encryption";
 import { fileURLToPath } from "node:url";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -17,15 +17,15 @@ const { build } = load("esbuild");
 const root = fileURLToPath(new URL("../", import.meta.url));
 const glue = `
   import { deliver } from "./index.mjs";
-  import { setup, google, tick } from "./test/fakes.mjs";
+  import { setup } from "./test/fakes.mjs";
   export default {async fetch(req,env) {
     try {
-      const d=google(),{env:sample,blobs}=await setup();
+      const {env:sample,blobs}=await setup();
       for (const [k,v] of blobs)await env.MEDIA.put(k,v);
       const now=Date.now();
-      await deliver({...sample,MEDIA:env.MEDIA,DB:env.DB,RECIPIENT:env.PUBLIC,
-        RECIPIENT_SHA256:env.PIN},"run-1-1",now,d.fetch);
-      return new Response(d.stored);
+      const proof=await deliver({...sample,MEDIA:env.MEDIA,DB:env.DB,RECIPIENT:env.PUBLIC,
+        RECIPIENT_SHA256:env.PIN},"run-1-1",now);
+      return new Response(proof.sha256);
     } catch(e) {return new Response(String(e.name)+" "+String(e.message).slice(0,180),{status:500});}
   }};
 `;
@@ -43,6 +43,9 @@ test("Cloudflare Worker runs full encryption, source reads and resumable deliver
   const key = await generateHybridIdentity();
   const recipient = await identityToRecipient(key);
   const dir = await mkdtemp(join(tmpdir(), "history-provider-test-"));
+  // Intercept only at workerd's network boundary. Injecting a mock function
+  // into deliver() would skip the production runtime's native fetch calling convention.
+  const drive = google();
   const mf = new Miniflare({
     ...convertV4MiniflareOptions({
       modules: true,
@@ -55,8 +58,15 @@ test("Cloudflare Worker runs full encryption, source reads and resumable deliver
       bindings: { PUBLIC: recipient, PIN: sha(recipient) },
       r2Buckets: ["MEDIA"],
       d1Databases: ["DB"],
-      outboundService: () => {
-        throw Error("no outbound requests during local tests");
+      outboundService: async (req) => {
+        const url = new URL(req.url);
+        assert.equal(url.protocol, "https:");
+        assert.ok(["www.googleapis.com", "oauth2.googleapis.com"].includes(url.hostname));
+        const opts = { method: req.method, headers: req.headers, redirect: "manual" };
+        if (req.method === "PUT") opts.body = new Uint8Array(await req.arrayBuffer());
+        if (req.method === "POST") opts.body = await req.text();
+        const reply = await drive.fetch(url.toString(), opts);
+        return new Response(await reply.arrayBuffer(), { status: reply.status, headers: reply.headers });
       },
     }),
     resourcePersistencePath: dir,
@@ -92,7 +102,10 @@ test("Cloudflare Worker runs full encryption, source reads and resumable deliver
   if (!response.ok) assert.fail(await response.text());
   const d = new Decrypter();
   d.addIdentity(key);
-  const plain = await d.decrypt(new Uint8Array(await response.arrayBuffer()));
+  assert.equal(await response.text(), sha(drive.stored));
+  assert.equal(drive.uploads, 1);
+  assert.equal(drive.slices.length, 2);
+  const plain = await d.decrypt(new Uint8Array(drive.stored));
   const files = untar(plain);
   assert.match(files["History.txt"].toString("utf8"), /workerd draft/);
   assert.doesNotMatch(files["History.txt"].toString("utf8"), /not eligible/);
