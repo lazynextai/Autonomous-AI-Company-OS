@@ -24,7 +24,15 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     );
   }
-  if (action === "get") return workerFetch("/kv/get", { key });
+  if (action === "get") {
+    const result = await workerFetch("/kv/get", { key });
+    if (typeof key === "string" && key.startsWith("conn:")) {
+      const data = await result.json().catch(() => null);
+      // Settings needs a presence indicator only, even for OAuth apps.
+      return NextResponse.json({ value: !!data?.value }, { status: result.status, headers: { "Cache-Control": "no-store" } });
+    }
+    return result;
+  }
   if (action === "put" || action === "delete") {
     if (!hasMutateConfirm(req.headers)) {
       return NextResponse.json(

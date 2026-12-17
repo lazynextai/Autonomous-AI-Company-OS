@@ -72,16 +72,7 @@ CONNECTOR_CAPABILITIES: dict[str, dict[str, Any]] = {
     "youtube": _cap("oauth2_user", "<access_token> or <refresh_token>:<client_id>:<client_secret>"),
     "tiktok": _cap("bearer", "<access_token>"),
     "gmb": _cap("oauth2_user", "<access_token>:<accounts/{a}/locations/{l}>"),
-    "snapchat": _cap(
-        "none",
-        "(none — no organic post API)",
-        False,
-        None,
-        "snapchat is not previewable because it is not dispatchable: _snapchat returns "
-        "{'ok': False, 'error': 'snapchat has no organic-post API...'} without building a "
-        "request — the Marketing API is ads-only, so there is no method/URL/body to render and "
-        "no credential to connect. Use the 'meta' connector for ads",
-    ),
+    "snapchat": _cap("oauth2_user", "<access_token>:<public_profile_id>"),
     "discord": _cap("webhook", "<channel_webhook_url>"),
     "slack": _cap("webhook", "<incoming_webhook_url>"),
     "telegram": _cap("bot_token", "<bot_token>:<chat_id>"),

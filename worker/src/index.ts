@@ -27,7 +27,7 @@ import { recordLeadEvidence, listLeadEvidence, evidenceSummary, evidenceCorrobor
 import { handleDecisionRoutes, listDecisionPackages, listDecisionBlocks, expireDecisionPackages } from "./decisions";
 import { handleLedgerRoutes, ledgerSummary, buildOutcomeLedger } from "./ledger";
 import { missionReport } from "./mission";
-import { capabilityMatrix, refreshCapabilityReadiness } from "./readiness";
+import { capabilityMatrix, refreshCapabilityReadiness, checkCapability } from "./readiness";
 import { handleObserverRoutes, listObserverReviews, observeTaskDispatch } from "./observer";
 import { handleManifestRoutes, listManifests, latestManifest } from "./manifests";
 import { listTemplatePacks } from "./templates";
@@ -329,6 +329,12 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
   }
 
   if (req.method !== "POST") return json({ error: "not found" }, 404);
+
+  if (path === "/capability/check") {
+    const b = await requireJsonBody(req);
+    if ("res" in b) return b.res;
+    return checkCapability(env, b.body);
+  }
 
   // Decision packages (POST create, /:id/decide, /:id/void) — prefixed so the
   // sub-routes reach the handler rather than falling through the switch. A

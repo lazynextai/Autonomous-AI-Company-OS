@@ -53,6 +53,11 @@ export interface CapabilityRow {
   last_error: string | null;
   keystore: string | null;
   state: CapabilityState;
+  scope?: "account" | "resource" | "integration" | "profile" | "service" | null;
+  observed_at?: string | null;
+  observed_ok?: boolean | null;
+  next_step?: string | null;
+  linked_via?: string[];
 }
 
 export interface ReadinessService {

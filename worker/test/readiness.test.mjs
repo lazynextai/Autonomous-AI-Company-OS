@@ -9,9 +9,13 @@ import { loadModule, fakeDb, fakeKv, readJson } from "./helpers/lift.mjs";
 const jsonFn = (data, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 
+const readers = loadModule("connector_checks.ts", {}, [
+  "probeFor", "isAuthenticated", "isXAuth1Quad", "executeRead", "readErrors", "setupReason",
+]);
 const stubServices = {
+  ...readers,
   CONNECTOR_IDS: ["x", "brevo", "github", "gitlab", "telegram", "linkedin", "slack"],
-  connCred: async (_env, id) => (id === "slack" ? null : id === "telegram" ? "123:fixture:-5" : `cred:${id}`),
+  connCred: async (_env, id) => (id === "slack" ? null : id === "telegram" ? "123:fixture:-5" : id === "linkedin" ? "" : "fixture-" + id),
   brevoCred: async () => ({ from: "support@lazynext.com", key: "k" }),
 };
 
@@ -20,7 +24,7 @@ const mod = loadModule(
   { json: jsonFn, ...stubServices },
   [
     "STALE_MS", "probeFor", "classifyCapability", "matrixSummary", "readinessBreadcrumbs",
-    "refreshCapabilityReadiness", "capabilityMatrix", "probeSupport", "isXAuth1Quad", "X_AUTH1_PROBE_REASON",
+    "refreshCapabilityReadiness", "capabilityMatrix", "probeSupport", "isXAuth1Quad", "checkCapability",
   ],
 );
 
@@ -30,7 +34,7 @@ test("probe targets are read-only GETs that never touch a credential store", () 
   assert.ok(mod.probeFor("brevo", "k").url.includes("api.brevo.com"));
   assert.ok(mod.probeFor("github", "t").headers["user-agent"] === "lazynext-readiness-probe");
   assert.equal(mod.probeFor("slack", ""), null, "a write-only connector has no probe");
-  assert.equal(mod.probeFor("linkedin", "x"), null);
+  assert.equal(mod.probeFor("linkedin", "x").url, "https://api.linkedin.com/v2/userinfo");
   assert.equal(mod.probeFor("telegram", ""), null, "a malformed telegram cred yields no probe");
   assert.equal(mod.probeFor("telegram", "123:fixture"), null);
   assert.equal(mod.probeFor("telegram", "123:fixture:@sample").url,"https://api.telegram.org/bot123:fixture/getMe");
@@ -46,11 +50,11 @@ test("probe targets are read-only GETs that never touch a credential store", () 
 const X_QUAD = "ck|cs|at|ats";
 const X_BEARER = "user-access-token";
 
-function modWithCreds(map, exportNames = ["probeFor", "probeSupport", "isXAuth1Quad", "X_AUTH1_PROBE_REASON", "refreshCapabilityReadiness", "capabilityMatrix"]) {
+function modWithCreds(map, exportNames = ["probeFor", "probeSupport", "isXAuth1Quad", "checkCapability", "refreshCapabilityReadiness", "capabilityMatrix"]) {
   return loadModule(
     "readiness.ts",
     {
-      json: jsonFn,
+      ...readers, json: jsonFn,
       CONNECTOR_IDS: Object.keys(map),
       connCred: async (_env, id) => map[id] ?? null,
       brevoCred: async () => null,
@@ -64,13 +68,9 @@ test("an OAuth1 quad is recognised and never probed with a bearer header", () =>
   assert.equal(mod.isXAuth1Quad(X_BEARER), false);
   assert.equal(mod.isXAuth1Quad("ck|cs|at"), false, "three parts is not a quad");
 
-  assert.equal(mod.probeFor("x", X_QUAD), null, "a quad has no bearer probe");
-  const support = mod.probeSupport("x", X_QUAD);
-  assert.equal(support.supported, false);
-  assert.match(support.reason, /OAuth1/);
-  assert.match(support.reason, /skipped/);
-  assert.doesNotMatch(support.reason, /^HTTP \d+/, "the reason is an explanation, not a fake status");
-
+  assert.equal(mod.probeFor("x", X_QUAD).headers.authorization, undefined);
+  assert.equal(mod.probeFor("x", "ck|cs|at"), null);
+  assert.equal(mod.probeSupport("x", X_QUAD).supported, true);
   // The bearer form is still probed, against the authenticated user (no hardcoded handle).
   const bearer = mod.probeFor("x", X_BEARER);
   assert.equal(bearer.url, "https://api.x.com/2/users/me");
@@ -78,33 +78,23 @@ test("an OAuth1 quad is recognised and never probed with a bearer header", () =>
   assert.equal(mod.probeSupport("x", X_BEARER).supported, true);
 });
 
-test("a quad-shaped x credential is recorded probe-unsupported, never probe-failed", async () => {
-  const calls = [];
+test("a complete X quad signs GET without putting either secret in the request", async t => {
+  const old = globalThis.fetch;
+  t.after(() => { globalThis.fetch = old; });
+  let sent;
   globalThis.fetch = async (url, init) => {
-    calls.push(String(url));
-    return new Response("{}", { status: 200 });
+    sent = {url, ...init};
+    return Response.json({data: {id:"1"}});
   };
-  const xmod = modWithCreds({ x: X_QUAD });
   const db = fakeDb();
-  try {
-    const out = await xmod.refreshCapabilityReadiness({ DB: db, EPHEMERAL: fakeKv() });
-    assert.equal(out.probed, 0, "nothing was probed — the credential shape is not probeable");
-    assert.equal(out.failed, 0, "no false failure is recorded");
-    assert.equal(out.unsupported, 1);
-    assert.equal(calls.length, 0, "no external call is made for the quad");
-
-    const row = db.calls.find((c) => /INSERT INTO capability_readiness/.test(c.sql) && c.params[0] === "x");
-    assert.equal(row.params[1], null, "no probe timestamp");
-    assert.equal(row.params[2], null, "no probe verdict");
-    assert.match(String(row.params[3]), /OAuth1/, "the truthful reason is stored in last_error");
-    assert.equal(row.params[4], 0, "probe_supported = 0");
-    assert.doesNotMatch(String(row.params[3]), /HTTP 401/);
-
-    const sql = db.calls.find((c) => /INSERT INTO capability_readiness/.test(c.sql)).sql;
-    assert.match(sql, /CASE WHEN excluded\.probe_supported = 0 THEN NULL/, "a stale 401 verdict is cleared, not COALESCEd forward");
-  } finally {
-    delete globalThis.fetch;
-  }
+  const api = modWithCreds({x: "consumer|secret-one|access|secret-two"});
+  const out = await api.refreshCapabilityReadiness({ DB: db, EPHEMERAL: fakeKv() });
+  assert.equal(out.ok, 1);
+  assert.equal(sent.method, "GET");
+  assert.equal(sent.redirect, "manual");
+  assert.equal(sent.url, "https://api.x.com/2/users/me");
+  assert.match(sent.headers.authorization, /^OAuth .*oauth_signature="/);
+  assert.doesNotMatch(JSON.stringify([sent,db.calls]), /secret-one|secret-two|Bearer/);
 });
 
 test("the matrix drops the stale x 401 row instead of republishing it", async () => {
@@ -123,11 +113,11 @@ test("the matrix drops the stale x 401 row instead of republishing it", async ()
   const body = await readJson(await xmod.capabilityMatrix({ DB: db, EPHEMERAL: fakeKv({ "conn:x": X_QUAD }) }));
   const x = body.connectors.find((c) => c.capability === "x");
   assert.equal(x.state, "configured-unprobed", "configured, but no health claim either way");
-  assert.equal(x.probe_supported, false);
+  assert.equal(x.probe_supported, true);
   assert.equal(x.last_probe_ok, null, "the pre-fix verdict does not survive");
   assert.equal(x.last_probe_at, null);
-  assert.match(x.last_error, /OAuth1/);
-  assert.doesNotMatch(x.last_error, /HTTP 401/);
+  assert.equal(x.last_error, null);
+  assert.match(x.next_step,/current configuration/);
   assert.equal(body.summary["probe-failed"], 0);
 });
 
@@ -218,8 +208,8 @@ test("a fresh sweep probes configured connectors and records failures without cr
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), headers: init?.headers });
     if (String(url).includes("api.brevo.com")) return new Response("nope", { status: 401 });
-    if (String(url).includes("telegram.org")) return Response.json({ok:true, result:{is_bot:true}});
-    return new Response("ok", { status: 200 });
+    if (String(url).includes("telegram.org")) return Response.json({ok:true, result:{is_bot:true,id:123}});
+    return Response.json({ id: 1, data: { id: "user" } });
   };
   const db = fakeDb();
   try {
@@ -228,7 +218,7 @@ test("a fresh sweep probes configured connectors and records failures without cr
     assert.equal(out.probed, 5);
     assert.equal(out.ok, 4);
     assert.equal(out.failed, 1);
-    assert.equal(out.unsupported, 1, "slack is configured-unprobed, not probed");
+    assert.equal(out.unsupported, 0);
     assert.equal(calls.length, 5, "only the five probeable connectors fetch");
 
     const inserts = db.calls.filter((c) => /INSERT INTO capability_readiness/.test(c.sql));
@@ -258,32 +248,46 @@ test("a network error is recorded as a probe failure, not a crash", async () => 
   }
 });
 
-test("the matrix joins the readiness table with live credential presence", async () => {
-  const kv = fakeKv({ "conn:x": "watch-me" });
+test("the matrix authenticates saved verdicts, evicts replaced credentials and never leaks signatures", async t => {
+  const keys = { x: X_BEARER, github: null, teams: "https://never.invalid/hook", slack: null };
+  const api = modWithCreds(keys);
+  const kv = fakeKv({ "conn:x": X_BEARER });
+  const table = new Map();
   const db = fakeDb([
-    {
-      match: /FROM capability_readiness/,
-      handle: () => ({
-        results: [
-          { capability: "x", last_probe_at: new Date().toISOString(), last_probe_ok: 1, last_error: null, documented: 1, probe_supported: 1, keystore: "kv" },
-          { capability: "brevo", last_probe_at: null, last_probe_ok: null, last_error: null, documented: 1, probe_supported: 1, keystore: "kv" },
-        ],
-      }),
-    },
+    { match: /INSERT INTO capability_readiness/, handle: (_sql, [capability,last_probe_at,last_probe_ok,last_error,,,]) => {
+      table.set(capability, {capability,last_probe_at,last_probe_ok,last_error,keystore:"kv"});
+    }},
+    { match: /FROM capability_readiness/, handle: () => ({results:[...table.values()]}) },
   ]);
-  const res = await mod.capabilityMatrix({ DB: db, EPHEMERAL: kv });
-  const body = await readJson(res);
-  assert.equal(body.summary["probe-ok"], 1);
-  const x = body.connectors.find((c) => c.capability === "x");
-  assert.equal(x.state, "probe-ok");
-  assert.equal(x.configured, true);
-  const brevo = body.connectors.find((c) => c.capability === "brevo");
-  assert.equal(brevo.state, "configured-unprobed", "configured but never probed is not a claim of readiness");
-  const slack = body.connectors.find((c) => c.capability === "slack");
-  assert.equal(slack.configured, false);
-  assert.equal(slack.documented, true);
-  assert.equal(slack.state, "documented-only");
-  assert.ok(Array.isArray(body.services), "the breadcrumb surfaces ride along");
+  const env = {DB:db,EPHEMERAL:kv,API_TOKEN:"test-only-marker"};
+  const old = globalThis.fetch;
+  t.after(() => { globalThis.fetch = old; });
+  let attempts = 0;
+  globalThis.fetch = async () => { attempts++; return Response.json({data:{id:1}}); };
+  await api.refreshCapabilityReadiness(env);
+  const matrix = async () => readJson(await api.capabilityMatrix(env));
+  const body = await matrix();
+  assert.equal(body.summary["probe-ok"],1);
+  assert.equal(body.connectors[0].state,"probe-ok");
+  assert.equal(body.connectors[2].state,"configured-unprobed");
+  assert.equal(body.connectors[3].state,"documented-only");
+  assert.ok(Array.isArray(body.services));
+  assert.doesNotMatch(JSON.stringify(body), /test-only-marker|signature|user-access-token|never.invalid/);
+  assert.equal((await api.checkCapability(env,{capability:"x",url:"bad"})).status,400);
+  assert.equal((await api.checkCapability(env,{capability:"no"})).status,400);
+  assert.equal((await readJson(await api.checkCapability(env,{capability:"x"}))).cached,true);
+  assert.equal(attempts,1);
+  keys.x = "replacement";
+  assert.equal((await matrix()).connectors[0].state,"configured-unprobed");
+  assert.equal((await readJson(await api.checkCapability(env,{capability:"x"}))).cached,false);
+  assert.equal(attempts,2);
+  assert.equal((await matrix()).connectors[0].state,"probe-ok");
+  const name = [...kv.map.keys()].find(k => k.startsWith("cap:read:"));
+  const tampered = JSON.parse(kv.map.get(name));
+  tampered.error="secret-text";
+  await kv.put(name,JSON.stringify(tampered));
+  assert.equal((await matrix()).connectors[0].state,"configured-unprobed");
+  assert.doesNotMatch(JSON.stringify(await matrix()),/secret-text/);
 });
 test("identity checks require a valid result and redact transport errors", async t => {
   const old = globalThis.fetch;
@@ -310,11 +314,119 @@ test("future and unsupported readings cannot look successful", () => {
   assert.equal(mod.classifyCapability({...facts,probe_supported:false},20001),"configured-unprobed");
 });
 
-test("every listed read capability matches the implemented methods", () => {
-  const source = readCatalogue(new URL("../../marketing/public/connectors.json",import.meta.url),"utf8");
-  const {connectors}=JSON.parse(source);
-  for(const c of connectors) {
-    const credential = c.id === "telegram" ? "123:fixture:-1" : "fixture";
-    assert.equal(mod.probeSupport(c.id,credential).supported,Boolean(c.read_check),c.id);
+
+const profile = "11111111-1111-4111-8111-111111111111";
+const sid = "AC" + "a".repeat(32);
+const ident = { id: "1" };
+const fixture = {
+  x: [X_QUAD, { data: ident }],
+  linkedin: ["credential:urn:li:organization:1", { sub: "1" }],
+  tiktok: ["credential", { error:{code:"ok"}, data:{user:{open_id:"1"}} }],
+  snapchat: ["credential:" + profile, { request_status:"SUCCESS", public_profiles:[{public_profile:{id:profile}}] }],
+  facebook: ["credential:1", ident], instagram: ["credential:1", ident],
+  whatsapp: ["credential:1", ident], threads: ["credential:1", ident],
+  meta: ["credential:1", {id:"act_1"}],
+  bluesky: ["fixture.test:private", {handle:"fixture.test",did:"did:plc:test"}],
+  mastodon: ["mstdn.social:credential", ident],
+  pinterest: ["credential:1", ident],
+  vk: ["credential:-1", {response:[ident]}],
+  youtube: ["credential", {items:[ident]}],
+  gmb: ["credential:accounts/2/locations/1", {name:"locations/1"}],
+  discord: ["https://discord.com/api/webhooks/1/credential", ident],
+  slack: ["xoxb-test:channel", {ok:true,user_id:"1"}],
+  telegram: ["1:credential:-42",{ok:true,result:{is_bot:true,id:1}}],
+  matrix: ["https://matrix.org|!room:srv|credential",{user_id:"1"}],
+  mattermost: ["https://mattermost.lazynext.com/hooks/private",{status:"OK"}],
+  zulip: ["https://lazynext.zulipchat.com|bot@example.invalid|credential",{result:"success",user_id:1}],
+  viber: ["credential",{status:0,id:"1"}],
+  line: ["credential",{userId:"1"}],
+  devto: ["credential",ident],
+  hashnode: ["credential:pub",{data:{me:ident}}],
+  wordpress: ["https://blog.lazynext.com|user|credential",ident],
+  github: ["credential",ident], gitlab: ["credential",ident],
+  tumblr: ["credential:sample.tumblr.com",{meta:{status:200},response:{user:{blogs:[{name:"sample"}]}}}],
+  ghost: ["https://ghost.lazynext.com|"+"a".repeat(24)+":"+"b".repeat(64), {posts:[],meta:{pagination:{}}}],
+  beehiiv: ["credential:pub_123",{data:{id:"pub_123"}}],
+  lemmy: ["https://lemmy.cafe|user|private",{person_view:{person:{name:"user"}}}],
+  listmonk: ["https://listmonk.lazynext.com|bot|credential|1",{data:ident}],
+  ayrshare: ["credential",{activeSocialAccounts:["gmb","private-name","linkedin"]}],
+  postiz: ["credential|1|https://postiz.lazynext.com/api",[{id:"1",identifier:"reddit"}]],
+  letmepost: ["credential|1",{accounts:[{id:"1",platform:"tiktok"}]}],
+  buffer: ["credential:channel",{data:{account:{organizations:[ident]}}}],
+  twilio: [sid+":credential:+123",{sid,status:"active"}],
+  brevo: ["credential",{userId:"1"}],
+  signwell: ["test:credential",{email:"user@example.invalid"}],
+};
+const catalogue = JSON.parse(readCatalogue(new URL("../../marketing/public/connectors.json",import.meta.url),"utf8"));
+
+test("the public catalogue covers the implemented checks and discloses public-only reads", () => {
+  assert.deepEqual(catalogue.connectors.filter(row=>row.read_check).map(row=>row.id), Object.keys(fixture).sort());
+  for (const {id,read_check} of catalogue.connectors) {
+    const cred = fixture[id]?.[0] ?? "https://never.invalid/hook";
+    const p = mod.probeFor(id,cred);
+    assert.equal(!!p,!!read_check,id);
+    assert.equal(mod.probeSupport(id,cred).supported, !!read_check && !/only/.test(read_check), id);
   }
+});
+
+for (const [name,[cred,body]] of Object.entries(fixture)) {
+  test(`${name} requires an expected response, never follows redirects or forwards provider text`,async t=>{
+    const old=globalThis.fetch;
+    t.after(()=>{ globalThis.fetch=old; });
+    const p=mod.probeFor(name,cred);
+    let init;
+    globalThis.fetch=async (url,args)=>{ init=args; return Response.json(body); };
+    const out=await readers.executeRead(name,p);
+    assert.equal(out.ok,true);
+    assert.equal(init.redirect,"manual");
+    assert.ok(init.signal instanceof AbortSignal);
+    assert.equal(new URL(p.url).protocol,"https:");
+    assert.doesNotMatch(JSON.stringify(out),/private|credential|example\.invalid/);
+    assert.equal(new Headers(init.headers).has("cookie"),false);
+    if(["profile","service"].includes(p.scope)) {
+      assert.doesNotMatch(JSON.stringify([p.url,init.headers]),/private|authorization/);
+    }
+    if(["hashnode","buffer","viber"].includes(name)) {
+      assert.equal(init.method,"POST");
+      if(name!=="viber")assert.match(JSON.parse(init.body).query,/^query /);
+      else assert.equal(init.body,"{}");
+    } else assert.equal(init.method,"GET");
+    for(const r of [Response.json({}),Response.json({error:"private diagnostic"}),new Response("",{status:302}),
+      new Response("<html>private access denied</html>")]){
+      globalThis.fetch=async()=>r;
+      const bad=await readers.executeRead(name,p);
+      assert.equal(bad.ok,false);
+      assert.doesNotMatch(JSON.stringify(bad),/private|credential/);
+    }
+  });
+}
+
+test("malformed, session-based, relayed and out-of-installation credentials cannot become request destinations",()=>{
+  for(const [id,value] of [
+    ["teams","https://never.invalid/hook"], ["webhook","https://never.invalid/hook"],
+    ["bluesky","bad/test:password"], ["hashnode","eyJ.eyJ.session:pub"], ["medium","user|pass"],
+    ["reddit","cookie:loid:community"], ["gmb","ayrshare"], ["pinterest","ayrshare"],
+    ["gitlab","gitlab.example:token"], ["wordpress","https://blog.lazynext.com.bad|user|pw"],
+    ["discord","https://discord.com.bad/api/webhooks/123/token"], ["telegram","1:bad/host:123"],
+    ["facebook","token:../me"], ["github","api\r\nbad"], ["postiz","key|*|https://other.invalid"],
+    ["nostr","b".repeat(64)], ["x","a|b||d"], ["slack","https://hooks.slack.com/services/fake"],
+  ]) assert.equal(mod.probeFor(id,value),null,id);
+});
+
+test("a public result, a disabled link, a Google scope error and a revoked grant stay distinct",async t=>{
+  const old=globalThis.fetch;
+  t.after(()=>{globalThis.fetch=old;});
+  const p=mod.probeFor("postiz","credential|*");
+  globalThis.fetch=async()=>Response.json([{id:"123",identifier:"linkedin",disabled:true}]);
+  assert.equal((await readers.executeRead("postiz",p)).ok,false);
+  globalThis.fetch=async()=>Response.json([{id:"123",identifier:"linkedin"},{id:"5",identifier:"tiktok",disabled:true}]);
+  assert.deepEqual((await readers.executeRead("postiz",p)).linked,["linkedin"]);
+  const yt=mod.probeFor("youtube","1//fixture:fixture-app:fixture-secret");
+  globalThis.fetch=async()=>Response.json({error:"secret"},{status:400});
+  assert.equal((await readers.executeRead("youtube",yt)).error,"Grant unavailable");
+  globalThis.fetch=async url=>url.includes("oauth2.")?Response.json({access_token:"local-only"}):
+    Response.json({error:{errors:[{reason:"insufficientPermissions"}]}},{status:403});
+  assert.equal((await readers.executeRead("youtube",yt)).error,"Insufficient scope");
+  globalThis.fetch=async()=>Response.json({id:"123",data:"a".repeat(300000)});
+  assert.equal((await readers.executeRead("github",mod.probeFor("github","fixture"))).ok,false);
 });

@@ -69,6 +69,11 @@ export const OAUTH_CONNECTORS: Record<string, Provider> = {
     scope: "whatsapp_business_messaging whatsapp_business_management business_management",
     refreshGrant: "fb_exchange_token", appFallback: "meta_app",
   },
+  tumblr: {
+    authUrl: "https://www.tumblr.com/oauth2/authorize",
+    tokenUrl: "https://api.tumblr.com/v2/oauth2/token",
+    scope: "basic write offline_access", refreshGrant: "refresh_token",
+  },
   pinterest: {
     authUrl: "https://www.pinterest.com/oauth/",
     tokenUrl: "https://api.pinterest.com/v5/oauth/token",
@@ -92,7 +97,7 @@ export const OAUTH_CONNECTORS: Record<string, Provider> = {
   tiktok: {
     authUrl: "https://www.tiktok.com/v2/auth/authorize/",
     tokenUrl: "https://open.tiktokapis.com/v2/oauth/token/",
-    scope: "video.upload video.publish", pkce: true,
+    scope: "user.info.basic,video.upload,video.publish", pkce: true,
     refreshGrant: "refresh_token",
   },
 };
@@ -139,14 +144,13 @@ export async function handleConnect(
   if (!m || req.method !== "GET") return json({ error: "not found" }, 404);
   const [, id, phase] = m;
   const p = OAUTH_CONNECTORS[id];
-  if (!p) return json({ error: `connector '${id}' has no OAuth flow — paste its credential in Settings` }, 404);
+  if (!Object.hasOwn(OAUTH_CONNECTORS, id)) return json({ error: `connector '${id}' has no OAuth flow — paste its credential in Settings` }, 404);
   // Pin the canonical domain: providers register exact redirect_uris, and the
   // callback only ever runs on this worker's public domain — internal callers
   // (dashboard svc proxy) reach us via the workers.dev hostname instead.
   const redirectUri = `https://ai-company.lazynext.com/api/v1/connect/${id}/callback`;
 
   if (phase === "start") {
-    const authedHeader = req.headers.get("authorization") ?? "";
     if (!(await startAuthed(req, url, env)))
       return json({ error: "admin key required — pass ?key=<lzk_admin> or Authorization: Bearer" }, 401);
     const app = await appCred(env, id);
@@ -169,7 +173,7 @@ export async function handleConnect(
     await env.EPHEMERAL.put(`oauth:state:${state}`, JSON.stringify(payload), { expirationTtl: 600 });
     const authorizeUrl = `${p.authUrl}?${params}`;
     // Header-auth API callers get the URL as JSON; browser ?key= links 302.
-    if (authedHeader) return json({ authorize_url: authorizeUrl });
+    if (req.headers.has("authorization")) return json({ authorize_url: authorizeUrl });
     return Response.redirect(authorizeUrl, 302);
   }
 
@@ -178,7 +182,7 @@ export async function handleConnect(
   const code = url.searchParams.get("code") ?? "";
   const stored = await env.EPHEMERAL.get(`oauth:state:${state}`, "json") as Record<string, string> | null;
   if (!stored || stored.id !== id || !code)
-    return json({ error: url.searchParams.get("error_description") ?? url.searchParams.get("error") ?? "invalid or expired state" }, 400);
+    return json({ error: "invalid or expired state" }, 400);
   await env.EPHEMERAL.delete(`oauth:state:${state}`);
   const app = await appCred(env, id);
   if (!app) return json({ error: "app credential deleted mid-flow" }, 500);
@@ -192,12 +196,13 @@ export async function handleConnect(
   if (p.pkce && stored.verifier) body.set("code_verifier", stored.verifier);
   const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded" };
   if (useBasic) headers.authorization = `Basic ${btoa(`${app.id}:${app.secret}`)}`;
-  const tr = await fetch(p.tokenUrl, { method: "POST", headers, body });
+  const tr = await fetch(p.tokenUrl, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(12000) });
   const tok = (await tr.json().catch(() => ({}))) as Record<string, unknown>;
   if (!tr.ok || !tok.access_token)
-    return json({ error: `token exchange failed: ${tr.status} ${JSON.stringify(tok).slice(0, 300)}` }, 502);
+    return json({ error: `token exchange failed (HTTP ${tr.status})` }, 502);
 
   const cred = await resolveCred(env, id, String(tok.access_token));
+  if (id === "tumblr" && !cred.suffix) return json({ error: "No primary Tumblr blog was available." }, 409);
   const oauth = {
     access_token: tok.access_token,
     refresh_token: tok.refresh_token ?? null,
@@ -214,7 +219,7 @@ export async function handleConnect(
 async function resolveCred(env: Env, id: string, token: string): Promise<{ cred: string; suffix: string }> {
   const auth = { authorization: `Bearer ${token}` };
   const get = async (u: string) => {
-    const r = await fetch(u, { headers: auth });
+    const r = await fetch(u, { headers: auth, redirect: "manual", signal: AbortSignal.timeout(12000) });
     return r.ok ? ((await r.json().catch(() => ({}))) as Record<string, unknown>) : {};
   };
   switch (id) {
@@ -263,6 +268,13 @@ async function resolveCred(env: Env, id: string, token: string): Promise<{ cred:
       const urn = sub ? `urn:li:person:${sub}` : "";
       return urn ? { cred: `${token}:${urn}`, suffix: `:${urn}` } : { cred: token, suffix: "" };
     }
+    case "tumblr": {
+      const info = await get("https://api.tumblr.com/v2/user/info");
+      const blogs = (info.response as { user?: { blogs?: { name?: string; primary?: boolean }[] } })?.user?.blogs;
+      const blog = Array.isArray(blogs) && blogs.find(b => b.primary)?.name;
+      const suffix = blog && /^[a-z0-9-]+$/i.test(blog) ? `:${blog}` : "";
+      return { cred: token + suffix, suffix };
+    }
     case "pinterest": {
       const boards = (await get("https://api.pinterest.com/v5/boards")).items as { id: string }[] | undefined;
       const board = boards?.[0]?.id ?? "";
@@ -290,13 +302,20 @@ async function resolveCred(env: Env, id: string, token: string): Promise<{ cred:
 export async function refreshConnectorTokens(env: Env): Promise<{ refreshed: string[]; failed: string[] }> {
   const out = { refreshed: [] as string[], failed: [] as string[] };
   for (const [id, p] of Object.entries(OAUTH_CONNECTORS)) {
-    const raw = await env.EPHEMERAL.get(`conn:${id}:oauth`, "json") as Record<string, unknown> | null;
-    if (!raw?.access_token) continue;
-    const expires = Number(raw.expires_at ?? 0);
-    const windowMs = Math.max(14 * 86400e3, (expires - Number(raw.obtained_at ?? 0)) * 0.2);
-    if (expires && Date.now() < expires - windowMs) continue;
-    if (!raw.refresh_token && p.refreshGrant !== "fb_exchange_token" && p.refreshGrant !== "refresh_access_token") continue;
     try {
+      const raw = await env.EPHEMERAL.get(`conn:${id}:oauth`, "json") as Record<string, unknown> | null;
+      if (!raw?.access_token) continue;
+      const expires = Number(raw.expires_at ?? 0);
+      const lifetime = expires - Number(raw.obtained_at ?? 0);
+      // A fixed fourteen-day minimum refreshed hourly grants on every tick.
+      // Reserve one cron interval for retries, capped at half the lifetime.
+      const windowMs = Math.min(14 * 86400e3, lifetime / 2, Math.max(20 * 60e3, lifetime * 0.2));
+      if (!Number.isFinite(expires) || expires <= 0 || Date.now() < expires - Math.max(0, windowMs)) continue;
+      if (!raw.refresh_token && p.refreshGrant !== "fb_exchange_token" && p.refreshGrant !== "refresh_access_token") continue;
+      const suffix = String(raw.cred_suffix ?? "");
+      const installed = String(raw.access_token) + suffix;
+      // Disconnects and manual replacements always win over old grant metadata.
+      if (await env.EPHEMERAL.get(`conn:${id}`) !== installed) continue;
       const app = await appCred(env, id);
       if (!app) continue;
       let r: Response;
@@ -305,6 +324,7 @@ export async function refreshConnectorTokens(env: Env): Promise<{ refreshed: str
         // with grant th_refresh_token — not a POST to /oauth/access_token.
         r = await fetch(
           `https://graph.threads.net/refresh_access_token?grant_type=th_refresh_token&access_token=${encodeURIComponent(String(raw.access_token))}`,
+          { redirect: "manual", signal: AbortSignal.timeout(12000) },
         );
       } else {
         const grant = p.refreshGrant === "fb_exchange_token" ? "fb_exchange_token" : "refresh_token";
@@ -315,22 +335,24 @@ export async function refreshConnectorTokens(env: Env): Promise<{ refreshed: str
         } else {
           body.set("refresh_token", String(raw.refresh_token));
           if (id === "tiktok") { body.set("client_key", app.id); body.set("client_secret", app.secret); }
-          else { body.set("client_id", app.id); if (app.secret) body.set("client_secret", app.secret); }
+          else if (!p.basic || !app.secret) { body.set("client_id", app.id); if (app.secret) body.set("client_secret", app.secret); }
         }
         const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded" };
         if (p.basic && app.secret) headers.authorization = `Basic ${btoa(`${app.id}:${app.secret}`)}`;
-        r = await fetch(p.tokenUrl, { method: "POST", headers, body });
+        r = await fetch(p.tokenUrl, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(12000) });
       }
       const tok = (await r.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!r.ok || !tok.access_token) { out.failed.push(id); continue; }
-      const suffix = String(raw.cred_suffix ?? "");
-      await env.EPHEMERAL.put(`conn:${id}`, `${tok.access_token}${suffix}`);
+      if (!r.ok || typeof tok.access_token !== "string" || !tok.access_token) { out.failed.push(id); continue; }
+      if (await env.EPHEMERAL.get(`conn:${id}`) !== installed) continue;
+      const seconds = Number(tok.expires_in);
+      const ttl = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : lifetime > 0 ? lifetime : 3600e3;
       await env.EPHEMERAL.put(`conn:${id}:oauth`, JSON.stringify({
         ...raw, access_token: tok.access_token,
         refresh_token: tok.refresh_token ?? raw.refresh_token,
-        expires_at: tok.expires_in ? Date.now() + Number(tok.expires_in) * 1000 : raw.expires_at,
+        expires_at: Date.now() + ttl,
         obtained_at: Date.now(),
       }));
+      await env.EPHEMERAL.put(`conn:${id}`, `${tok.access_token}${suffix}`);
       out.refreshed.push(id);
     } catch { out.failed.push(id); }
   }

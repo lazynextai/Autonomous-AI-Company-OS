@@ -30,7 +30,7 @@ const CONNECTORS: { group: string; icon: typeof Share2; items: { id: string; nam
   {
     group: "Social posting", icon: Share2,
     items: [
-      { id: "x", name: "X / Twitter", credFormat: "OAuth2 bearer. Agents post marketing tweets.", oauth: true },
+      { id: "x", name: "X / Twitter", credFormat: "OAuth 2 user access or OAuth 1 consumer key, consumer secret, access token and secret separated by vertical bars.", oauth: true },
       { id: "linkedin", name: "LinkedIn", credFormat: "access_token[:urn]. Agents post B2B content.", oauth: true },
       { id: "meta", name: "Meta Ads", credFormat: "access_token:ad_account_id. Run paid campaigns.", oauth: true },
       { id: "facebook", name: "Facebook Page", credFormat: "page_access_token:page_id. Organic page posts.", oauth: true },
@@ -43,6 +43,8 @@ const CONNECTORS: { group: string; icon: typeof Share2; items: { id: string; nam
       { id: "vk", name: "VK", credFormat: "access_token:owner_id from a vk.com/dev app; negative owner posts to the community wall" },
       { id: "youtube", name: "YouTube", credFormat: "OAuth. Video uploads only (media_url); the API has no text posts.", oauth: true },
       { id: "tiktok", name: "TikTok", credFormat: "OAuth. Video via pull-from-url; the media domain must be verified, and unaudited apps post private.", oauth: true },
+      { id: "snapchat", name: "Snapchat", credFormat: "access_token:public_profile_id. Requires approved access and a separately uploaded Story media ID." },
+      { id: "nostr", name: "Nostr", credFormat: "Dedicated signing key and optional relay list. Never use a personal key." },
       { id: "gmb", name: "Google Business", credFormat: "OAuth. Local posts on the Maps/Search listing.", oauth: true },
     ],
   },
@@ -69,7 +71,7 @@ const CONNECTORS: { group: string; icon: typeof Share2; items: { id: string; nam
       { id: "wordpress", name: "WordPress", credFormat: "site_base|user|app_password (WP 5.6 and later app passwords)" },
       { id: "github", name: "GitHub", credFormat: "pat. Posts public gists; the same PAT powers repo ops." },
       { id: "gitlab", name: "GitLab", credFormat: "pat or host:pat with the 'api' scope; posts public snippets" },
-      { id: "tumblr", name: "Tumblr", credFormat: "access_token:blog_name from a tumblr.com/oauth app" },
+      { id: "tumblr", name: "Tumblr", credFormat: "access_token:blog_name from a Tumblr OAuth app", oauth: true },
       { id: "ghost", name: "Ghost", credFormat: "site_base|key_id:key_secret from a custom integration admin key" },
       { id: "beehiiv", name: "beehiiv", credFormat: "api_key:publication_id (Max or Enterprise plan)" },
       { id: "lemmy", name: "Lemmy", credFormat: "instance|user|pass for the fediverse; 'to' is the community_id" },
@@ -82,6 +84,7 @@ const CONNECTORS: { group: string; icon: typeof Share2; items: { id: string; nam
       { id: "webhook", name: "Webhook", credFormat: "https:// url with optional (|bearer) for Zapier/Make/n8n/IFTTT fan-out" },
       { id: "ayrshare", name: "Ayrshare", credFormat: "api_key. One call posts to TikTok, YouTube, Snapchat, GMB and 10 more." },
       { id: "postiz", name: "Postiz", credFormat: "api_key|integration_id[|base_url] for the open-source client, 27 platforms" },
+      { id: "letmepost", name: "LetMePost", credFormat: "API key and account IDs separated by a vertical bar." },
       { id: "buffer", name: "Buffer", credFormat: "api_key:channel_id from Settings, API key; queues to the channel" },
     ],
   },
@@ -166,7 +169,7 @@ function ConnectorHook({ id, name, credFormat, oauth }: { id: string; name: stri
       <div className="flex items-center justify-between mb-1">
         <div className="text-sm font-semibold text-fg">{name}</div>
         <span className={`text-[11px] font-semibold ${saved ? "text-ok" : "text-muted"}`}>
-          {saved ? "connected" : "not set"}
+          {saved ? "credential saved" : "not set"}
         </span>
       </div>
       <div className="text-xs text-muted mb-2">{credFormat}</div>
@@ -175,7 +178,7 @@ function ConnectorHook({ id, name, credFormat, oauth }: { id: string; name: stri
           type="password"
           value={val}
           onChange={(e) => setVal(e.target.value)}
-          placeholder={saved ? "(saved; paste a new value)" : "API key / token / URL"}
+          placeholder={saved ? "Saved. Paste a replacement" : "API key / token / URL"}
           className="flex-1 bg-input border border-border rounded-lg px-3 py-2 text-xs text-fg outline-none focus:border-accent transition"
         />
         <button
@@ -197,7 +200,7 @@ function ConnectorHook({ id, name, credFormat, oauth }: { id: string; name: stri
           <a
             href={`/api/connect/${id}`}
             className="text-xs bg-input hover:bg-border text-fg font-semibold px-3.5 py-2 rounded-lg transition shrink-0"
-            title="OAuth connect; stores conn:{id} automatically (set app creds below first)"
+            title="Connect with OAuth after saving the app credentials below"
           >
             OAuth ↗
           </a>
@@ -512,8 +515,9 @@ export default function SettingsPage() {
             <div className="text-sm font-semibold">Connector library</div>
           </div>
           <p className="px-5 pt-3 pb-1 text-xs text-muted">
-            Situational services. Add a credential and agents can call them. Stored in KV as
-            <code className="mx-1 text-accentSoft">conn:*</code>; nothing activates until you connect it.
+            This library has {CONNECTORS.reduce((count, group) => count + group.items.length, 0)} connectors.
+            Saving a credential makes it available to company agents. Check account access in Capability readiness.
+            A saved credential alone cannot confirm delivery.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-0 px-5 py-4">
             {CONNECTORS.map((g) => (

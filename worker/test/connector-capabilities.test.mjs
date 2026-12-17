@@ -122,6 +122,7 @@ const CREDS = {
   pinterest: "fake-pinterest-token:board_id",
   vk: "fake-vk-token:-123456",
   youtube: "fake-youtube-token",
+  snapchat: "fake-snap-token:11111111-1111-4111-8111-111111111111",
   tiktok: "fake-tiktok-token",
   gmb: "fake-gmb-token:accounts/1/locations/2",
   discord: "https://discord.invalid/api/webhooks/1/fake-webhook-token",
@@ -162,6 +163,7 @@ const PAYLOAD = {
   to: "recipient@example.com",
   subject: "Subject line",
   image_url: "https://lazynext.com/og.png",
+  media_id: "22222222-2222-4222-8222-222222222222",
   media_url: "https://lazynext.com/og.png",
 };
 
@@ -214,7 +216,7 @@ test("a dry run of every supported connector touches no network", async () => {
 test("previews are complete for the connectors that need no extra media", async () => {
   const { dryRunConnector } = servicesModule();
   const env = fakeEnv({ "conn:ayrshare": "fake-ayrshare-key", "conn:brevo": CREDS.brevo });
-  const textOnly = supported.filter((id) => !["instagram", "youtube", "tiktok", "pinterest"].includes(id));
+  const textOnly = supported.filter((id) => !["instagram", "youtube", "tiktok", "pinterest", "snapchat"].includes(id));
   const incomplete = [];
   await withNoNetwork(async () => {
     for (const id of textOnly) {
@@ -284,11 +286,10 @@ test("the four previously-refusing connectors now each carry a real verdict", as
   // brevo: capture implemented (transport threaded into brevoSend).
   assert.equal(caps.capabilityOf("brevo").supports_dry_run, true);
   assert.equal(caps.capabilityOf("brevo").dry_run_note, undefined);
-  // The other three: kept honest 501s, each naming its own reason.
+  // The other two: kept honest 501s, each naming its own reason.
   for (const [id, needle] of [
     ["signwell", "no dispatch to preview"],
     ["nostr", "WebSockets"],
-    ["snapchat", "not dispatchable"],
   ]) {
     const row = caps.capabilityOf(id);
     assert.equal(row.supports_dry_run, false, id);
