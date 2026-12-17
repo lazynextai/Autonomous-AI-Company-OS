@@ -1,31 +1,62 @@
 name: D1 backup
 
-# Weekly export of ai-company-db to a workflow artifact (30-day retention).
-# Requires repo secrets CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN (scoped
-# deploy token — the same pair the product repo uses for CI deploys).
-# Restore procedure: docs/disaster_recovery.md
+# The export key stays with the company. Only ciphertext leaves the runner.
 on:
   schedule:
     - cron: "0 3 * * 0" # Sundays 03:00 UTC
   workflow_dispatch:
+    inputs:
+      export_database:
+        description: Use the live database. Leave unchecked to verify with sample data.
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   export:
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.repository == 'lazynextai/Autonomous-AI-Company-OS'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      D1_BACKUP_RECIPIENT: ${{ vars.D1_BACKUP_RECIPIENT }}
+      # SHA-256 of the single public age recipient without the trailing newline.
+      D1_RECIPIENT_SHA256: cf57f90f02b81fe29c9b67a66dfe1a3c30822128e4dbd3336256e77f93f4b832
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: "22"
-      - working-directory: worker
-        run: npm ci
-      - working-directory: worker
+          persist-credentials: false
+      - name: Install verified encryption tool
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' \
+            https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz -o age.tgz
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  age.tgz" | sha256sum --check -
+          tar -xzf age.tgz age/age
+          echo "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: npm ci --prefix worker --ignore-scripts
+      - name: Encrypt a known sample
+        if: github.event_name == 'workflow_dispatch' && !inputs.export_database
+        run: bash scripts/seal_d1_backup.sh sample
+      - name: Export and encrypt
+        if: github.event_name == 'schedule' || inputs.export_database
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler d1 export ai-company-db --remote --output ../d1-backup.sql
-      - uses: actions/upload-artifact@v4
+        run: bash scripts/seal_d1_backup.sh live
+      - name: Keep the encrypted file
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: d1-backup-${{ github.run_id }}
-          path: d1-backup.sql
+          name: ${{ (github.event_name == 'schedule' || inputs.export_database) && 'd1-encrypted' || 'd1-sample' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/company.sql.age
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 30

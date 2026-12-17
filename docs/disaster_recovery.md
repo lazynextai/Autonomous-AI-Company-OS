@@ -4,8 +4,8 @@
 
 | Resource | Backup | Schedule | Note |
 |---|---|---|---|
-| D1 `ai-company-db` (tasks, metrics, ledger, briefings) | `.github/workflows/backup.yml` → `wrangler d1 export` → workflow artifact | Weekly (Sun 03:00 UTC), 30-day retention | Verified 2026-10-11 ✓ |
-| D1 — remote restore drill | Same artifact → chunked `d1 execute --remote` + bound-params for 6 oversized `agent_memories` rows | Manual drill | **Verified 2026-09-26** — 27,927 statements, per-table counts matched. Re-drill after each schema migration. |
+| D1 `ai-company-db` (tasks, metrics, ledger, briefings) | `.github/workflows/backup.yml` encrypts the export with age before upload | Weekly (Sun 03:00 UTC), 30-day retention | Recovery requires the matching private identity. |
+| D1 remote restore drill | Decrypted copy in an isolated environment, chunked import and bound parameters for oversized rows | Manual drill | The September 2026 drill predates encryption. Repeat after each schema migration. |
 | KV `EPHEMERAL` | Not exported | Ephemeral by design — leads, trials, licenses, `conn:*` credentials. Loss = re-onboard connectors + licenses resync via `reconcileBilling()` against Dodo. | `conn:*` requires re-entry; see below. |
 | Vectorize `company-knowledge` | Not exported | Rebuildable — re-ingest `knowledge_base/` + `docs/research/`. | — |
 | Container Postgres + R2 | `pg_dumpall` to dated R2 objects | Every 15 min while running | Check the `*-backup/` objects separately from the `*-boot/` status markers |
@@ -28,22 +28,62 @@ configuration already pins another digest. Record the previous digest and
 Worker version before activation. Reverting code does not revert database
 state. See [Cloudflare's container disk lifecycle](https://developers.cloudflare.com/containers/faq/).
 
-## Manual backup
+## Weekly backup and rehearsal
+
+Use the **D1 backup** workflow on the current `main` branch. A manual run
+defaults to a sample containing one fixed comment. Only the scheduled run or
+an explicit selection of **Use the live database** requests a database export.
+Start a new run on current main for retries. A rerun of a historical job
+uses its historical workflow.
+
+The repository variable `D1_BACKUP_RECIPIENT` holds a single **public**
+[age](https://github.com/FiloSottile/age) recipient. Keep the matching
+private identity and an independent recovery copy in approved company
+storage outside GitHub. An operator can derive the recipient with
+`age-keygen -y "$IDENTITY"` using age 1.4 or later. Update the variable
+and the reviewed SHA-256 fingerprint of the recipient without a newline
+together. Keep earlier identities until their backups expire.
+
+The job checks the recipient before export, isolates temporary files and
+uploads only `company.sql.age`. Keep diagnostics and plaintext off GitHub.
+For each new recipient, download the `d1-sample-*` artifact on a private
+machine and extract the encrypted file into an empty directory. Run the
+following check there with `IDENTITY` set to the local identity path.
+
+```bash
+set -eo pipefail
+age -d -i "$IDENTITY" company.sql.age | cmp - <(printf '%s\n' '-- Lazynext recovery rehearsal')
+```
+
+Confirm a zero exit status. This checks the sample round trip. A separate
+authorized recovery drill must validate a database export and its contents.
+
+## Manual local backup
 
 ```sh
 scripts/db_backup.sh    # writes backups/d1-<timestamp>.sql (gitignored)
 ```
 
-## Restore
+Local exports contain private information. Keep the folder restricted to its
+owner. Encrypt the file before transferring it anywhere.
+
+## Restore in isolation
+
+For a scheduled backup, select a `d1-encrypted-*` artifact by date. Verify its
+digest against GitHub's artifact metadata, then extract `company.sql.age`.
+Only decrypt an approved recovery point on a private machine with outbound
+jobs disabled. Use an empty, restricted directory outside the checkout.
 
 ```sh
-cd worker
-CLOUDFLARE_API_TOKEN="$CLOUDFLARE_DEPLOY_TOKEN" \
-  npx wrangler d1 execute ai-company-db --remote --file ../backups/d1-<timestamp>.sql
+umask 077
+age -d -i "$IDENTITY" -o recovered.sql company.sql.age
 ```
 
-For a CI artifact: download `d1-backup-*` from the Actions run, unzip, and pass
-the `.sql` to the same `d1 execute --file` command.
+Stop on any decryption error. Inspect an approved export in a disposable
+database first. Large rows can exceed D1's statement limits. See the drill
+notes below. Compare table counts and integrity checks, confirm ownership
+and outstanding queued actions, and preserve a rollback point before any
+separately authorized production change.
 
 ## After a restore
 

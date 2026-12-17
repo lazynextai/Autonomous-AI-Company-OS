@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Export the D1 database to a timestamped SQL dump in backups/ (gitignored).
 set -euo pipefail
+umask 077
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 [ -n "${CLOUDFLARE_DEPLOY_TOKEN:-}" ] && export CLOUDFLARE_API_TOKEN="$CLOUDFLARE_DEPLOY_TOKEN"
