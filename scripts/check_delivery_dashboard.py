@@ -191,6 +191,7 @@ def check_private_links(browser, url, owner, images=None):
             errors.append("unexpected external call")
             return route.abort()
         if req.url == endpoint:
+            assert "referer" not in req.headers
             calls.append(req.post_data_json["id"])
             return route.continue_()
         if req.url == url + "/api/query":
@@ -202,7 +203,8 @@ def check_private_links(browser, url, owner, images=None):
         return route.continue_()
 
     context.route("**/*", respond)
-    page.goto(url + "/signatures")
+    loaded = page.goto(url + "/signatures")
+    assert loaded.ok and loaded.headers["referrer-policy"] == "no-referrer"
     buttons = page.get_by_role("button", name="Get private link")
     buttons.first.wait_for()
     assert buttons.count() == 2 and not calls
@@ -211,6 +213,7 @@ def check_private_links(browser, url, owner, images=None):
         with page.expect_response(endpoint) as reply:
             buttons.first.click()
         assert reply.value.ok and "no-store" in reply.value.headers["cache-control"]
+        assert reply.value.headers["referrer-policy"] == "no-referrer"
         label = "Review document" if scope == "request" else "Open certificate"
         link = page.get_by_role("link", name=label, exact=True)
         link.wait_for()
@@ -221,6 +224,12 @@ def check_private_links(browser, url, owner, images=None):
     for width in (320, 390, 1280):
         page.set_viewport_size({"width": width, "height": 900})
         page.evaluate("() => document.fonts.ready")
+        page.evaluate("window.scrollTo({behavior: 'instant', top: 0})")
+        page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        assert page.evaluate("""() => {
+            const title = document.querySelector('h1'), box = title.getBoundingClientRect();
+            return document.elementFromPoint(box.x + 4, box.y + 4)?.closest('h1') === title;
+        }""")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         if images:
             page.screenshot(path=str(images / f"private-access-{width}.png"), full_page=True)

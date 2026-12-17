@@ -28,8 +28,10 @@ const nextConfig = {
             value: "nosniff",
           },
           {
+            // Owner pages and private link responses share this policy. The
+            // deployment can override a handler's narrower response header.
             key: "Referrer-Policy",
-            value: "strict-origin-when-cross-origin",
+            value: "no-referrer",
           },
           {
             key: "Permissions-Policy",
