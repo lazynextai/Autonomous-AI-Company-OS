@@ -891,6 +891,18 @@ export const OPENAPI_SPEC = {
         responses: { "200": { description: "Activated" }, "400": { description: "invalid or unvalidated" }, "404": { description: "not found" } },
       },
     },
+    "/capability/check": {
+      post: {
+        summary: "Check one connector without sending a message",
+        description: "Operator only. Verifies an installed credential or a public surface where supported. Results may be reused for five minutes. No caller-provided URLs or payloads.",
+        "x-internal": true,
+        security: [{ internalAuth: [] }],
+        requestBody: { required: true, content: { "application/json": { schema: {
+          type: "object", additionalProperties: false, required: ["capability"], properties: { capability: { type: "string" } },
+        } } } },
+        responses: { "200": { description: "Read result or configuration requirements, with the scope of evidence" }, "400": { description: "Invalid connector" }, "401": { description: "Operator access required" } },
+      },
+    },
     "/capability/matrix": {
       get: {
         summary: "Capability / readiness matrix",

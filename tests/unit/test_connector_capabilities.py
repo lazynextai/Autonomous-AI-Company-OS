@@ -115,6 +115,7 @@ CREDS = {
     "pinterest": "fake-pinterest-token:board_id",
     "vk": "fake-vk-token:-123456",
     "youtube": "fake-youtube-token",
+    "snapchat": "fake-snap-token:11111111-1111-4111-8111-111111111111",
     "tiktok": "fake-tiktok-token",
     "gmb": "fake-gmb-token:accounts/1/locations/2",
     "discord": "https://discord.invalid/api/webhooks/1/fake-webhook-token",
@@ -154,6 +155,7 @@ PAYLOAD = {
     "to": "recipient@example.com",
     "subject": "Subject line",
     "image_url": "https://lazynext.com/og.png",
+    "media_id": "22222222-2222-4222-8222-222222222222",
     "media_url": "https://lazynext.com/og.png",
 }
 
@@ -215,7 +217,7 @@ async def test_dry_run_renders_every_supported_connector_without_network(fake_cr
 @pytest.mark.anyio
 async def test_previews_are_complete_for_text_only_connectors(fake_creds, monkeypatch):
     _assert_no_httpx_network(monkeypatch)
-    media = {"instagram", "youtube", "tiktok", "pinterest"}
+    media = {"instagram", "youtube", "tiktok", "pinterest", "snapchat"}
     incomplete = {}
     for cid in SUPPORTED:
         if cid in media:
@@ -362,7 +364,6 @@ def test_the_four_previously_refusing_connectors_each_carry_a_real_verdict():
     needles = {
         "signwell": "routing stub",
         "nostr": "WebSockets",
-        "snapchat": "not dispatchable",
     }
     for cid, needle in needles.items():
         row = cc.CONNECTOR_CAPABILITIES[cid]

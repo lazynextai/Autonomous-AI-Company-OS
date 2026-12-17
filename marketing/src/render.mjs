@@ -52,11 +52,46 @@ export function connectorCatalogue() {
     throw new Error('Unexpected connector identifier');
   }
   const methods = {
-    x: 'User profile with a compatible bearer credential',
+    x: 'Account identity via OAuth 1 or OAuth 2',
+    linkedin: 'Member identity with OpenID Connect',
+    meta: 'Ad account identifier',
+    facebook: 'Page identifier',
+    instagram: 'Business profile identifier',
+    threads: 'Profile identifier',
+    bluesky: 'Public profile only',
+    mastodon: 'Account identity on supported instances',
+    pinterest: 'Board identifier',
+    vk: 'Account identity',
+    youtube: 'Channel with read permission',
+    tiktok: 'User identity with basic permission',
+    gmb: 'Direct location identifier',
+    snapchat: 'Public Profile with approved access',
+    discord: 'Webhook identifier',
+    slack: 'Bot identity',
+    telegram: 'Bot identity',
+    matrix: 'Account identity on Matrix.org',
+    mattermost: 'Service availability only',
+    zulip: 'Bot identity',
+    viber: 'Bot account information',
+    line: 'Bot identity',
+    devto: 'Account profile',
+    hashnode: 'Developer API account',
+    wordpress: 'Current author on the company installation',
     github: 'Account profile',
     gitlab: 'Account profile',
+    tumblr: 'Account and blog membership',
+    ghost: 'Integration access to post metadata',
+    beehiiv: 'Publication identifier',
+    lemmy: 'Public profile only',
+    listmonk: 'Configured mailing list',
+    ayrshare: 'Linked accounts',
+    postiz: 'Configured integrations',
+    buffer: 'Organization access',
+    letmepost: 'Configured accounts',
+    twilio: 'Active account',
+    whatsapp: 'Phone number identifier',
     brevo: 'Account details',
-    telegram: 'Bot identity with a configured bot and chat',
+    signwell: 'Account identity',
   };
   return {
     scope:'Company OS source catalogue. No installation settings or live results.',
@@ -75,7 +110,7 @@ function connectorRows() {
   return `<p>The company OS lists ${connectors.length} integration identifiers. The pilot uses a separate test inbox. No provider integration is included in the offer.</p>
     <details><summary>Read checks implemented for ${read.length} connectors</summary>
     <ul>${read.map(c=>`<li><code>${c.id}</code> · ${c.read_check}</li>`).join('')}</ul>
-    <p>The owner dashboard reports whether an actual read succeeded, failed, became stale or could not be checked. A read cannot prove that a message, purchase or record reached a destination.</p></details>
+    <p>Availability depends on the account type, permissions, configured host and credential format. The owner dashboard separates authenticated reads from public profiles and service availability. A read cannot prove that a message, purchase or record reached a destination.</p></details>
     <details><summary>${other.length} connectors without a read check here</summary>
     <p>${other.map(c=>'<code>'+c.id+'</code>').join(' · ')}</p>
     <p>Connection state and delivery remain unknown in this catalogue. These identifiers cannot establish account access or consent.</p></details>`;

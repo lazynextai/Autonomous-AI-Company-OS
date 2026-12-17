@@ -5,6 +5,8 @@ import { Pill, type Tone } from "./Pill";
 import { useGov } from "./useGov";
 import type { CapabilityState, ReadinessResponse } from "@/lib/governance";
 import { Activity } from "lucide-react";
+import { useState } from "react";
+import { CONFIRM_HEADER, CONFIRM_VALUE } from "@/lib/blast_radius";
 
 const STATES: { state: CapabilityState; label: string; tone: Tone }[] = [
   { state: "probe-ok", label: "Probe ok", tone: "ok" },
@@ -38,6 +40,32 @@ export function ReadinessPanel() {
   const rows = data?.connectors ?? [];
   const services = data?.services ?? [];
   const summary = data?.summary ?? {};
+  const [filter, setFilter] = useState<"all" | "attention" | "linked">("all");
+  const [query, setQuery] = useState("");
+  const [working, setWorking] = useState("");
+  const [notice, setNotice] = useState("");
+  const visible = rows.filter(row => row.capability.includes(query.toLowerCase().trim()) &&
+    (filter === "all" || (filter === "linked" ? !!row.linked_via?.length : row.state !== "probe-ok")));
+
+  async function check(capability: string) {
+    setWorking(capability);
+    setNotice("");
+    try {
+      const result = await fetch("/api/readiness", {
+        method: "POST", headers: { "content-type": "application/json", [CONFIRM_HEADER]: CONFIRM_VALUE },
+        body: JSON.stringify({ capability }),
+      });
+      if (!result.ok) throw new Error("Check unavailable");
+      const read = await result.json();
+      const verdict = read.ok === true ? "passed" : read.ok === false ? "failed" : "unavailable";
+      const scope = read.scope ?? "configuration";
+      setNotice(`${capability} ${scope} check ${verdict}. ${read.cached ? "Using a result from the last five minutes." : "The table updates automatically."} ${read.next_step ?? ""}`);
+    } catch {
+      setNotice(`Could not check ${capability}. Refresh the dashboard and try again.`);
+    } finally {
+      setWorking("");
+    }
+  }
 
   return (
     <Card>
@@ -47,8 +75,8 @@ export function ReadinessPanel() {
             <Activity className="w-4 h-4 text-accentSoft" /> Capability readiness
           </h2>
           <p className="text-xs text-muted mt-1">
-            Configured vs live-probed vs stale vs merely documented. Probes are GET-only and
-            throttled at 6h — <span className="text-fg/70">probe ok</span> means a live GET succeeded.
+            Authenticated reads run every six hours. Public profiles, service availability and links
+            through another provider are shown separately. No check here sends a message or proves delivery.
           </p>
         </div>
         {data?.generated_at && (
@@ -72,43 +100,45 @@ export function ReadinessPanel() {
             ))}
           </div>
 
-          <div className="mt-4 border border-border rounded-lg overflow-hidden">
-            <div className="max-h-[420px] overflow-y-auto">
-              <div className="min-w-[720px]">
-                <div className="grid grid-cols-[1fr_130px_80px_80px_1fr_80px] px-4 py-2 bg-input border-b border-border text-[10px] font-bold text-muted uppercase tracking-wide sticky top-0">
-                  <span>Capability</span>
-                  <span>State</span>
-                  <span>Configured</span>
-                  <span>Probe</span>
-                  <span>Last probe / error</span>
-                  <span>Keystore</span>
-                </div>
-                {rows.map((row) => (
-                  <div
-                    key={row.capability}
-                    className="grid grid-cols-[1fr_130px_80px_80px_1fr_80px] px-4 py-2.5 border-b border-border last:border-0 items-center text-xs"
-                  >
-                    <span className="text-fg font-mono truncate">{row.capability}</span>
-                    <span>
-                      <Pill tone={STATE_TONE[row.state] ?? "muted"}>{row.state.replace(/_/g, " ")}</Pill>
-                    </span>
-                    <span className={row.configured ? "text-ok" : "text-muted"}>
-                      {row.configured ? "yes" : "no"}
-                    </span>
-                    <span className={row.probe_supported ? "text-fg/80" : "text-muted"}>
-                      {row.probe_supported ? "supported" : "none"}
-                    </span>
-                    <span className="min-w-0">
-                      {row.last_probe_at ? (
-                        <span className="text-fg/80">{timeAgo(row.last_probe_at)}</span>
-                      ) : (
-                        <span className="text-muted">never</span>
-                      )}
-                      {row.last_error && (
-                        <span className="block text-[10px] text-bad truncate">{row.last_error}</span>
-                      )}
-                    </span>
-                    <span className="text-muted text-[11px]">{row.keystore ?? "—"}</span>
+          <div className="mt-4 flex flex-wrap gap-2 items-center text-xs">
+            <input type="search" aria-label="Find connector" placeholder="Find connector" value={query}
+              onChange={event => setQuery(event.target.value)}
+              className="min-w-0 max-w-full bg-input text-fg px-3 py-2 rounded-lg border border-border" />
+            <select aria-label="Show connectors" value={filter} onChange={event => setFilter(event.target.value as typeof filter)}
+              className="bg-input text-fg px-3 py-2 rounded-lg border border-border">
+              <option value="all">All connectors</option>
+              <option value="attention">Without a passed read</option>
+              <option value="linked">Linked through a provider</option>
+            </select>
+            <span className="text-muted">{visible.length} of {rows.length}</span>
+          </div>
+          <p role="status" className="text-xs mt-2 text-fg">{working ? `Checking ${working}…` : notice}</p>
+          <div className="mt-3 border border-border rounded-lg overflow-hidden">
+            <div className="max-h-[460px] overflow-y-auto">
+              <div className="divide-y divide-border">
+                {visible.length === 0 && <p className="px-4 py-3 text-xs text-muted">No matching connectors.</p>}
+                {visible.map(row => (
+                  <div key={row.capability} className="grid grid-cols-1 gap-2 md:grid-cols-[150px_1fr_auto] px-4 py-3 text-xs items-center">
+                    <div className="flex flex-wrap md:flex-col items-start gap-1.5">
+                      <span className="text-fg font-mono">{row.capability}</span>
+                      <Pill tone={STATE_TONE[row.state] ?? "muted"}>{row.state}</Pill>
+                    </div>
+                    <div className="min-w-0 space-y-1 text-muted">
+                      <p>{row.configured ? "Configured" : "Not connected"}
+                        {row.scope && ` · ${row.scope} read`}
+                        {row.observed_at && ` ${row.observed_ok ? "passed" : "failed"} ${timeAgo(row.observed_at)}`}
+                      </p>
+                      {!!row.linked_via?.length && <p className="text-accentSoft">Linked via {row.linked_via.join(", ")}</p>}
+                      {row.last_error && <p className="text-bad">{row.last_error}</p>}
+                      {row.next_step && <p>{row.next_step}</p>}
+                    </div>
+                    {row.scope && row.configured && (
+                      <button type="button" onClick={() => check(row.capability)} disabled={!!working}
+                        aria-label={`Check ${row.capability} ${row.scope}`}
+                        className="justify-self-start rounded-lg border border-border py-2 px-3 text-fg disabled:opacity-50 hover:bg-input">
+                        {working === row.capability ? "Checking…" : "Check now"}
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>

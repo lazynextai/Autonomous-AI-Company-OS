@@ -1,11 +1,8 @@
 # Connector coverage audit
 
-Audited 2026-09-28 against the "every social media platform" requirement;
-provider-API drift audit 2026-10-07 (see bottom). Reconciled 2026-10-13:
-catalog is **45 entries, 39 credential-present** (6 absent: linkedin, tiktok, snapchat, teams, viber, beehiiv) per `docs/audit-2026-10-13/REPORT.md` §5 / `remaining-work-ledger` Order 1. The Connector library
-(Settings → Connector library, `CONNECTOR_IDS` in `worker/src/services.ts`)
-carries 45 entries, each with a real per-platform dispatch
-(`callConnector` → `connPost`), not just credential storage.
+For current access checks and recovery steps, see [Verify connector access](connector-readiness.md).
+The connector library covers 45 identifiers. Installation counts in historical audits
+are snapshots. Check the owner dashboard for current evidence.
 
 ## Self-hosted OAuth connect (replaces hosted aggregators)
 
@@ -32,7 +29,7 @@ Worker — no third-party aggregation service required:
   body+PKCE for public clients.
 
 OAuth-capable connectors: `x`, `linkedin`, `facebook`, `instagram`,
-`threads`, `meta`, `whatsapp`, `pinterest`, `youtube`, `gmb`, `tiktok`.
+`threads`, `meta`, `whatsapp`, `pinterest`, `tumblr`, `youtube`, `gmb`, `tiktok`.
 
 **Honest gate:** platform *app approval* is still the platform's decision —
 Meta advanced access, TikTok audit, LinkedIn product access all review-gate
@@ -44,7 +41,7 @@ approval. Hosted aggregators remain as fallback connectors
 
 | Platform | Credential format |
 | --- | --- |
-| X / Twitter | OAuth2 bearer |
+| X / Twitter | OAuth 2 user access or OAuth 1 user credentials |
 | LinkedIn | `<access_token>[:<urn or numeric org id>]` |
 | Meta Ads | `<token>:<ad_account_id>` |
 | Facebook | `<page_token>:<page_id>` |
@@ -76,6 +73,7 @@ approval. Hosted aggregators remain as fallback connectors
 | GitHub | PAT (connected) |
 | GitLab | `<pat>` or `<host>:<pat>` |
 | Tumblr | `<token>:<blog>` |
+| Snapchat | `<token>:<public_profile_id>` plus a previously uploaded `media_id` in the request |
 | Ghost | `<base>\|<admin_key>` |
 | beehiiv | `<api_key>:<publication_id>` |
 | Lemmy | `<instance>\|<user>\|<pass>` — `to` = community_id |
@@ -131,12 +129,10 @@ review gates. For the gated majors, the OAuth `connect/{id}/start` flow is
 ready; approval is the platform's decision — or bridge through
 `ayrshare`/`buffer` in the meantime.
 
-## No programmatic write API exists (cannot be honestly connected)
+## Additional channels outside the REST catalogue
 
-`snapchat` and `nostr` are catalog entries that fail fast with an
-explanatory error rather than pretending to work — Snapchat's Marketing API
-is ads-only (organic Snaps/Stories have no write endpoint) and Nostr
-publishes over relay websockets, not REST. The rest have no API at all:
+Snapchat uses its [Public Profile Story API](https://developers.snap.com/marketing-api/Public-Profile-API/ProfileAssetManagement).
+Nostr signs events for WebSocket relays. The following list reflects the original audit.
 
 - **Quora** — no posting API.
 - **Hacker News** — official API is read-only.
@@ -234,8 +230,8 @@ Not credentialed — the blocker is founder action or spend, not code:
 | `teams` | Free MSA org auto-provisioned (via the Outlook account) but channel webhooks are org-tier; the free M365 dev sandbox is now qualification-gated — needs a paid 365 org, Power Automate tenant, or a qualifying program (e.g. Founders Hub) |
 | `beehiiv` | `app.beehiiv.com/signup` sits behind a press-and-hold bot wall; one human hold then it's a normal signup form |
 | `mattermost` | No hosted free tier; self-hosted deployment parked (CF container) |
-| `snapchat` | No organic-write API exists (Marketing API is ads-only) — fails fast by design |
-| `nostr` | Stored cred uses the fail-fast catalog path; relay-websocket publishing isn't REST |
+| `snapchat` | Approved Public Profile and an uploaded Story media ID required |
+| `nostr` | Relay WebSockets require a separate test relay for a delivery check |
 
 OAuth-capable connectors also need their `conn:{id}:app` dev-app creds
 (`conn:meta_app` / `conn:google_app` cover their whole product family).

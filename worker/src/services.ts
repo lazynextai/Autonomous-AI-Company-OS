@@ -3274,8 +3274,23 @@ async function callConnector(
         }),
       });
     }
-    case "snapchat":
-      return { ok: false, status: 400, error: "snapchat has no organic-post API — Marketing API is ads-only; use meta for ads" };
+    case "snapchat": {
+      // A Story requires an approved Public Profile and a media object the
+      // operator has already uploaded. Never infer either from a text post.
+      const [token, profile, other] = cred.split(":");
+      const media = String(b.media_id ?? "");
+      const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+      if (!token || other !== undefined || !uuid.test(profile ?? "") || !uuid.test(media))
+        return { ok: false, status: 400, error: "Snapchat requires a Public Profile grant, profile ID and uploaded media_id" };
+      const result = await connPost(`https://businessapi.snapchat.com/v1/public_profiles/${profile}/stories`, {
+        method: "POST", redirect: "manual",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ media_id: media }),
+      });
+      if (!opts.dryRun && (!result.ok || (result.body as { request_status?: string })?.request_status !== "SUCCESS"))
+        return { ok: false, status: result.status, error: "Snapchat did not accept the Story" };
+      return result;
+    }
     case "nostr": {
       if (!text) return { ok: false, status: 400, error: "text required" };
       // cred: "<64-hex privkey>[|wss://relay1,wss://relay2]" — NIP-01 signed

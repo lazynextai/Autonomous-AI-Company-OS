@@ -4,21 +4,21 @@
   "connectors": [
     {
       "id": "ayrshare",
-      "read_check": null,
+      "read_check": "Linked accounts",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "beehiiv",
-      "read_check": null,
+      "read_check": "Publication identifier",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "bluesky",
-      "read_check": null,
+      "read_check": "Public profile only",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
@@ -32,35 +32,35 @@
     },
     {
       "id": "buffer",
-      "read_check": null,
+      "read_check": "Organization access",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "devto",
-      "read_check": null,
+      "read_check": "Account profile",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "discord",
-      "read_check": null,
+      "read_check": "Webhook identifier",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "facebook",
-      "read_check": null,
+      "read_check": "Page identifier",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "ghost",
-      "read_check": null,
+      "read_check": "Integration access to post metadata",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
@@ -81,77 +81,77 @@
     },
     {
       "id": "gmb",
-      "read_check": null,
+      "read_check": "Direct location identifier",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "hashnode",
-      "read_check": null,
+      "read_check": "Developer API account",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "instagram",
-      "read_check": null,
+      "read_check": "Business profile identifier",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "lemmy",
-      "read_check": null,
+      "read_check": "Public profile only",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "letmepost",
-      "read_check": null,
+      "read_check": "Configured accounts",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "line",
-      "read_check": null,
+      "read_check": "Bot identity",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "linkedin",
-      "read_check": null,
+      "read_check": "Member identity with OpenID Connect",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "listmonk",
-      "read_check": null,
+      "read_check": "Configured mailing list",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "mastodon",
-      "read_check": null,
+      "read_check": "Account identity on supported instances",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "matrix",
-      "read_check": null,
+      "read_check": "Account identity on Matrix.org",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "mattermost",
-      "read_check": null,
+      "read_check": "Service availability only",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
@@ -165,7 +165,7 @@
     },
     {
       "id": "meta",
-      "read_check": null,
+      "read_check": "Ad account identifier",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
@@ -179,14 +179,14 @@
     },
     {
       "id": "pinterest",
-      "read_check": null,
+      "read_check": "Board identifier",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "postiz",
-      "read_check": null,
+      "read_check": "Configured integrations",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
@@ -200,21 +200,21 @@
     },
     {
       "id": "signwell",
-      "read_check": null,
+      "read_check": "Account identity",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "slack",
-      "read_check": null,
+      "read_check": "Bot identity",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "snapchat",
-      "read_check": null,
+      "read_check": "Public Profile with approved access",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
@@ -228,49 +228,49 @@
     },
     {
       "id": "telegram",
-      "read_check": "Bot identity with a configured bot and chat",
+      "read_check": "Bot identity",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "threads",
-      "read_check": null,
+      "read_check": "Profile identifier",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "tiktok",
-      "read_check": null,
+      "read_check": "User identity with basic permission",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "tumblr",
-      "read_check": null,
+      "read_check": "Account and blog membership",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "twilio",
-      "read_check": null,
+      "read_check": "Active account",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "viber",
-      "read_check": null,
+      "read_check": "Bot account information",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "vk",
-      "read_check": null,
+      "read_check": "Account identity",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
@@ -284,35 +284,35 @@
     },
     {
       "id": "whatsapp",
-      "read_check": null,
+      "read_check": "Phone number identifier",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "wordpress",
-      "read_check": null,
+      "read_check": "Current author on the company installation",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "x",
-      "read_check": "User profile with a compatible bearer credential",
+      "read_check": "Account identity via OAuth 1 or OAuth 2",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "youtube",
-      "read_check": null,
+      "read_check": "Channel with read permission",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false
     },
     {
       "id": "zulip",
-      "read_check": null,
+      "read_check": "Bot identity",
       "installation": "unknown",
       "delivery": "unverified",
       "included_in_pilot": false

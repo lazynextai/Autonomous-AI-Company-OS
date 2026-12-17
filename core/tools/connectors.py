@@ -58,6 +58,7 @@ _DRY_SINK: contextvars.ContextVar[list[dict[str, Any]] | None] = contextvars.Con
 # send never produces. The values are obviously fake on purpose.
 _DRY_STUB: dict[str, Any] = {
     "id": "dry-run",
+    "request_status": "SUCCESS",
     "uri": "dry-run",
     "cid": "dry-run",
     "post_id": 1,
@@ -1260,8 +1261,24 @@ async def _listmonk(payload: dict, cred: str) -> dict:
     )
 
 
-async def _snapchat(text: str, cred: str) -> dict:
-    return {"ok": False, "error": "snapchat has no organic-post API — Marketing API is ads-only"}
+async def _snapchat(payload: dict, cred: str) -> dict:
+    """Use only an explicitly supplied, previously uploaded Story media ID."""
+    import re
+
+    token, _, profile = cred.partition(":")
+    media = str(payload.get("media_id") or "") if isinstance(payload, dict) else ""
+    uuid = re.compile(r"[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}", re.I)
+    if not token or not uuid.fullmatch(profile) or not uuid.fullmatch(media):
+        return {"ok": False, "error": "Snapchat requires a Public Profile grant, profile ID and uploaded media_id"}
+    result = await _post(
+        f"https://businessapi.snapchat.com/v1/public_profiles/{profile}/stories",
+        headers={"authorization": f"Bearer {token}"},
+        json_body={"media_id": media},
+    )
+    body = result.get("body") or {}
+    if not result.get("ok") or not isinstance(body, dict) or body.get("request_status") != "SUCCESS":
+        return {"ok": False, "status": result.get("status"), "error": "Snapchat did not accept the Story"}
+    return result
 
 
 async def _nostr(text: str, cred: str) -> dict:
