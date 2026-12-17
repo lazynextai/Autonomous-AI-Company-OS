@@ -111,3 +111,95 @@ test("malformed query parameters never reach search providers", async () => {
     assert.equal((await run(input)).status, 400);
   assert.equal(seen.length, 0);
 });
+
+test("an explicit site filter keeps only the requested host and its subdomains", async () => {
+  const { run } = fixture([
+    { title: "Docs", link: "https://account.brave.com/" },
+    { title: "Docs", link: "https://example.invalid.other.invalid/" },
+    { title: "Docs", link: "https://anotherexample.invalid/" },
+    { title: "Docs", link: "https://evil.invalid@example.invalid/" },
+    { title: "Docs", link: "https://example.invalid/" },
+    { title: "Docs again", link: "https://example.invalid/" },
+    { title: "More docs", link: "https://docs.example.invalid/" },
+  ]);
+  const data = await (await run({ q: "docs SITE:Example.invalid" })).json();
+  assert.deepEqual(
+    data.results.map((item) => item.url),
+    ["https://example.invalid/", "https://docs.example.invalid/"],
+  );
+});
+
+test("explicit company navigation checks the official directory first without exposing the query", async () => {
+  const { run, seen } = fixture([{ title: "Docs", link: "https://other.invalid/" }]);
+  const data = await (await run({ q: "site:lazynext.com docs" })).json();
+  assert.equal(data.scope, "official-site");
+  assert.deepEqual(
+    data.results.map((x) => x.url),
+    ["https://lazynext.com/docs"],
+  );
+  assert.deepEqual(
+    seen.map((item) => item.url),
+    [index],
+  );
+});
+
+test("provider login pages and unrelated result cards cannot masquerade as successful searches", async () => {
+  const { run } = fixture([{ title: "Log in", link: "https://account.brave.com/" }]);
+  assert.equal((await run({ q: "accessibility guidelines" })).status, 502);
+});
+
+test("a standards fallback only references genuine relevant entries on the WAI site", async () => {
+  const directory = "https://www.w3.org/WAI/standards-guidelines/";
+  const fetch = async (url, init) => {
+    if (url === directory) {
+      assert.equal(init.redirect, "manual");
+      return new Response(
+        [
+          '<a href="https://foreign.invalid/">Web accessibility guidelines</a>',
+          '<a href="/WAI/standards-guidelines/wcag/">WCAG Overview</a>',
+          '<a href="/WAI/standards-guidelines/wcag/">WCAG duplicate</a>',
+          '<a href="/WAI/standards-guidelines/atag/">ATAG Overview</a>',
+          '<a href="/WAI/standards-guidelines/unrelated/">Conferences</a>',
+        ].join(""),
+      );
+    }
+    if (String(url).includes("search.brave.com"))
+      return new Response(
+        '<div class="snippet svelte-abc"><a href="https://account.brave.com/"><div class="title x">WCAG</div></a></div>',
+      );
+    return new Response(null, { status: 503 });
+  };
+  const { searchWeb } = loadModule("websearch.ts", { fetch }, ["searchWeb"]);
+  const data = await searchWeb({}, "W3C web accessibility guidelines", 5);
+  assert.equal(data.provider, "w3.org");
+  assert.equal(data.scope, "official-site");
+  assert.deepEqual(
+    data.results.map((x) => x.url),
+    [directory + "wcag/"],
+  );
+  assert.equal(await searchWeb({}, "W3C unknown requirement for lunch", 5), null);
+  assert.equal(await searchWeb({}, "site:other.invalid WCAG", 5), null);
+});
+
+test("invalid site filters are rejected without making a request", async () => {
+  const { run, seen } = fixture();
+  for (const q of ["site:", "site:invalid..org", "site:ftp://example.invalid", "site:user@example.invalid"]) {
+    assert.equal((await run({ q })).status, 400);
+  }
+  assert.equal(seen.length, 0);
+});
+
+test("a generic product term cannot substitute for a branded HTML result", async () => {
+  const fetch = async (url) => {
+    if (url === index) return new Response(docs);
+    if (String(url).includes("search.brave.com"))
+      return new Response(
+        '<div class="snippet svelte-abc"><a href="https://unrelated.invalid/"><div class="title x">Accessibility checker for forms</div></a></div>',
+      );
+    return new Response(null, { status: 503 });
+  };
+  const { searchWeb } = loadModule("websearch.ts", { fetch }, ["searchWeb"]);
+  assert.equal((await searchWeb({}, "Lazynext accessibility checker forms", 3)).provider, "lazynext.com");
+  assert.equal((await searchWeb({}, "Accessibility checker forms", 3)).provider, "brave");
+  assert.equal((await searchWeb({}, "docs site:lazynext.com/", 3)).provider, "lazynext.com");
+});

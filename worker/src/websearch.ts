@@ -11,7 +11,7 @@ interface Hit {
   title: string;
   url: string;
   snippet: string;
-  source: "serper" | "searxng" | "bing" | "brave" | "ddg" | "ddg-answer" | "lazynext.com";
+  source: "serper" | "searxng" | "bing" | "brave" | "ddg" | "ddg-answer" | "lazynext.com" | "w3.org";
 }
 
 const UA =
@@ -25,7 +25,7 @@ export async function serper(env: Env, q: string, n: number): Promise<Hit[] | nu
     headers: { "X-API-KEY": key, "Content-Type": "application/json" },
     body: JSON.stringify({ q, num: n }),
   });
-  if (!r.ok) return null;
+  if (!r.ok) { await r.body?.cancel().catch(() => {}); return null; }
   const d = (await r.json()) as { organic?: { title: string; link: string; snippet?: string }[] };
   return (d.organic ?? []).map((i) => ({
     title: i.title,
@@ -65,7 +65,7 @@ async function ddgLite(q: string, n: number): Promise<Hit[]> {
   const r = await fetch(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(q)}`, {
     signal: AbortSignal.timeout(5000), headers: { "User-Agent": UA },
   });
-  if (!r.ok) return [];
+  if (!r.ok) { await r.body?.cancel().catch(() => {}); return []; }
   return parseDdgLite(await r.text(), n).map((h) => ({ ...h, source: "ddg" as const }));
 }
 
@@ -79,7 +79,7 @@ async function searxng(env: Env, q: string, n: number): Promise<Hit[]> {
     `${base.replace(/\/+$/, "")}/search?q=${encodeURIComponent(q)}&format=json`,
     { signal: AbortSignal.timeout(5000), headers: { Accept: "application/json", "User-Agent": UA } },
   );
-  if (!r.ok) return [];
+  if (!r.ok) { await r.body?.cancel().catch(() => {}); return []; }
   const d = (await r.json()) as { results?: { title: string; url: string; content?: string }[] };
   return (d.results ?? []).slice(0, n).map((i) => ({
     title: i.title, url: i.url, snippet: i.content ?? "", source: "searxng" as const,
@@ -117,7 +117,7 @@ async function bing(q: string, n: number): Promise<Hit[]> {
   const r = await fetch(`https://www.bing.com/search?q=${encodeURIComponent(q)}`, {
     signal: AbortSignal.timeout(5000), headers: { "User-Agent": UA, Accept: "text/html" },
   });
-  if (!r.ok) return [];
+  if (!r.ok) { await r.body?.cancel().catch(() => {}); return []; }
   const hits = parseBing(await r.text(), n).map((h) => ({ ...h, source: "bing" as const }));
   return relevant(q, hits);
 }
@@ -163,7 +163,7 @@ async function brave(q: string, n: number): Promise<Hit[]> {
   const r = await fetch(`https://search.brave.com/search?q=${encodeURIComponent(q)}&source=web`, {
     signal: AbortSignal.timeout(5000), headers: { "User-Agent": UA, Accept: "text/html" },
   });
-  if (!r.ok) return [];
+  if (!r.ok) { await r.body?.cancel().catch(() => {}); return []; }
   return parseBrave(await r.text(), n).map((h) => ({ ...h, source: "brave" as const }));
 }
 
@@ -174,7 +174,7 @@ async function ddgInstant(q: string, n: number): Promise<Hit[]> {
     `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&no_redirect=1`,
     { signal: AbortSignal.timeout(5000), headers: { "User-Agent": UA } },
   );
-  if (!r.ok) return [];
+  if (!r.ok) { await r.body?.cancel().catch(() => {}); return []; }
   const d = (await r.json()) as {
     AbstractURL?: string; AbstractText?: string; Heading?: string;
     RelatedTopics?: { FirstURL?: string; Text?: string; Topics?: { FirstURL?: string; Text?: string }[] }[];
@@ -194,14 +194,14 @@ async function ddgInstant(q: string, n: number): Promise<Hit[]> {
 // published directory agents see, only for explicit brand queries. Never
 // resolve a supplied host, follow a redirect or pass query text to the site.
 async function siteDirectory(q: string, n: number): Promise<Hit[]> {
-  if (!/(^|\s)(?:site:)?lazynext(?:\.com)?(?:\s|$)/i.test(q)) return [];
+  if (!/(^|\s)(?:site:)?lazynext(?:\.com\/?)?(?:\s|$)/i.test(q)) return [];
   const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
   const terms = words(q);
   for (const term of ["site", "com", "lazynext", "the", "and", "for", "on", "a"]) terms.delete(term);
   const response = await fetch("https://lazynext.com/llms.txt", {
     redirect: "manual", signal: AbortSignal.timeout(5000),
   });
-  if (!response.ok) return [];
+  if (!response.ok) { await response.body?.cancel().catch(() => {}); return []; }
   const directory = (await response.text()).slice(0, 64_000);
   const seen = new Set<string>();
   const ranked: { hit: Hit; score: number }[] = [];
@@ -222,27 +222,95 @@ async function siteDirectory(q: string, n: number): Promise<Hit[]> {
   return ranked.sort((a, b) => b.score - a.score).slice(0, n).map(row => row.hit);
 }
 
+// The WAI index is a backup for standards research when search upstreams
+// are unavailable. Extract real anchor labels and URLs from the published
+// index. No caller-supplied URL or query goes to this endpoint.
+async function standardsDirectory(q: string, n: number): Promise<Hit[]> {
+  if (!/\b(?:w3c|wcag|wai|atag|uaag|aria)\b/i.test(q)) return [];
+  const index = "https://www.w3.org/WAI/standards-guidelines/";
+  const res = await fetch(index, {
+    signal: AbortSignal.timeout(5000), redirect: "manual",
+    headers: { "User-Agent": "Lazynext-Reference-Directory/1.0 (+https://lazynext.com/docs)" },
+  });
+  if (!res.ok) { await res.body?.cancel().catch(() => {}); return []; }
+  const html = (await res.text()).slice(0, 250_000);
+  const terms = [...new Set(q.toLowerCase().replace(/\bsite:\S+/g, "").match(/[a-z0-9]+/g) ?? [])]
+    .filter(word => !["the", "on", "and", "for", "w3c", "wai"].includes(word));
+  if (!terms.length) return [];
+  const ranked = new Map<string, { hit: Hit; score: number }>();
+  for (const m of html.matchAll(/<a\b[^>]*?\bhref="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const title = unescHtml(m[2]);
+    if (!title || title.length > 200) continue;
+    let link: URL;
+    try { link = new URL(m[1], index); } catch { continue; }
+    if (link.origin !== "https://www.w3.org" || link.username || link.password ||
+        !link.pathname.startsWith("/WAI/standards-guidelines/") || link.hash || link.search) continue;
+    const label = title.toLowerCase().replace(/\bwcag\b/g, "wcag web content accessibility guidelines")
+      .replace(/\batag\b/g, "atag authoring tool accessibility guidelines")
+      .replace(/\buaag\b/g, "uaag user agent accessibility guidelines");
+    const tokens = new Set(label.match(/[a-z0-9]+/g) ?? []);
+    const score = terms.filter(term => tokens.has(term)).length;
+    if (score < Math.ceil(terms.length * 0.75) || (ranked.get(link.href)?.score ?? 0) >= score) continue;
+    ranked.set(link.href, { score, hit: { title, url: link.href, source: "w3.org",
+      snippet: "Listed in the W3C Web Accessibility Initiative standards index." } });
+  }
+  return [...ranked.values()].sort((a,b) => b.score - a.score).slice(0,n).map(row => row.hit);
+}
+
+// Treat a standalone site: operator as a result constraint. It never becomes
+// a fetch target. Only an exact host or a subdomain satisfies the operator.
+function siteFilters(query: string): string[] {
+  return [...query.matchAll(/(?:^|\s)site:(\S*)/gi)].map(m => m[1].toLowerCase().replace(/\/$/, ""));
+}
+
+function acceptsHost(domain: string, host: string) {
+  return host === domain || host.endsWith("." + domain);
+}
+
+function usable(query: string, hits: Hit[], filters: string[], n: number): Hit[] {
+  const seen = new Set<string>();
+  const results: Hit[] = [];
+  const terms = query.replace(/(?:^|\s)site:\S+/gi, "").replace(/[^\p{L}\p{N}]+/gu, " ");
+  const wantsBrand = /(?:^|\s)lazynext(?:\s|$)/i.test(terms);
+  for (const hit of hits) {
+    if (typeof hit?.title !== "string" || !hit.title.trim() || typeof hit.url !== "string") continue;
+    let u: URL;
+    try { u = new URL(hit.url); } catch { continue; }
+    if (!["http:", "https:"].includes(u.protocol) || u.username || u.password || seen.has(u.href)) continue;
+    if (filters.length && !filters.some(domain => acceptsHost(domain, u.hostname))) continue;
+    if (["account.brave.com", "accounts.google.com", "consent.google.com", "login.live.com"].includes(u.hostname))
+      continue;
+    if (hit.source === "brave" || hit.source === "bing" || hit.source === "ddg") {
+      // A generic "checker" or "forms" match is not a result for a named product.
+      if (wantsBrand && !/\blazynext\b/i.test(`${hit.title} ${u.hostname} ${u.pathname} ${hit.snippet}`)) continue;
+      if (!relevant(terms, [hit]).length) continue;
+    }
+    seen.add(u.href);
+    results.push(hit);
+    if (results.length === n) break;
+  }
+  return results;
+}
+
 export async function searchWeb(env: Env, query: string, n: number) {
-  // Keep Brave ahead of Bing. Bing may serve unrelated result cards on HTTP 200.
-  for (const [provider, fn] of [
+  const filters = siteFilters(query);
+  const directory = ["lazynext.com", () => siteDirectory(query, n)] as const;
+  const officialFirst = filters.length === 1 && filters[0] === "lazynext.com";
+  const providers = [
     ["serper", () => serper(env, query, n)],
     ["searxng", () => searxng(env, query, n)],
     ["brave", () => brave(query, n)],
     ["bing", () => bing(query, n)],
     ["duckduckgo", () => ddgLite(query, n)],
     ["duckduckgo-answer", () => ddgInstant(query, n)],
-    ["lazynext.com", () => siteDirectory(query, n)],
-  ] as const) {
+  ] as const;
+  const order = officialFirst ? [directory, ...providers] : [...providers, directory];
+  for (const [provider, fn] of [...order, ["w3.org", () => standardsDirectory(query, n)] as const]) {
     try {
-      const results = ((await fn()) ?? []).filter(hit => {
-        if (typeof hit?.title !== "string" || typeof hit.url !== "string") return false;
-        try {
-          const u = new URL(hit.url);
-          return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password;
-        } catch { return false; }
-      }).slice(0, n);
+      const results = usable(query, (await fn()) ?? [], filters, n);
       if (results.length) return {
-        results, provider, count: results.length, scope: provider === "lazynext.com" ? "official-site" : "web",
+        results, provider, count: results.length,
+        scope: ["lazynext.com", "w3.org"].includes(provider) ? "official-site" : "web",
       };
     } catch { /* skip unavailable or malformed upstreams */ }
   }
@@ -253,6 +321,9 @@ export async function handleWebSearch(req: Request, env: Env): Promise<Response>
   const input = (await req.json()) as { q?: string; limit?: number } | null;
   const query = typeof input?.q === "string" ? input.q.trim() : "";
   if (!query || query.length > 1000) return json({ error: "q must contain 1-1000 characters" }, 400);
+  if (siteFilters(query).some(domain => domain.length > 253 ||
+      domain.split(".").some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))))
+    return json({ error: "Use a hostname with site:" }, 400);
   const limit = input?.limit === undefined ? 8 : input.limit;
   if (!Number.isSafeInteger(limit)) return json({ error: "limit must be an integer" }, 400);
   const result = await searchWeb(env, query, Math.min(Math.max(limit, 1), 10));
