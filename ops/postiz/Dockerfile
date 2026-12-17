@@ -8,7 +8,7 @@
 #   temporal-server :7233        — postgres12 driver → localhost postgres
 #   postiz-app :5000             — nginx + bundled frontend + backend via pm2
 #   backup loop                  — pg_dumpall → R2 every 15m (+ on SIGTERM)
-# Durability: container fs survives sleep; R2 snapshot survives eviction.
+# Treat local disk as ephemeral. Restore the verified R2 baseline on a fresh disk.
 # Pins mirror postiz's own docker-compose: auto-setup 1.28.1, ES 7.17.27,
 # ENABLE_ES + their dynamicconfig/development-sql.yaml.
 #
@@ -39,8 +39,8 @@ COPY --from=temporal /usr/local/bin/dockerize /usr/local/bin/dockerize
 COPY --from=es /usr/share/elasticsearch /usr/share/elasticsearch
 COPY dynamicconfig/development-sql.yaml /etc/temporal/config/dynamicconfig/development-sql.yaml
 COPY supervisord.conf /etc/supervisord.conf
-COPY entrypoint.sh backup.sh r2-restore.sh /opt/
-RUN chmod +x /opt/entrypoint.sh /etc/temporal/entrypoint.sh /opt/backup.sh /opt/r2-restore.sh && \
+COPY entrypoint.sh backup.sh r2-restore.sh pg-archive.sh /opt/
+RUN chmod +x /opt/entrypoint.sh /etc/temporal/entrypoint.sh /opt/backup.sh /opt/r2-restore.sh /opt/pg-archive.sh && \
     mkdir -p /data/pg /data/redis /data/es /data/es-logs && \
     chown -R postgres:postgres /data/pg && \
     chown -R elasticsearch:elasticsearch /data/es /data/es-logs /usr/share/elasticsearch

@@ -30,29 +30,42 @@ fi
 export PGPASS="${POSTGRES_LOCAL_PASSWORD:-listmonk-local-pw}"
 
 # --- Postgres bootstrap: restore the R2 snapshot if PGDATA is empty ---
+NEW_CLUSTER=0
 if [ ! -s /data/pg/PG_VERSION ]; then
   beacon restore-attempt
-  /opt/r2-restore.sh || true
+  /opt/r2-restore.sh || { beacon restore-failed; exit 1; }
+  if [ -s /data/pg/PG_VERSION ]; then beacon restore-verified; fi
 fi
 PGOPTS='-c listen_addresses=127.0.0.1 -c dynamic_shared_memory_type=mmap'
 if [ ! -s /data/pg/PG_VERSION ]; then
   beacon initdb-start
-  su-exec postgres initdb -D /data/pg -U postgres -A trust > /tmp/initdb.log 2>&1 || beacon initdb-fail
+  NEW_CLUSTER=1
+  su-exec postgres initdb -D /data/pg -U postgres -A trust > /tmp/initdb.log 2>&1 || { beacon initdb-fail; exit 1; }
 fi
 beacon pgctl-start
-rm -f /data/pg/postmaster.pid /data/pg/postmaster.opts
 su-exec postgres timeout 120 pg_ctl -D /data/pg -o "$PGOPTS" -l /data/pg/pg.log -w -t 90 start > /tmp/pgctl.log 2>&1 || {
   cp /tmp/pgctl.log /data/logs/pgctl.log 2>/dev/null
-  cp /data/pg/pg.log /data/logs/pg.log 2>/dev/null
+  cp /data/pg/pg.log /data/logs/pg.log 2>/dev/null || true
   beacon pg-fail
+  exit 1
 }
 beacon pgctl-done
 if psql -h 127.0.0.1 -U postgres -c "SELECT 1" >/dev/null 2>&1; then
-  psql -h 127.0.0.1 -U postgres -c "ALTER USER postgres PASSWORD '$PGPASS'" || true
-  psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE listmonk" || true
+  # The password comes from the current environment, never a command argument.
+  psql -X -w -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+\getenv current_password PGPASS
+ALTER USER postgres PASSWORD :'current_password';
+SQL
+  if [ "$NEW_CLUSTER" = 1 ]; then
+    createdb -w -h 127.0.0.1 -U postgres listmonk
+  else
+    psql -X -w -h 127.0.0.1 -U postgres -d listmonk -v ON_ERROR_STOP=1 -c 'SELECT 1' >/dev/null ||
+      { beacon db-unavailable; exit 1; }
+  fi
   beacon pg-ready
 else
   beacon pg-not-ready
+  exit 1
 fi
 
 # --- Listmonk config: TOML with env-driven admin + DB creds.
@@ -81,8 +94,9 @@ EOF
 
 # --- Schema install (once) ---
 if ! PGPASSWORD="$PGPASS" psql -h 127.0.0.1 -U postgres -d listmonk -tc "SELECT 1 FROM lists LIMIT 1" >/dev/null 2>&1; then
+  [ "${NEW_CLUSTER:-0}" = 1 ] || { beacon schema-unavailable; exit 1; }
   beacon listmonk-install
-  /usr/local/bin/listmonk --install --idempotent --config /etc/listmonk.toml --yes >> /tmp/listmonk-install.log 2>&1 || beacon install-fail
+  /usr/local/bin/listmonk --install --idempotent --config /etc/listmonk.toml --yes >> /tmp/listmonk-install.log 2>&1 || { beacon install-fail; exit 1; }
 fi
 
 # --- Seed the API user for Postiz (basic-auth username:token) ---

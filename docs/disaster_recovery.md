@@ -8,10 +8,12 @@
 | D1 — remote restore drill | Same artifact → chunked `d1 execute --remote` + bound-params for 6 oversized `agent_memories` rows | Manual drill | **Verified 2026-09-26** — 27,927 statements, per-table counts matched. Re-drill after each schema migration. |
 | KV `EPHEMERAL` | Not exported | Ephemeral by design — leads, trials, licenses, `conn:*` credentials. Loss = re-onboard connectors + licenses resync via `reconcileBilling()` against Dodo. | `conn:*` requires re-entry; see below. |
 | Vectorize `company-knowledge` | Not exported | Rebuildable — re-ingest `knowledge_base/` + `docs/research/`. | — |
-| Container Postgres + R2 | `pg_dumpall` → R2 every 15min (`postiz-boot/`, `listmonk-boot/`, `mm-boot/` beacons) | Every 15 min | R2 is used — media (`media:{id}`) + container backup/boot telemetry |
+| Container Postgres + R2 | `pg_dumpall` to dated R2 objects | Every 15 min while running | Check the `*-backup/` objects separately from the `*-boot/` status markers |
 | Worker code / dashboard / product site | Git (this repo + `Lazynext-AI/accessibility-checker`) | Continuous | — |
 
 ## Stateful releases
+
+Use the [offline Postiz and Listmonk recovery test](../ops/recovery-test/README.md) before rebuilding either service.
 
 A new container can start with a fresh disk. A successful HTTP response
 does not verify the owner, integrations or delivery history. Before replacing

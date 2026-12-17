@@ -2,6 +2,11 @@ name: postiz-container
 # Build + push the Postiz fat-container image and deploy the worker.
 # Runs on GHA because the image fs is ~5.5GB — exceeds the local disk.
 on:
+  push:
+    branches: [main]
+    paths: ["ops/postiz/**", "ops/listmonk/**", "ops/recovery-test/**", ".github/workflows/postiz-container.yml"]
+  pull_request:
+    paths: ["ops/postiz/**", "ops/listmonk/**", "ops/recovery-test/**", ".github/workflows/postiz-container.yml"]
   workflow_dispatch:
     inputs:
       recovery_ready:
@@ -13,16 +18,25 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: postiz-production-release
-  cancel-in-progress: false
-
 env:
   CF_ACCT: 85953070bae00da372951a8833bd3459
   REPO: postiz-stack-postizstack
 
 jobs:
+  verify-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash ops/recovery-test/run
+
   build-push-deploy:
+    needs: verify-recovery
+    concurrency:
+      group: postiz-production-release
+      cancel-in-progress: false
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recovery_ready
     runs-on: ubuntu-latest
     defaults:
