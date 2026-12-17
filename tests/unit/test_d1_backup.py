@@ -28,9 +28,12 @@ def test_upload_is_a_single_encrypted_file_on_main():
     (upload,) = [s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")]
     assert upload["with"]["path"] == "${{ runner.temp }}/company.sql.age"
     assert upload["with"]["if-no-files-found"] == "error"
-    assert "if" not in upload  # success only
+    assert upload["if"] == (
+        "success() && (steps.plan.outputs.database == 'live' || steps.plan.outputs.database == 'sample')"
+    )
+    assert "steps.plan.outputs.database == 'live' && 'd1-encrypted' || 'd1-sample'" in upload["with"]["name"]
     (export,) = [s for s in steps if "CLOUDFLARE_API_TOKEN" in s.get("env", {})]
-    assert export["if"] == "github.event_name == 'schedule' || inputs.export_database"
+    assert export["if"] == "steps.plan.outputs.database == 'live'"
     assert export["run"] == "bash scripts/seal_d1_backup.sh live"
     assert steps.index(export) < steps.index(upload)
 
