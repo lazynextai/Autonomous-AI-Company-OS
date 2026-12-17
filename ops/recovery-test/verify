@@ -1,0 +1,147 @@
+#!/bin/bash
+# Safety: never run on a host or substitute a live database.
+set -euo pipefail
+[[ -f /.dockerenv && -d /test && ! -e /data/pg && ! -e /data2/pg ]] || exit 2
+cd /tmp
+mkdir -p /tmp/bucket /tmp/tools /run/postgresql
+touch /tmp/recovery-test
+cp /test/remote /tmp/tools/rclone
+chmod +x /tmp/tools/rclone
+export PATH="/tmp/tools:$PATH"
+export R2_BUCKET=test R2_ACCESS_KEY_ID=fake R2_SECRET_ACCESS_KEY=fake R2_ACCOUNT_ID=fake
+export PGPASS='local synthetic'
+db=$1
+if [[ $db == postiz ]]; then
+  base=/data2
+  owner=(runuser -u postgres --)
+  table='"Integration"'
+  companion='"Organization"'
+else
+  base=/data
+  owner=(su-exec postgres)
+  table=lists
+  companion=users
+fi
+mkdir -p "$base/pg"
+chown postgres:postgres /run/postgresql "$base/pg"
+ctl() { "${owner[@]}" pg_ctl -D "$base/pg" -w "$@" >/dev/null; }
+sql() { psql -X -h 127.0.0.1 -U postgres -d "$db" -At -v ON_ERROR_STOP=1 "$@"; }
+fail_expected() {
+  if "$@" >/tmp/failure 2>&1; then echo "Expected a blocked $1" >&2; exit 1; fi
+  if grep -qE 'synthetic|private-row' /tmp/failure; then echo 'Private input was logged' >&2; exit 1; fi
+}
+latest=/tmp/bucket/latest.sql.gz
+first=/tmp/good.sql.gz
+"${owner[@]}" initdb -D "$base/pg" -U postgres -A trust >/dev/null
+ctl start -l "$base/pg/test.log"
+createdb -h 127.0.0.1 -U postgres "$db"
+if [[ $db == postiz ]]; then
+  for name in temporal temporal_visibility; do createdb -h 127.0.0.1 -U postgres "$name"; done
+fi
+sql -c "CREATE TABLE $table(value text); CREATE TABLE $companion(id int);
+        INSERT INTO $companion VALUES (1);
+        INSERT INTO $table VALUES ('private-row'),('CREATE ROLE postgres;');" >/dev/null
+pg_dumpall -h 127.0.0.1 -U postgres | gzip -c >"$latest"
+/opt/backup.sh
+cp "$latest" "$first"
+gzip -t "$first"
+cmp "$latest" /tmp/bucket/pg-*.sql.gz
+fail_expected /opt/r2-restore.sh
+[[ $(sql -c "SELECT count(*) FROM $table") == 2 ]]
+# Make the next export larger. The archive must not change after a failed export,
+# an incomplete credential map, or a failure at any remote step.
+sql -c "INSERT INTO $table VALUES ('new private-row');" >/dev/null
+for mode in dated-error list-error promote-error; do
+  rm -f /tmp/bucket/pg-*.sql.gz
+  FAULT=$mode fail_expected /opt/backup.sh
+  cmp "$first" "$latest"
+  if [[ $mode != dated-error ]]; then gzip -t /tmp/bucket/pg-*.sql.gz; fi
+done
+R2_SECRET_ACCESS_KEY='' fail_expected /opt/backup.sh
+rm -f /tmp/bucket/pg-*.sql.gz
+mv "$latest" /tmp/withheld.sql.gz
+fail_expected /opt/backup.sh
+[[ ! -e "$latest" ]]
+gzip -t /tmp/bucket/pg-*.sql.gz
+mv /tmp/withheld.sql.gz "$latest"
+printf '#!/bin/bash\necho incomplete\nexit 1\n' >/tmp/tools/pg_dumpall
+chmod +x /tmp/tools/pg_dumpall
+PGBIN=/tmp/tools fail_expected /opt/backup.sh
+cmp "$first" "$latest"
+rm -f /tmp/tools/pg_dumpall
+rm -f /tmp/bucket/pg-*.sql.gz
+cat "$first" "$first" >"$latest"
+cp "$latest" /tmp/large.sql.gz
+fail_expected /opt/backup.sh
+cmp "$latest" /tmp/large.sql.gz
+gzip -t /tmp/bucket/pg-*.sql.gz
+# A healthy-looking export of an empty account catalogue must not replace
+# even an equally sized baseline. It must also fail during a cold restore.
+cp "$first" "$latest"
+sql -c "DELETE FROM $companion" >/dev/null
+pg_dumpall -h 127.0.0.1 -U postgres | gzip -c >/tmp/no-owners.gz
+fail_expected /opt/backup.sh
+grep -q 'no application owner records' /tmp/failure
+cmp "$latest" "$first"
+echo "$db: dated backup, baseline protection and failure checks passed"
+
+# Run against the actual version's psql and pg_ctl. Park the original cluster
+# separately and leave a new empty destination for the restore script.
+ctl stop -m fast
+mv "$base/pg" "$base/original"
+mkdir "$base/pg"
+cp /tmp/no-owners.gz "$latest"
+fail_expected /opt/r2-restore.sh
+grep -q 'no application owner records' /tmp/failure
+[[ -z $(ls -A "$base/pg") ]]
+cp "$first" "$latest"
+FAULT=download-error fail_expected /opt/r2-restore.sh
+touch "$base/pg/existing"
+fail_expected /opt/r2-restore.sh
+[[ -f "$base/pg/existing" ]]
+rm "$base/pg/existing"
+printf 'not gzip' >"$latest"
+fail_expected /opt/r2-restore.sh
+echo 'incomplete' | gzip -c >"$latest"
+fail_expected /opt/r2-restore.sh
+# Complete envelope, import error. Partial PG_VERSION must not be activated.
+gzip -dc "$first" | sed '/^-- PostgreSQL database cluster dump complete/i\
+SELECT missing_private_function();' | gzip -c >"$latest"
+fail_expected /opt/r2-restore.sh
+grep -q 'database import failed' /tmp/failure
+[[ -z $(ls -A "$base/pg") ]]
+cp "$first" "$latest"
+/opt/r2-restore.sh
+ctl start -l "$base/pg/test.log"
+[[ $(sql -c "SELECT count(*) FROM $table") == 2 ]]
+[[ $(sql -c "SELECT count(*) FROM $table WHERE value='CREATE ROLE postgres;'") == 1 ]]
+sql -c "ALTER TABLE $companion RENAME TO archived" >/dev/null
+fail_expected /opt/backup.sh
+cmp "$first" "$latest"
+ctl stop -m fast
+[[ -z $(find "$base" -mindepth 1 -maxdepth 1 -type d -name '.archive.*') ]]
+echo "$db: private restore, COPY fidelity, schema and cleanup checks passed"
+
+# Verify the boot path too. Stand in only for unrelated OS services.
+if [[ $db == postiz ]]; then
+  groupadd elasticsearch
+  useradd -g elasticsearch elasticsearch
+fi
+printf '#!/bin/sh\nexit 0\n' >/tmp/tools/nginx
+printf '#!/bin/sh\necho ok\n' >/tmp/tools/wget
+chmod +x /tmp/tools/nginx /tmp/tools/wget
+mv "$base/pg" "$base/recovered"
+mkdir "$base/pg"
+FAULT=download-error fail_expected bash /opt/entrypoint.sh
+grep -qx 'restore-failed' /tmp/beacon.txt
+[[ -z $(ls -A "$base/pg") ]]
+# A failed pg_ctl cannot discard an existing cluster, even with a valid
+# replacement archive sitting in the object store.
+printf '0\n' >"$base/pg/PG_VERSION"
+echo preserve >"$base/pg/marker"
+fail_expected bash /opt/entrypoint.sh
+grep -qx 'pg-fail' /tmp/beacon.txt
+grep -qx preserve "$base/pg/marker"
+grep -qx 0 "$base/pg/PG_VERSION"
+cmp "$first" "$latest"
+echo "$db: failed boot preserves disk and the recovery point"

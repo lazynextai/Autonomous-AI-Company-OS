@@ -1,0 +1,12 @@
+#!/bin/bash
+# Run from the repository root. Docker gets two read-only script mounts, no
+# host credentials, no published ports and no network for the test processes.
+set -euo pipefail
+cmp ops/postiz/pg-archive.sh ops/listmonk/pg-archive.sh
+for app in postiz listmonk; do
+  if [[ $app == postiz ]]; then image=postgres:15; else image=postgres:16-alpine; fi
+  docker run --rm --network none --entrypoint /bin/bash \
+    --mount "type=bind,source=$PWD/ops/$app,target=/opt,readonly" \
+    --mount "type=bind,source=$PWD/ops/recovery-test,target=/test,readonly" \
+    "$image" /test/verify "$app"
+done

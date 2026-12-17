@@ -7,36 +7,31 @@ VPS, no external database — everything runs inside one container or in R2.
 
 ```
 https://postiz.lazynext.com/*
-  → postiz-stack worker → DO PostizStack (singleton)
-    → one container, all on 127.0.0.1:
-        postiz-app :5000   (bundled frontend + backend)
-        postgres   :5432   (real postgres via apk — full compat)
+  → postiz-stack worker → PostizStack2 singleton
+    → one container with loopback services
+        postiz-app :5000   (frontend and backend)
+        postgres   :5432   (Postiz and Temporal databases)
         redis      :6379   (BullMQ queues)
-        temporal   :7233   (postgres12 driver → localhost postgres,
-                            ENABLE_ES=false SQL visibility — no ES)
-        backup loop        (pg_dumpall → R2 every 15min + on SIGTERM)
+        temporal   :7233   (PostgreSQL driver and Elasticsearch visibility)
+        backup loop        (pg_dumpall to R2 while running)
 ```
 
-## Why this shape
+## Operating limits
 
-- CF containers accept HTTP fetch ingress only — no container-to-container
-  TCP — so Temporal/Redis/Postgres must share localhost in one container.
-- Real `apk postgresql`, not pglite-in-WASM — Temporal's SQL-visibility
-  workload wants full Postgres compat.
-- Container fs survives sleep; **R2 snapshots** (`postiz-backup/` prefix in
-  `lazynext-media`) survive container eviction — restore runs on boot when
-  PGDATA is empty.
-
-## Honest tradeoffs
-
-- **Cold starts**: `sleepAfter=30m` → first hit after idle warms the image
-  (~10–30s). Platform cron can ping to keep it warm.
-- **Container-hours**: warm 24/7 ≈ 730 hrs/mo — beyond free allowance it
-  bills; single-user idle traffic makes real cost much lower.
-- **Backup window**: up to 15min of Postgres state can be lost on a hard
-  eviction between snapshots.
-- **Temporal required since Postiz v2.12.0** — included; its DBs
-  (`temporal`, `temporal_visibility`) are created on first boot.
+- The current image runs PostgreSQL, Temporal, Redis and Elasticsearch
+  alongside Postiz. The worker and image must agree on the service ports,
+  data paths and startup commands.
+- Treat the container disk as ephemeral. The dated `postiz-backup/` R2
+  objects are recovery candidates. An empty disk with storage configured
+  needs a trusted baseline. See the [recovery checks](../recovery-test/README.md).
+- The backup loop attempts a snapshot every 15 minutes after its initial
+  five-minute delay. Check actual object timestamps. Sleep, eviction
+  or failed runs can leave a longer gap.
+- A new cloud baseline needs the `postiz`, `temporal` and `temporal_visibility`
+  databases and a provisioned Postiz organization. Keep outbound delivery
+  disabled while verifying a replacement.
+- The 30-minute idle timer allows a cold start on the next visit. Running
+  continuously incurs container costs.
 
 ## Setup
 
@@ -56,21 +51,16 @@ https://postiz.lazynext.com/*
 
    `CLOUDFLARE_*` vars = Postiz's own storage config (same R2 creds);
    `R2_*` vars = the backup sidecar.
-3. **Deploy**: `npx wrangler deploy` — wrangler builds the fat image and
-   pushes to the CF registry (needs ~6GB local disk; first build is slow).
-4. **Domain**: rebind `postiz.lazynext.com` (currently on
-   `launchdeck-redirect`) to `postiz-stack`:
-
-   ```bash
-   curl -X PUT "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains" \
-     -H "X-Auth-Key: $CLOUDFLARE_API_KEY" -H "X-Auth-Email: $CLOUDFLARE_EMAIL" \
-     -H "Content-Type: application/json" \
-     -d '{"hostname":"postiz.lazynext.com","service":"postiz-stack","environment":"production","zone_id":"ff0ad1848e936913a9c4b4e85b1f04af"}'
-   ```
-
+3. Run `bash ops/recovery-test/run` from the repository root to test synthetic
+   backups with external network access disabled. Verify the intended image,
+   snapshot and delivery settings before any replacement. The manual Postiz
+   release on `main` pins the image digest from that build. Ordinary source
+   changes do not deploy containers.
+4. Keep the existing `postiz.lazynext.com` custom domain bound to
+   `postiz-stack`. Confirm the binding and the private account read after a
+   release. A public homepage by itself cannot prove recovery.
 5. **Platform creds**: configure each network inside Postiz's UI — self-host
-   still needs your own OAuth apps per platform; the 45 native connectors
-   cover the zero-approval set meanwhile.
+   still needs your own OAuth apps per platform; check each grant in the dashboard before enabling any delivery.
 
 ## Health check
 

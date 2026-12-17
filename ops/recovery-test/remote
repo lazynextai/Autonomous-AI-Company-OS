@@ -1,0 +1,38 @@
+#!/bin/bash
+# Local R2 substitute inside a container with no external network or secrets.
+set -euo pipefail
+[[ -f /tmp/recovery-test ]] || exit 2
+mode=${FAULT:-ok}
+cmd="$1"; shift
+immutable=0
+while [[ ${1:-} == --* ]]; do
+  [[ $1 != --immutable ]] || immutable=1
+  shift
+done
+to_file() {
+  case "$1" in
+    r2:test/*) printf '/tmp/bucket/%s' "${1##*/}" ;;
+    /data*/.archive.*/snapshot.sql.gz) printf '%s' "$1" ;;
+    *) exit 2 ;;
+  esac
+}
+src=$(to_file "$1")
+if [[ $cmd == ls ]]; then
+  [[ $mode != list-error ]] || exit 5
+  [[ -e "$src" ]] || exit 4
+  printf '%10d %s\n' "$(wc -c <"$src")" "${src##*/}"
+  exit 0
+fi
+[[ $cmd == copyto ]] || exit 2
+dst=$(to_file "$2")
+case "$dst" in
+  /tmp/bucket/pg-*.sql.gz)
+    [[ $immutable == 1 && $mode != dated-error ]] || exit 5
+    if [[ -e $dst ]]; then cmp "$src" "$dst"; exit; fi
+    ;;
+  /tmp/bucket/latest.sql.gz)
+    [[ $mode != promote-error ]] || exit 5
+    cmp "$src" /tmp/bucket/pg-*.sql.gz ;;
+  *) [[ $mode != download-error ]] || exit 5 ;;
+esac
+cp "$src" "$dst"

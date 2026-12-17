@@ -24,20 +24,24 @@ beacon() {
 beacon start
 
 export PGPASS="${POSTGRES_LOCAL_PASSWORD:-postiz-local-pw}"
-PGBIN=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | head -1)
+bins=(/usr/lib/postgresql/*/bin)
+PGBIN=${bins[0]}
 export PGBIN
 export PATH="$PGBIN:$PATH"
 
 # --- Postgres bootstrap: restore the R2 snapshot if PGDATA is empty ---
+NEW_CLUSTER=0
 # runuser (not su) — no PAM session, which micro-VM runtimes can lack.
 # dynamic_shared_memory_type=mmap — /dev/shm may be absent or tiny.
 if [ ! -s /data2/pg/PG_VERSION ]; then
   beacon restore-attempt
-  /opt/r2-restore.sh || true
+  /opt/r2-restore.sh || { beacon restore-failed; exit 1; }
+  if [ -s /data2/pg/PG_VERSION ]; then beacon restore-verified; fi
 fi
 PGOPTS='-c listen_addresses=127.0.0.1 -c dynamic_shared_memory_type=mmap'
 if [ ! -s /data2/pg/PG_VERSION ]; then
   beacon initdb-start
+  NEW_CLUSTER=1
   if ! runuser -u postgres -- initdb -D /data2/pg -U postgres -A trust > /tmp/initdb.log 2>&1; then
     tail -5 /tmp/initdb.log > /tmp/beacon.txt
     RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare \
@@ -45,14 +49,12 @@ if [ ! -s /data2/pg/PG_VERSION ]; then
     RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" \
     RCLONE_CONFIG_R2_ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
     rclone copyto /tmp/beacon.txt "r2:${R2_BUCKET:-lazynext-media}/postiz-boot/$(hostname)-initdb-fail.txt" 2>/dev/null || true
+    exit 1
   else
     beacon initdb-done
   fi
 fi
 beacon pgctl-start
-# Unclean container kills leave postmaster.pid behind; pg_ctl refuses or
-# hangs on it. Clear it before start.
-rm -f /data2/pg/postmaster.pid /data2/pg/postmaster.opts
 # Ship pg.log + pgctl.log to R2 every 5s during the start attempt — when
 # pg_ctl wedges (corrupt cluster), this is the only way to see why.
 ( for _i in $(seq 1 30); do sleep 5; tail -40 /data2/pg/pg.log /tmp/pgctl.log > /tmp/pglog-snap.txt 2>/dev/null && \
@@ -64,33 +66,32 @@ rm -f /data2/pg/postmaster.pid /data2/pg/postmaster.opts
     rclone --contimeout 5s --timeout 10s copyto /tmp/pglog-snap.txt "r2:${R2_BUCKET:-lazynext-media}/postiz-boot/$(hostname)-pglog.txt" 2>/dev/null; done ) &
 PGLOG_SHIPPER=$!
 runuser -u postgres -- timeout 150 pg_ctl -D /data2/pg -o "$PGOPTS" -l /data2/pg/pg.log -w -t 120 start > /tmp/pgctl.log 2>&1 || {
-  tail -8 /tmp/pgctl.log /data2/pg/pg.log > /tmp/beacon.txt 2>/dev/null
+  tail -8 /tmp/pgctl.log /data2/pg/pg.log > /tmp/beacon.txt 2>/dev/null || true
   beacon pg-fail
-  # pg data is wedged beyond plain restart — wipe the cluster and rebuild
-  # from the latest R2 pg_dumpall snapshot (postiz-backup/latest.sql.gz).
-  beacon pg-wipe-restore
-  rm -rf /data2/pg && mkdir -p /data2/pg && chown postgres /data2/pg
-  /opt/r2-restore.sh || true
-  if [ ! -s /data2/pg/PG_VERSION ]; then
-    beacon pg-initdb-fallback
-    runuser -u postgres -- initdb -D /data2/pg -U postgres -A trust >/dev/null 2>&1 || true
-  fi
-  rm -f /data2/pg/postmaster.pid /data2/pg/postmaster.opts
-  runuser -u postgres -- timeout 150 pg_ctl -D /data2/pg -o "$PGOPTS" -l /data2/pg/pg.log -w -t 120 start >> /tmp/pgctl.log 2>&1 || {
-    tail -8 /tmp/pgctl.log /data2/pg/pg.log > /tmp/beacon.txt 2>/dev/null
-    beacon pg-fail-final
-  }
+  # Leave the existing cluster untouched for an operator to inspect.
+  kill "$PGLOG_SHIPPER" 2>/dev/null || true
+  exit 1
 }
 kill $PGLOG_SHIPPER 2>/dev/null || true
 beacon pgctl-done
 if psql -h 127.0.0.1 -U postgres -c "SELECT 1" >/dev/null 2>&1; then
-  psql -h 127.0.0.1 -U postgres -c "ALTER USER postgres PASSWORD '$PGPASS'" || true
+  # The password comes from the current environment, never a command argument.
+  psql -X -w -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+\getenv current_password PGPASS
+ALTER USER postgres PASSWORD :'current_password';
+SQL
   for db in postiz temporal temporal_visibility; do
-    psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE $db" || true
+    if [ "${NEW_CLUSTER:-0}" = 1 ]; then
+      createdb -w -h 127.0.0.1 -U postgres "$db"
+    else
+      psql -X -w -h 127.0.0.1 -U postgres -d "$db" -v ON_ERROR_STOP=1 -c 'SELECT 1' >/dev/null ||
+        { beacon db-unavailable; exit 1; }
+    fi
   done
   beacon pg-ready
 else
   beacon pg-not-ready
+  exit 1
 fi
 
 # --- Postiz env ---
