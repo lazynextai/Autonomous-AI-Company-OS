@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
-# Export the D1 database to a timestamped SQL dump in backups/ (gitignored).
+# Use the same reviewed recipient and encryption path as the weekly job.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
-set -a; . ./.env; set +a
-[ -n "${CLOUDFLARE_DEPLOY_TOKEN:-}" ] && export CLOUDFLARE_API_TOKEN="$CLOUDFLARE_DEPLOY_TOKEN"
-
-mkdir -p backups
-OUT="backups/d1-$(date +%Y%m%d-%H%M%S).sql"
-(cd worker && npx wrangler d1 export ai-company-db --remote --output "../$OUT")
-echo "Backup written: $OUT ($(du -h "$OUT" | cut -f1))"
+python=python3
+if [[ -x .venv/bin/python ]]; then python=.venv/bin/python; fi
+exec "$python" -I -B scripts/local_d1_backup.py "$@"

@@ -57,8 +57,17 @@ Thumbs.db
 /products/
 backups/
 *.agekey
-*.sql.age
-*.zip.age
+*.age
+*.recipient
+*.sql.gz
+*.pgdump
+*.backup
+*.sql.zip
+*.dump
+*.sql.part
+dump.sql
+export.sql
+recovered.sql
 company.sql
 d1-backup*.sql
 
