@@ -485,3 +485,27 @@ test("VK code 5 is classified without echoing provider messages or assuming expi
     assert.deepEqual(result,{ok:false,error});
   }
 });
+
+test("Ghost reports an uninitialized site separately and keeps the admin signature private", async t => {
+  const old = globalThis.fetch;
+  t.after(() => { globalThis.fetch = old; });
+  const plan = readers.probeFor("ghost", fixture.ghost[0]);
+  for (const [body, error] of [
+    [{setup:[{status:false}]}, "Owner setup incomplete"],
+    [{setup:[{status:true}]}, "HTTP 401"],
+    [{setup:[{status:0}]}, "HTTP 401"],
+    [null, "HTTP 401"],
+  ]) {
+    const calls = [];
+    globalThis.fetch = async (url, init) => {
+      calls.push([url, init.method, init.redirect, !!new Headers(init.headers).get("authorization")]);
+      if (url === plan.url) return new Response(null, {status:401});
+      return body ? Response.json(body) : new Response("unavailable", {status:503});
+    };
+    assert.deepEqual(await readers.executeRead("ghost", plan), {ok:false,error});
+    assert.deepEqual(calls, [
+      [plan.url, "GET", "manual", true],
+      ["https://ghost.lazynext.com/ghost/api/admin/authentication/setup/", "GET", "manual", false],
+    ]);
+  }
+});

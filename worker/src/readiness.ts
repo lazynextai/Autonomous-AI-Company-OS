@@ -204,6 +204,8 @@ function followUp(id: string, cred: string | null, plan: ReadPlan | null, proof:
   if (!plan || !isAuthenticated(plan)) return setupReason(id, cred);
   if (!proof) return "Waiting for a check of the current configuration.";
   if (proof.ok) return null;
+  if (id === "ghost" && proof.error === "Owner setup incomplete")
+    return "Restore the owned Ghost site privately before reconnecting its integration. Public setup is disabled.";
   if (proof.error === "HTTP 429") return "Provider rate limit. Retry after its reset.";
   if (proof.error === "HTTP 403" || proof.error === "Insufficient scope")
     return "Review the grant and resource permissions. A write grant may omit read access.";
