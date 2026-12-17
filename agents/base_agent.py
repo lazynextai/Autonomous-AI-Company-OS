@@ -103,6 +103,10 @@ class TaskResult(BaseModel):
 class BaseAgent(ABC):
     """Abstract base agent with full retry-diversify-escalate protocol."""
 
+    # Only opt in for task handlers that cannot return a written artifact.
+    # Separate scheduled routines do not imply a task can save a file.
+    text_only_task_results = False
+
     def __init__(
         self,
         agent_id: str,
@@ -303,6 +307,13 @@ class BaseAgent(ABC):
         # A draft or repository write cannot satisfy an external commitment.
         # Stop before execution or a post-hook. Do not retry, spawn or send.
         hold = review_needed(task)
+        if not hold and self.text_only_task_results and self._create_task_requires_write(task.description):
+            # The completion gate below always requires a recorded path for
+            # these tasks. Retrying a text-only handler can never provide one.
+            hold = (
+                "deferred:review_required:artifact. This assistant can only return text. "
+                "Assign the file to a writer or request a separate analysis."
+            )
         if hold:
             self._injected_context = ""
             self.current_task = None
