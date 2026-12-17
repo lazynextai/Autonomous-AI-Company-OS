@@ -1,6 +1,8 @@
 # Encrypted company history
 
-The existing D1 backup job can deliver a second, separate archive to a restricted Google Drive folder. It retains its Sunday schedule, protected environment and D1 artifact. This provider has no timer. A person can also select `save_history` when starting that job on the main branch. A rehearsal leaves the live D1 export off.
+The existing backup job requests a new encrypted history archive in a restricted Google Drive folder every day at 03:00 UTC (08:30 India time). GitHub can start the job later. The same job exports the separate D1 database on Sundays only, using the runner's UTC day. Other scheduled runs skip the database credentials, export tools and GitHub artifact entirely. The protected environment is unchanged. This provider has no timer.
+
+For an immediate check, select `save_history` when starting the job on the main branch. A manual run encrypts a known database sample unless `export_database` is explicitly selected, including on Sundays. Confirm that the history step ran and that a new, complete file appeared in the private folder.
 
 ## What a copy contains
 
@@ -11,7 +13,7 @@ Each file is a new, cumulative snapshot of eligible work still present at captur
 - Listmonk campaign content and known company image and video uploads
 - Mattermost messages and referenced image and video attachments from open, unshared channels in the pinned company team, requiring current local membership
 
-A weekly snapshot cannot preserve work that disappears between snapshots. It also cannot capture content stored only on an external social network or behind an unrelated link. An earlier file can still contain work later edited or deleted. The provider never prunes earlier files.
+A daily snapshot cannot preserve work that disappears between snapshots. It also cannot capture content stored only on an external social network or behind an unrelated link. An earlier file can still contain work later edited or deleted. The provider never prunes earlier files. Check available Drive space as the number of daily copies grows.
 
 The archive is for reading and recovery. It contains `History.txt`, `Records.json` and any matching files in `Attachments/`. It does not contain mailing lists, private chats, credentials from account settings, contact records or delivery queues. Rich text is reduced to inert text, with links, addresses, template fields and likely secrets removed. This is a best-effort filter. Treat every archive and its contents as confidential. The archive has no send, publish or live restoration path.
 

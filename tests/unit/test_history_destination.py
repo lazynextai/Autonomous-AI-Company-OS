@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import subprocess
 import urllib.parse
 
 import pytest
@@ -29,21 +30,21 @@ def storage(monkeypatch):
     return module
 
 
-def test_existing_backup_schedule_and_environment_are_preserved():
+def test_history_runs_daily_in_the_same_protected_job():
     workflow = yaml.safe_load(WORKFLOW.read_text())
     triggers = workflow.get("on", workflow.get(True))
     assert set(triggers) == {"schedule", "workflow_dispatch"}
-    assert triggers["schedule"] == [{"cron": "0 3 * * 0"}]
+    assert triggers["schedule"] == [{"cron": "0 3 * * *"}]
     assert triggers["workflow_dispatch"]["inputs"]["save_history"]["default"] is False
     assert list(workflow["jobs"]) == ["export"]
     job = workflow["jobs"]["export"]
     assert job["environment"] == {"name": "sealed-backups", "deployment": False}
     assert job["permissions"] == {"id-token": "write", "contents": "read"}
     last = job["steps"][-1]
-    assert "inputs.save_history" in last["if"]
-    assert "github.event_name == 'schedule'" in last["if"]
-    assert "vars.HISTORY_DRIVE_ENABLED == 'true'" in last["if"]
-    assert "!cancelled()" in last["if"]
+    assert last["if"] == (
+        "${{ !cancelled() && (inputs.save_history || "
+        "(github.event_name == 'schedule' && vars.HISTORY_DRIVE_ENABLED == 'true')) }}"
+    )
     assert last["run"] == "python3 -I ops/history-drive/request.py"
     assert "env" not in last
     assert "HISTORY_CONNECTION" not in WORKFLOW.read_text() + SCRIPT.read_text()
@@ -51,6 +52,68 @@ def test_existing_backup_schedule_and_environment_are_preserved():
     assert re.fullmatch("[a-f0-9]{64}", sha)
     assert sha in (STORAGE / "index.mjs").read_text()
     assert "scheduled(" not in re.sub(r"//[^\n]*", "", (STORAGE / "index.mjs").read_text())
+
+
+@pytest.mark.parametrize(("event", "weekday", "export", "expected"), [
+    *[("schedule", str(day), "", "skip") for day in range(1, 7)],
+    ("schedule", "7", "", "live"),
+    ("schedule", "1", "true", "skip"),
+    ("workflow_dispatch", "7", "false", "sample"),
+    ("workflow_dispatch", "7", "", "sample"),
+    ("workflow_dispatch", "2", "true", "live"),
+    ("workflow_dispatch", "2", "false", "sample"),
+    ("schedule", "0", "", None),
+    ("schedule", "bad", "", None),
+    ("pull_request", "7", "true", None),
+])
+def test_database_plan_uses_the_utc_day_and_requires_explicit_manual_export(
+    tmp_path, event, weekday, export, expected
+):
+    job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["export"]
+    plan = job["steps"][0]
+    assert plan["id"] == "plan" and plan["shell"] == "bash"
+    assert plan["env"] == {"EXPORT_DATABASE": "${{ inputs.export_database }}"}
+    # Exercise the actual shell step with a fixed clock and no live credentials.
+    clock = tmp_path / "date"
+    clock.write_text('#!/bin/sh\n[ "$*" = "-u +%u" ] || exit 2\necho "$TEST_WEEKDAY"\n')
+    clock.chmod(0o700)
+    output = tmp_path / "outputs"
+    run = subprocess.run(
+        ["/bin/bash", "-e", "-o", "pipefail", "-c", plan["run"]],
+        cwd=tmp_path,
+        env={
+            "GITHUB_EVENT_NAME": event, "EXPORT_DATABASE": export,
+            "GITHUB_OUTPUT": str(output), "TEST_WEEKDAY": weekday,
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+        },
+        capture_output=True, timeout=10,
+    )
+    if expected is None:
+        assert run.returncode != 0 and not output.exists()
+    else:
+        assert run.returncode == 0 and output.read_text() == f"database={expected}\n"
+
+
+def test_history_only_days_skip_database_secrets_setup_and_artifacts():
+    steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["export"]["steps"]
+    by_name = {step.get("name"): step for step in steps}
+    tools = [step for step in steps if (
+        step.get("uses", "").startswith("actions/setup-node@")
+        or step.get("name") == "Install verified encryption tool"
+        or step.get("run", "").startswith("npm ci")
+    )]
+    permitted = "steps.plan.outputs.database == 'live' || steps.plan.outputs.database == 'sample'"
+    assert len(tools) == 3 and all(step["if"] == permitted for step in tools)
+    assert by_name["Confirm database metadata"]["if"] == (
+        "steps.plan.outputs.database == 'live' || inputs.verify_access"
+    )
+    assert by_name["Encrypt a known sample"]["if"] == "steps.plan.outputs.database == 'sample'"
+    assert by_name["Export and encrypt"]["if"] == "steps.plan.outputs.database == 'live'"
+    assert by_name["Keep the encrypted file"]["if"] == f"success() && ({permitted})"
+    assert [step["name"] for step in steps if "secrets." in str(step)] == [
+        "Confirm database metadata", "Export and encrypt"
+    ]
+    assert "steps.plan" not in by_name["Verify the private history destination"]["if"]
 
 
 def test_bearers_only_go_to_their_intended_hosts(monkeypatch, storage, capsys):
