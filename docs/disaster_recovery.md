@@ -28,6 +28,21 @@ configuration already pins another digest. Record the previous digest and
 Worker version before activation. Reverting code does not revert database
 state. See [Cloudflare's container disk lifecycle](https://developers.cloudflare.com/containers/faq/).
 
+## Storage privacy
+
+Run `make storage-check` with the company account ID and a read-only
+`CLOUDFLARE_R2_AUDIT_TOKEN` permitted to inspect bucket domains. The local
+operator's Cloudflare email and API key are also supported. Keep account
+keys out of CI. The check inspects the worker media binding and the
+`R2_BUCKET` setting when specified. It fails on missing or incomplete
+settings, any managed public access, or a custom domain binding.
+
+Run the check before releasing storage changes. Review application routes
+separately. They should return only registered public media. Serve brand
+cards from the public site. Never make a storage bucket public to share a
+single image. [Cloudflare explains the two public access
+options](https://developers.cloudflare.com/r2/buckets/public-buckets/).
+
 ## Weekly backup and rehearsal
 
 Use the **D1 backup** workflow on the current `main` branch. A manual run
