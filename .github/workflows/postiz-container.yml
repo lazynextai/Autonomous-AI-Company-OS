@@ -3,8 +3,19 @@ name: postiz-container
 # Runs on GHA because the image fs is ~5.5GB — exceeds the local disk.
 on:
   workflow_dispatch:
-  push:
-    paths: ["ops/postiz/**"]
+    inputs:
+      recovery_ready:
+        description: Confirm the intended recovery point and outbound delivery settings have been checked
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postiz-production-release
+  cancel-in-progress: false
 
 env:
   CF_ACCT: 85953070bae00da372951a8833bd3459
@@ -12,6 +23,7 @@ env:
 
 jobs:
   build-push-deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.recovery_ready
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -26,43 +38,42 @@ jobs:
             /usr/local/.ghcup "$AGENT_TOOLSDIRECTORY" || true
           df -h /
 
-      - name: Registry creds (push+pull token)
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Authenticate to the image registry
         run: |
+          set -euo pipefail
+          umask 077
+          registry=$(mktemp)
+          trap 'rm -f "$registry"' EXIT
           curl -sf -X POST \
             "https://api.cloudflare.com/client/v4/accounts/$CF_ACCT/containers/registries/registry.cloudflare.com/credentials" \
             -H "Authorization: Bearer $CLOUDFLARE_DEPLOY_TOKEN" \
             -H "Content-Type: application/json" \
-            -d '{"expiration_minutes":60,"permissions":["push","pull"]}' > /tmp/reg.json
-          jq -r '.result.username' /tmp/reg.json > /tmp/reguser
-          jq -r '.result.password' /tmp/reg.json > /tmp/regpass
-          echo "registry user: $(cat /tmp/reguser)"
+            -d '{"expiration_minutes":60,"permissions":["push","pull"]}' > "$registry"
+          jq -er '.result.password' "$registry" | docker login registry.cloudflare.com \
+            --username "$(jq -er '.result.username' "$registry")" --password-stdin
         env:
           CLOUDFLARE_DEPLOY_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
 
-      - uses: docker/setup-buildx-action@v3
-
-      - name: docker login → registry.cloudflare.com
-        run: cat /tmp/regpass | docker login --username "$(cat /tmp/reguser)" --password-stdin registry.cloudflare.com
-
-      - name: Build + push image (amd64, streamed)
+      - name: Build and push the image for this commit
         run: |
           docker buildx build --platform linux/amd64 \
             --provenance=false --sbom=false \
             --output=type=registry,compression=gzip,force-compression=true \
-            -t registry.cloudflare.com/$CF_ACCT/$REPO:latest .
-          DIGEST=$(docker buildx imagetools inspect \
-            registry.cloudflare.com/$CF_ACCT/$REPO:latest \
-            --format '{{.Manifest.Digest}}')
-          echo "DIGEST=$DIGEST" >> "$GITHUB_ENV"
+            --metadata-file "$RUNNER_TEMP/build.json" \
+            -t "registry.cloudflare.com/$CF_ACCT/$REPO:$GITHUB_SHA" .
+          digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/build.json")
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "DIGEST=$digest" >> "$GITHUB_ENV"
 
       - name: Deploy worker (pin pushed digest)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEPLOY_TOKEN }}
         run: |
-          sed -i "s|image = \"./Dockerfile\"|image = \"registry.cloudflare.com/$CF_ACCT/$REPO@$DIGEST\"|" wrangler.toml
+          cp wrangler.toml "$RUNNER_TEMP/wrangler.original"
+          trap 'cp "$RUNNER_TEMP/wrangler.original" wrangler.toml' EXIT
+          [[ $(grep -c '^image = ' wrangler.toml) == 1 ]]
+          sed -i "s|^image = .*|image = \"registry.cloudflare.com/$CF_ACCT/$REPO@$DIGEST\"|" wrangler.toml
           npm ci
-          npx wrangler deploy
-
-      - name: Restore wrangler.toml (digest pins don't belong in git)
-        if: always()
-        run: sed -i 's|image = "registry.cloudflare.com.*"|image = "./Dockerfile"|' wrangler.toml
+          npx wrangler deploy --keep-vars

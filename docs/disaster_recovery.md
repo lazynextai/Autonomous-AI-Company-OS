@@ -11,7 +11,20 @@
 | Container Postgres + R2 | `pg_dumpall` → R2 every 15min (`postiz-boot/`, `listmonk-boot/`, `mm-boot/` beacons) | Every 15 min | R2 is used — media (`media:{id}`) + container backup/boot telemetry |
 | Worker code / dashboard / product site | Git (this repo + `Lazynext-AI/accessibility-checker`) | Continuous | — |
 
-## Manual backup
+## Stateful releases
+
+A new container can start with a fresh disk. A successful HTTP response
+does not verify the owner, integrations or delivery history. Before replacing
+a Postiz container, verify a dated recovery point, check for pending jobs and
+keep external delivery disabled during recovery. If any of these checks is
+inconclusive, preserve both the current instance and the dated backups.
+
+Postiz image activation uses the existing manual GitHub Actions workflow
+on `main`. A branch push cannot replace a running instance. The release uses
+the digest returned by that build, including when the existing Wrangler
+configuration already pins another digest. Record the previous digest and
+Worker version before activation. Reverting code does not revert database
+state. See [Cloudflare's container disk lifecycle](https://developers.cloudflare.com/containers/faq/).
 
 ## Manual backup
 
