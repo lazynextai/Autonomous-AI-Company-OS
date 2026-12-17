@@ -1,8 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { workerFetch } from "@/lib/worker";
 import { hasMutateConfirm, kvKeyAllowed } from "@/lib/blast_radius";
+import { connectorSetup } from "@/lib/connector-setup";
 
 export const dynamic = "force-dynamic";
+
+// Owner-only via proxy.ts. The prefix and response shape are fixed. A failed
+// read must never be displayed as a missing account or an available sign-in.
+export async function GET() {
+  const headers = { "Cache-Control": "private, no-store" };
+  try {
+    const result = await workerFetch("/kv/list", { prefix: "conn:" });
+    if (result.ok) {
+      const setup = connectorSetup((await result.json())?.keys);
+      if (setup) return NextResponse.json({ setup }, { headers });
+    }
+  } catch {
+    // Do not forward provider messages or partial key inventories.
+  }
+  return NextResponse.json({ error: "Account settings unavailable" }, { status: 503, headers });
+}
 
 export async function POST(req: NextRequest) {
   let body: { action?: unknown; key?: unknown; value?: unknown };
