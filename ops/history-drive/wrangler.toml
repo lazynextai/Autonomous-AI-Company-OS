@@ -1,0 +1,22 @@
+name = "lazynext-history-drive"
+main = "index.mjs"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+
+# No scheduled triggers. Only the signed company backup request is accepted.
+[observability]
+enabled = false
+
+[limits]
+cpu_ms = 60000
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ai-company-db"
+database_id = "a1c3a62f-96e0-4b1f-86eb-c0de063c9ee0"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "lazynext-media"
