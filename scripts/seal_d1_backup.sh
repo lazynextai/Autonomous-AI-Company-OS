@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Used only by the recovery workflow. Never put the raw export in the checkout.
+# Shared by the recovery workflow and the local wrapper. Keep the raw export
+# outside the checkout and remove it on either success or failure.
 set -euo pipefail
 umask 077
 
@@ -16,7 +17,12 @@ trap 'exit 1' HUP INT TERM
 # cannot redirect a backup. Rotation also requires a reviewed fingerprint.
 recipient="$(printf '%s' "${D1_BACKUP_RECIPIENT:-}" | tr -d '\r\n')"
 [[ -n "$recipient" && "$recipient" == age1* ]] || die "Missing public recipient"
-fingerprint="$(printf '%s' "$recipient" | sha256sum | cut -d' ' -f1)"
+if command -v sha256sum >/dev/null; then
+  hasher=(sha256sum)
+else
+  hasher=(shasum -a 256)
+fi
+fingerprint="$(printf '%s' "$recipient" | "${hasher[@]}" | cut -d' ' -f1)"
 [[ "$fingerprint" == "${D1_RECIPIENT_SHA256:-}" ]] || die "Wrong public recipient"
 age -r "$recipient" -o "$work/check" < /dev/null || die "Cannot encrypt with this recipient"
 
@@ -26,7 +32,8 @@ if [[ $1 == live ]]; then
   cd "$(dirname "$0")/../worker"
   # Provider diagnostics may contain sensitive URLs. Keep them in the private
   # directory and fail the job without copying them to the build log.
-  ./node_modules/.bin/wrangler d1 export ai-company-db --remote --output "$export_file" \
+  WRANGLER_LOG_PATH="$work/wrangler.log" WRANGLER_SEND_METRICS=false \
+    ./node_modules/.bin/wrangler d1 export ai-company-db --remote --output "$export_file" \
     > "$work/export.log" 2>&1 || die "D1 export failed"
 else
   printf '%s\n' '-- Lazynext recovery rehearsal' > "$export_file"

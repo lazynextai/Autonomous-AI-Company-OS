@@ -60,12 +60,26 @@ authorized recovery drill must validate a database export and its contents.
 
 ## Manual local backup
 
+Use a private, encrypted disk. Store the approved public recipient in a
+`*.recipient` file in `~/.lazynext/company-recovery` (directory mode 0700).
+Install `age` on the path or in the `bin` directory inside that folder.
+The local process checks the same reviewed fingerprint as the weekly job.
+It never needs the private identity.
+
 ```sh
-scripts/db_backup.sh    # writes backups/d1-<timestamp>.sql (gitignored)
+scripts/db_backup.sh sample    # fixed harmless text, no database access
+scripts/db_backup.sh live      # only for an authorized live export
 ```
 
-Local exports contain private information. Keep the folder restricted to its
-owner. Encrypt the file before transferring it anywhere.
+The original no-argument command still selects live. Supply
+`CLOUDFLARE_ACCOUNT_ID` and `D1_BACKUP_TOKEN` (or `CLOUDFLARE_DEPLOY_TOKEN`)
+through the operator environment or the project's private `.env`.
+The exported SQL exists temporarily in a restricted working directory while
+it is encrypted. Only a dated `.sql.age` file is retained in
+`~/.lazynext/company-recovery/local-backups` after normal completion.
+After a machine crash, check that directory for interrupted `.export-*`
+folders before copying anything off the machine. Check the local encrypted
+sample using the same comparison shown above with its own filename.
 
 ## Restore in isolation
 

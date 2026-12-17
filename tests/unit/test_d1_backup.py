@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 import yaml
@@ -119,3 +120,96 @@ def test_rejects_before_export(execute, failure):
 def test_failed_exports_leave_nothing_to_upload(execute, failure):
     code, exported, files = execute("live", failure)
     assert code != 0 and exported and not files
+
+
+@pytest.fixture
+def workstation(tmp_path):
+    root = tmp_path / "checkout"
+    scripts = root / "scripts"
+    scripts.mkdir(parents=True)
+    for name in ("db_backup.sh", "local_d1_backup.py", "seal_d1_backup.sh"):
+        shutil.copyfile(ROOT / "scripts" / name, scripts / name)
+    policy = root / ".github/workflows/backup.yml"
+    policy.parent.mkdir(parents=True)
+    pin = hashlib.sha256(RECIPIENT.encode()).hexdigest()
+    policy.write_text(f"  D1_RECIPIENT_SHA256: {pin}\n")
+    home = tmp_path / "test home"
+    vault = home / ".lazynext/company-recovery"
+    vault.mkdir(parents=True, mode=0o700)
+    (vault / "test.recipient").write_text(RECIPIENT + "\n")
+    age = vault / "bin/age"
+    age.parent.mkdir()
+    age.write_text("""#!/usr/bin/env bash
+set -eu
+[[ $1 == -r && $2 == age1fixture && $3 == -o ]]
+[[ $4 == */check ]] || test -s "$5"
+printf 'age-encryption.org/v1\\nfixture\\n' > "$4"
+""")
+    wrangler = root / "worker/node_modules/.bin/wrangler"
+    wrangler.parent.mkdir(parents=True)
+    wrangler.write_text("""#!/usr/bin/env bash
+set -eu
+touch "$HOME/requested"
+[[ $CLOUDFLARE_API_TOKEN == limited-test-key && $CLOUDFLARE_ACCOUNT_ID == fixture ]]
+[[ $6 == "$HOME/.lazynext/company-recovery/local-backups/"* ]]
+[[ $WRANGLER_LOG_PATH == "$RUNNER_TEMP/"* ]]
+echo 'private diagnostic' >&2
+echo 'private fixture record' > "$6"
+[[ ! -f "$HOME/interrupt" ]]
+""")
+    for f in (age, wrangler):
+        f.chmod(0o700)
+    (root / ".env").write_text('UNRELATED=$(touch "$HOME/executed")\n')
+
+    def run(*args):
+        env = {"HOME": str(home), "PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"],
+               "CLOUDFLARE_ACCOUNT_ID": "fixture", "CLOUDFLARE_API_TOKEN": "app-only",
+               "D1_BACKUP_TOKEN": "limited-test-key", "CLOUDFLARE_DEPLOY_TOKEN": "other"}
+        result = subprocess.run(
+            ["bash", str(scripts / "db_backup.sh"), *args], env=env,
+            cwd=tmp_path, capture_output=True, timeout=20, check=False,
+        )
+        assert not (home / "executed").exists()
+        assert not list(root.rglob("*.sql"))
+        for value in (b"private fixture", b"private diagnostic", b"limited-test-key"):
+            assert value not in result.stdout + result.stderr
+        return result.returncode
+
+    return run, vault, home
+
+
+def test_local_backup_retains_only_encrypted_files(workstation):
+    run, vault, home = workstation
+    assert run("sample") == 0 and not (home / "requested").exists()
+    assert run() == 0 and (home / "requested").exists()
+    assert run("live") == 0
+    target = vault / "local-backups"
+    files = list(target.iterdir())
+    assert len(files) == 3
+    assert not target.stat().st_mode & 0o077
+    for f in files:
+        assert f.name.endswith(".sql.age") and not f.stat().st_mode & 0o077
+        assert f.read_bytes() == HEADER + b"fixture\n"
+
+
+@pytest.mark.parametrize("fault", ["wrong recipient", "public folder", "symlink", "unknown mode"])
+def test_local_backup_rejects_unsafe_configuration_before_access(workstation, fault):
+    run, vault, home = workstation
+    if fault == "wrong recipient":
+        (vault / "test.recipient").write_text("age1unknown")
+    elif fault == "public folder":
+        vault.chmod(0o755)
+    elif fault == "symlink":
+        (vault / "local-backups").symlink_to(home)
+    assert run("unknown" if fault == "unknown mode" else "live") != 0
+    assert not (home / "requested").exists()
+
+
+def test_local_partial_export_is_removed_and_old_backup_preserved(workstation):
+    run, vault, home = workstation
+    assert run("sample") == 0
+    (saved,) = (vault / "local-backups").iterdir()
+    (home / "interrupt").touch()
+    assert run("live") != 0 and (home / "requested").exists()
+    assert list((vault / "local-backups").iterdir()) == [saved]
+    assert saved.read_bytes() == HEADER + b"fixture\n"
