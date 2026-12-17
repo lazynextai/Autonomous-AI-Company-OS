@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import sync_playwright
 
 from verification.benchmark import AXE, ROOT
 from verification.browser import launch
@@ -159,6 +159,14 @@ def check(images: Path | None = None):
                 assert page.locator("main").evaluate("(el) => el === document.activeElement")
                 if page.evaluate("document.documentElement.scrollWidth>window.innerWidth+1"):
                     failures.append((width, path, "overflow"))
+                if path in {ARTICLE, "docs", "benchmark"}:
+                    samples = page.locator("pre[role=region][aria-label]").all()
+                    assert len(samples) == (2 if path == "docs" else 1)
+                    for sample in samples:
+                        assert sample.get_attribute("tabindex") == "0"
+                        sample.focus()
+                        assert sample.evaluate("el => el === document.activeElement")
+                        assert sample.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
                 if path in {"", "sample"}:
                     assert page.locator("#result").inner_text() == "Blocked"
                     page.get_by_role("button", name="Retest").focus()
@@ -177,14 +185,6 @@ def check(images: Path | None = None):
                         assert "different test list" in detail.inner_text()
                         if images and width in [390,1440]:
                             page.locator(".routing").screenshot(path=images / f"receipt-{width}.png")
-                elif path == ARTICLE:
-                    sample = page.get_by_role("region", name="Unsubscribe handler before and after the fix")
-                    assert sample.get_attribute("tabindex") == "0"
-                    sample.focus()
-                    assert sample.evaluate("el => el === document.activeElement")
-                    if sample.evaluate("el => el.scrollWidth > el.clientWidth"):
-                        page.keyboard.press("ArrowRight")
-                        expect(sample).not_to_have_js_property("scrollLeft", 0)
                 elif path == "docs":
                     panels = page.locator("#connectors details")
                     assert panels.count() == 2
