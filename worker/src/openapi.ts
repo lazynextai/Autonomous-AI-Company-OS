@@ -1013,7 +1013,7 @@ export const OPENAPI_SPEC = {
       post: { summary: "Delete vectors from the index", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Result" } } },
     },
     "/websearch": {
-      post: { summary: "Search the web with provider fallback and a labelled site directory for Lazynext queries", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Results with source and scope" }, "400": { description: "Invalid query or limit" }, "502": { description: "No usable provider results" } } },
+      post: { summary: "Search the web, enforce site filters and identify results from the Lazynext or W3C directory", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Results with source and scope" }, "400": { description: "Invalid query or limit" }, "502": { description: "No usable provider results" } } },
     },
     "/scrape": {
       post: { summary: "Fetch + extract readable page content", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Content" } } },
