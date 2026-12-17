@@ -1,12 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Suspense } from "react";
 
 function ResetInner() {
-  const params = useSearchParams();
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -14,33 +12,46 @@ function ResetInner() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const token = new URLSearchParams(window.location.hash.slice(1)).get("token");
+    if (!token) return setError("This link is invalid. Request a fresh link below.");
     setBusy(true);
     setError("");
-    const r = await fetch("/api/auth", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "reset", token: params.get("token"), password }),
-    });
-    const d = await r.json().catch(() => ({}));
-    setBusy(false);
-    if (r.ok) router.push("/login");
-    else setError(d.error ?? "Reset failed");
+    try {
+      const r = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "reset", token, password }),
+      });
+      if (r.ok) {
+        router.replace("/login");
+      } else {
+        const d = await r.json().catch(() => ({}));
+        setError(d.error ?? "Could not change your password.");
+      }
+    } catch {
+      setError("Check your connection and try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <form onSubmit={submit} className="bg-card border border-border rounded-[14px] p-6 space-y-4">
       <div>
-        <label className="text-xs text-muted">New password</label>
-        <input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)}
+        <label htmlFor="new-password" className="text-xs text-muted">New password</label>
+        <input id="new-password" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)}
           className="w-full bg-input border border-border rounded-lg px-3.5 py-2.5 mt-1.5 text-sm text-fg outline-none focus:border-accent transition"
           placeholder="8+ characters" />
       </div>
-      {error && <div className="text-xs text-bad">{error}</div>}
+      <p className="text-sm text-muted">Setting a password also confirms your email for this member account.</p>
+      {error && <div role="alert" className="text-sm text-bad">{error}</div>}
       <button type="submit" disabled={busy}
         className="w-full bg-accent hover:bg-accentSoft disabled:opacity-50 text-white font-semibold rounded-lg py-2.5 text-sm transition">
         {busy ? "Resetting…" : "Reset password"}
       </button>
       <p className="text-center text-xs text-muted">
+        <Link href="/forgot" className="text-accentSoft underline">Request a fresh link</Link>
+        <br />
         <Link href="/login" className="text-accentSoft">Back to sign in</Link>
       </p>
     </form>
@@ -55,9 +66,7 @@ export default function ResetPage() {
           <div className="text-2xl font-bold"><span className="text-accentSoft">◆</span> Lazynext</div>
           <h1 className="text-sm text-muted mt-2">Set a new password</h1>
         </div>
-        <Suspense fallback={<div className="bg-card border border-border rounded-[14px] p-8 text-center text-sm text-muted">Loading…</div>}>
-          <ResetInner />
-        </Suspense>
+        <ResetInner />
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { workerFetch, queryWorker } from "@/lib/worker";
 import { hashPassword, verifyPassword, genToken, signSession, rateLimited } from "@/lib/auth";
+import { confirmMember, memberLinkDigest, recoverMember } from "@/lib/member-links";
 import * as OTPAuth from "otpauth";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +9,12 @@ export const dynamic = "force-dynamic";
 const APP = "https://dashboard.lazynext.com";
 
 async function email(to: string, subject: string, html: string) {
-  await workerFetch("/email/send", { to, subject, html });
+  try {
+    const response = await workerFetch("/email/send", { to, subject, html });
+    return response.ok && (await response.json()).ok === true;
+  } catch {
+    return false;
+  }
 }
 
 function branded(title: string, body: string, cta?: { href: string; label: string }) {
@@ -42,27 +48,34 @@ export async function POST(req: NextRequest) {
   if (action === "signup") {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailAddr))
       return NextResponse.json({ error: "valid email required" }, { status: 400 });
-    if (!password || password.length < 8)
+    if (typeof password !== "string" || password.length < 8)
       return NextResponse.json({ error: "password must be 8+ chars" }, { status: 400 });
     const existing = await queryWorker("SELECT id FROM users WHERE email = ?", [emailAddr]);
     const rows = await existing.json();
     if (rows.results?.length) return NextResponse.json({ error: "account exists" }, { status: 409 });
     const { salt, hash } = await hashPassword(password);
     const verifyToken = genToken();
-    await queryWorker(
+    const inserted = await queryWorker(
       "INSERT INTO users (email, password_hash, salt, role, verify_token) VALUES (?, ?, ?, 'member', ?)",
-      [emailAddr, hash, salt, verifyToken]
+      [emailAddr, hash, salt, await memberLinkDigest("verify", verifyToken)]
     );
-    await email(emailAddr, "Verify your Lazynext account",
-      branded("Welcome", "Confirm your email to activate your account.", { href: `${APP}/verify?token=${verifyToken}`, label: "Verify email" }));
+    if (!inserted.ok || (await inserted.json()).meta?.changes !== 1)
+      return NextResponse.json({ error: "Could not create account. Please try again." }, { status: 503 });
+    const accepted = await email(emailAddr, "Verify your Lazynext account",
+      branded("Welcome", "Confirm your email within 24 hours to activate your account.", { href: `${APP}/verify#token=${verifyToken}`, label: "Verify email" }));
+    if (!accepted)
+      return NextResponse.json({ error: "Account created. We could not send the confirmation. Request a recovery link." }, { status: 503 });
     return NextResponse.json({ ok: true });
   }
 
   // ── Verify email link ───────────────────────────────────────────────────
   if (action === "verify") {
-    const r = await queryWorker("UPDATE users SET email_verified = 1, verify_token = NULL WHERE verify_token = ?", [token]);
-    const d = await r.json();
-    if (!d.meta?.changes) return NextResponse.json({ error: "invalid or used link" }, { status: 400 });
+    const digest = await memberLinkDigest("verify", token);
+    const invalid = () => NextResponse.json({ error: "invalid or expired link" }, { status: 400 });
+    if (!digest) return invalid();
+    const r = await queryWorker(confirmMember, [digest]);
+    if (!r.ok) return NextResponse.json({ error: "Please try again." }, { status: 503 });
+    if ((await r.json()).meta?.changes !== 1) return invalid();
     return NextResponse.json({ ok: true });
   }
 
@@ -75,7 +88,7 @@ export async function POST(req: NextRequest) {
     const u = d.results?.[0];
     if (!u || !(await verifyPassword(String(password ?? ""), u.salt, u.password_hash)))
       return NextResponse.json({ error: "invalid credentials" }, { status: 401 });
-    if (!u.email_verified) return NextResponse.json({ error: "verify your email first" }, { status: 403 });
+    if (!u.email_verified) return NextResponse.json({ error: "Confirm your email first. Use Forgot password if your link has expired." }, { status: 403 });
     // Founder TOTP (flag:two_factor + 2fa:secret / Google Authenticator
     // "Lazynext: Admin") is OWNER-ONLY via /api/login. Members must never
     // authenticate against that shared secret. Optional per-member factor
@@ -108,24 +121,27 @@ export async function POST(req: NextRequest) {
     if (d.results?.length) {
       const resetToken = genToken();
       const expires = new Date(Date.now() + 3600_000).toISOString();
-      await queryWorker("UPDATE users SET reset_token = ?, reset_expires = ? WHERE email = ?", [resetToken, expires, emailAddr]);
-      await email(emailAddr, "Reset your Lazynext password",
-        branded("Password reset", "This link expires in 1 hour.", { href: `${APP}/reset?token=${resetToken}`, label: "Reset password" }));
+      const saved = await queryWorker("UPDATE users SET reset_token = ?, reset_expires = ? WHERE email = ?",
+        [await memberLinkDigest("reset", resetToken), expires, emailAddr]);
+      if (saved.ok && (await saved.json()).meta?.changes === 1) {
+        await email(emailAddr, "Reset your Lazynext password",
+          branded("Password reset", "Choose a new password within one hour. This also confirms your email. Ignore this message if you did not request it.", { href: `${APP}/reset#token=${resetToken}`, label: "Reset password" }));
+      }
     }
     return NextResponse.json({ ok: true }); // always ok — don't leak accounts
   }
 
   // ── Reset → set new password via token ─────────────────────────────────
   if (action === "reset") {
-    if (!password || password.length < 8)
+    if (typeof password !== "string" || password.length < 8)
       return NextResponse.json({ error: "password must be 8+ chars" }, { status: 400 });
-    const r = await queryWorker("SELECT id, reset_expires FROM users WHERE reset_token = ?", [token]);
-    const d = await r.json();
-    const u = d.results?.[0];
-    if (!u || new Date(u.reset_expires) < new Date())
-      return NextResponse.json({ error: "invalid or expired link" }, { status: 400 });
-    const { salt, hash } = await hashPassword(String(password));
-    await queryWorker("UPDATE users SET password_hash = ?, salt = ?, reset_token = NULL, reset_expires = NULL WHERE id = ?", [hash, salt, u.id]);
+    const digest = await memberLinkDigest("reset", token);
+    const invalid = () => NextResponse.json({ error: "invalid or expired link" }, { status: 400 });
+    if (!digest) return invalid();
+    const { salt, hash } = await hashPassword(password);
+    const r = await queryWorker(recoverMember, [hash, salt, digest]);
+    if (!r.ok) return NextResponse.json({ error: "Please try again." }, { status: 503 });
+    if ((await r.json()).meta?.changes !== 1) return invalid();
     return NextResponse.json({ ok: true });
   }
 

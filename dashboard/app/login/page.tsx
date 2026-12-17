@@ -27,7 +27,12 @@ export default function LoginPage() {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
-    });
+    }).catch(() => null);
+    if (!r) {
+      setBusy(false);
+      setError("Check your connection and try again.");
+      return;
+    }
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (d.totp) {
@@ -54,8 +59,10 @@ export default function LoginPage() {
           className="bg-card border border-border rounded-[14px] p-6 space-y-4"
         >
           <div>
-            <label className="text-xs text-muted">Email <span className="text-muted/60">(leave blank for owner passphrase)</span></label>
+            <label htmlFor="login-email" className="text-xs text-muted">Email <span>(leave blank for owner passphrase)</span></label>
             <input
+              id="login-email"
+              autoComplete="username"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -65,11 +72,13 @@ export default function LoginPage() {
           </div>
           <div>
             <div className="flex items-center justify-between">
-              <label className="text-xs text-muted">{email ? "Password" : "Passphrase"}</label>
-              <a href="/forgot" className="text-xs text-accentSoft hover:underline">Forgot?</a>
+              <label htmlFor="login-password" className="text-xs text-muted">{email ? "Password" : "Passphrase"}</label>
+              <a href="/forgot" className="text-xs text-accentSoft hover:underline">Forgot password?</a>
             </div>
             <div className="relative mt-1.5">
               <input
+                id="login-password"
+                autoComplete="current-password"
                 type={show ? "text" : "password"}
                 value={pass}
                 onChange={(e) => setPass(e.target.value)}
@@ -80,7 +89,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setShow(!show)}
-                aria-label={show ? "Hide passphrase" : "Show passphrase"}
+                aria-label={`${show ? "Hide" : "Show"} ${email ? "password" : "passphrase"}`}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-fg transition"
               >
                 {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -89,8 +98,9 @@ export default function LoginPage() {
           </div>
           {totpStep && (
             <div>
-              <label className="text-xs text-muted">Authenticator code</label>
+              <label htmlFor="login-code" className="text-xs text-muted">Authenticator code</label>
               <input
+                id="login-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                 inputMode="numeric"
@@ -102,7 +112,7 @@ export default function LoginPage() {
               <p className="text-[10px] text-muted mt-1.5">6-digit code from your authenticator app</p>
             </div>
           )}
-          {error && <div className="text-xs text-bad">{error}</div>}
+          {error && <div role="alert" className="text-xs text-bad">{error}</div>}
           <button
             type="submit"
             disabled={busy || !pass}
