@@ -21,6 +21,8 @@ export interface Env extends DeliveryEnv {
   // unbound deploys keep the KV media:{id} path at its 5MB ceiling.
   MEDIA?: R2Bucket;
   API_TOKEN?: string;
+  SIGN_LINK_SECRET?: string;
+  SIGN_REPLACEMENT_GRANTS?: string;
   BREVO_API_KEY?: string;
   DODO_API_KEY?: string;
   DODO_API_BASE?: string;

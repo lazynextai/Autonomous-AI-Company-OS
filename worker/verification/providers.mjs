@@ -216,6 +216,7 @@ export async function providers({
     SERPER_API_KEY: paymentKey,
     DODO_API_KEY: paymentKey,
     BREVO_API_KEY: mailKey,
+    SIGN_LINK_SECRET: randomBytes(32).toString("hex"),
     COMPANY_SENDER: sender,
     COMPANY_API_ORIGIN: "https://company.example.invalid",
   });
@@ -413,8 +414,14 @@ export async function providers({
       verify(r.emailed && r.status === "pending");
       const id = r.public_id;
       const t = new URL(r.url).searchParams.get("t");
-      verify(!!t);
+      verify(t?.startsWith("v2."));
       const page = "/sign/" + id;
+      const { token: stored } = await db.prepare("SELECT token FROM sign_requests WHERE public_id = ?").bind(id).first();
+      verify(stored.startsWith("v2:") && stored !== t);
+      const invalid = await req("GET", "/sign/{id}", {}, { route: page + "?t=" + stored, headers: {}, code: 403 });
+      verify(!invalid.includes(testDoc.title));
+      await req("POST", "/sign/{id}", { t: stored, name: "Synthetic Fixture", consent: true }, { route: page, headers: {}, code: 403 });
+      verify((await db.prepare("SELECT status FROM sign_requests WHERE public_id = ?").bind(id).first()).status === "pending");
       const html = await req("GET", "/sign/{id}", {}, { route: page + "?t=" + t, headers: {} });
       verify(html.includes("Example document only"));
       verify(
@@ -479,6 +486,34 @@ export async function providers({
         {},
         { route: route + "/certificate?t=" + t, headers: {}, code: 404 },
       );
+    });
+    await test("Retired invitations stay blocked and private replacements never reach the mailbox", async () => {
+      const { public_id: id } = await req("POST", "/sign/request", testDoc, { code: 201 });
+      const raw = fresh(), page = "/sign/" + id, before = counters.mail;
+      // Only the disposable verification database receives a simulated old row.
+      const set = await db.prepare("UPDATE sign_requests SET token=? WHERE public_id=?").bind(raw, id).run();
+      verify(set.meta.changes === 1);
+      await req("GET", "/sign/{id}", {}, { route: page + "?t=" + raw, headers: {}, code: 403 });
+      await req("POST", "/sign/{id}", { t: raw, consent: true, name: "Example" }, { route: page, headers: {}, code: 403 });
+      await req("POST", "/api/v1/sign/requests/{id}/remind", {}, {
+        route: "/api/v1/sign/requests/" + id + "/remind", code: 409,
+      });
+      const secret = randomBytes(32);
+      const index = createHash("sha256").update(id).digest("hex");
+      env.SIGN_REPLACEMENT_GRANTS = JSON.stringify({ [index]: { key: secret.toString("hex"), scope: "request" } });
+      try {
+        const expires = String(Math.floor(Date.now() / 1000) + 895);
+        const proof = createHmac("sha256", secret)
+          .update(JSON.stringify(["lazynext.owner.v1", id, "request", expires])).digest("hex");
+        const t = "r1." + expires + "." + proof;
+        await req("GET", "/sign/{id}", {}, { route: page + "?t=" + t, headers: {} });
+        const signed = await req("POST", "/sign/{id}", { t, consent: true, name: "Example" }, { route: page, headers: {} });
+        verify(signed.status === "completed" && !signed.certificate && counters.mail === before);
+        await req("GET", "/sign/{id}/certificate", {}, { route: page + "/certificate?t=" + raw, headers: {}, code: 403 });
+        await req("GET", "/sign/{id}/certificate", {}, { route: page + "/certificate?t=" + t, headers: {} });
+      } finally {
+        delete env.SIGN_REPLACEMENT_GRANTS;
+      }
     });
     await test("Signature-provider template request includes test mode and records a synthetic callback", async () => {
       verify((await req("GET", "/api/v1/signwell/documents")).connected);

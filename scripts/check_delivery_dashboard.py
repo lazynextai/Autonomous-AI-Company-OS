@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import secrets
@@ -11,6 +12,7 @@ import subprocess
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from uuid import uuid4
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
@@ -19,6 +21,8 @@ from verification.browser import launch, run_browser
 from verification.fixtures import ROOT, fixture
 from verification.receipts import observe
 from verification.report import decision, verify
+
+EXAMPLE_REQUESTS = {str(uuid4()): "request", str(uuid4()): "certificate"}
 
 
 @contextmanager
@@ -41,6 +45,10 @@ def dashboard(f, *, connected=True):
         DASHBOARD_SESSION_TOKEN=owner,
         DELIVERY_MODE="fixture",
         DELIVERY_API_URL=f.control,
+        SIGN_REPLACEMENT_GRANTS=json.dumps({
+            hashlib.sha256(pid.encode()).hexdigest(): {"scope": scope, "key": secrets.token_hex(32)}
+            for pid, scope in EXAMPLE_REQUESTS.items()
+        }),
         DELIVERY_OPERATOR_TOKEN=f.keys["operator"] if connected else "",
         CLOUDFLARE_API_TOKEN="",
         LAZYNEXT_API_KEY="",
@@ -144,6 +152,85 @@ def check_campaigns(browser, url, owner, images=None):
     context.close()
     print("PASS · Campaign review, cancellation and interrupted delivery on a simulated inbox.")
 
+
+
+def check_private_links(browser, url, owner, images=None):
+    """Exercise the owner gate with invented records. Never follow a document link."""
+    context = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
+    context.add_init_script(
+        """localStorage.setItem('lz_onboarded','1');sessionStorage.setItem('lz_splashed','1')"""
+    )
+    endpoint = url + "/api/signatures/replacement"
+    headers = {"Origin": url, "x-lazynext-confirm": "private-link"}
+    example = {"id": next(iter(EXAMPLE_REQUESTS))}
+    assert context.request.post(endpoint, data=example, headers=headers).status == 401
+    context.add_cookies(
+        [{"name": "lazynext_session", "value": owner, "url": url, "httpOnly": True}]
+    )
+    assert context.request.get(endpoint).status == 405
+    for bad in ({"Origin": url}, {**headers, "Origin": "https://other.invalid"},
+                {**headers, "Sec-Fetch-Site": "cross-site"}):
+        assert context.request.post(endpoint, data=example, headers=bad).status == 403
+    assert context.request.post(endpoint, data={"id": str(uuid4())}, headers=headers).status == 404
+    assert context.request.post(endpoint, data={**example, "send": True}, headers=headers).status == 400
+    assert context.request.post(endpoint, data={"id": "a" * 600}, headers=headers).status == 413
+    rows = [
+        dict(public_id=pid, status="completed" if scope == "certificate" else "viewed",
+             title="Practice " + scope, legacy=1, created_at=1735689600000,
+             signer_email="local@example.invalid")
+        for pid, scope in EXAMPLE_REQUESTS.items()
+    ]
+    page = context.new_page()
+    page.set_default_timeout(8000)
+    errors, calls = [], []
+    page.on("pageerror", lambda exc: errors.append(exc.name))
+
+    def respond(route):
+        req = route.request
+        if not req.url.startswith(url + "/"):
+            errors.append("unexpected external call")
+            return route.abort()
+        if req.url == endpoint:
+            calls.append(req.post_data_json["id"])
+            return route.continue_()
+        if req.url == url + "/api/query":
+            sql = req.post_data_json["sql"]
+            return route.fulfill(json={"results": rows if "FROM sign_requests" in sql else []})
+        if req.url == url + "/api/svc":
+            assert req.post_data_json["method"] == "GET"
+            return route.fulfill(json={"connected": False})
+        return route.continue_()
+
+    context.route("**/*", respond)
+    page.goto(url + "/signatures")
+    buttons = page.get_by_role("button", name="Get private link")
+    buttons.first.wait_for()
+    assert buttons.count() == 2 and not calls
+    assert not page.get_by_role("button", name="Remind").count()
+    for pid, scope in EXAMPLE_REQUESTS.items():
+        with page.expect_response(endpoint) as reply:
+            buttons.first.click()
+        assert reply.value.ok and "no-store" in reply.value.headers["cache-control"]
+        label = "Review document" if scope == "request" else "Open certificate"
+        link = page.get_by_role("link", name=label, exact=True)
+        link.wait_for()
+        suffix = "/certificate" if scope == "certificate" else ""
+        assert link.get_attribute("href").startswith(f"https://ai-company.lazynext.com/sign/{pid}{suffix}?t=r1.")
+        assert link.get_attribute("referrerpolicy") == "no-referrer"
+        assert "noreferrer" in link.get_attribute("rel")
+    for width in (320, 390, 1280):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.evaluate("() => document.fonts.ready")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if images:
+            page.screenshot(path=str(images / f"private-access-{width}.png"), full_page=True)
+    assert calls == list(EXAMPLE_REQUESTS) and not errors
+    assert page.evaluate("!JSON.stringify([localStorage,sessionStorage]).includes('?t=r1.')")
+    page.reload()
+    buttons.first.wait_for()
+    assert buttons.count() == 2 and calls == list(EXAMPLE_REQUESTS) and not errors
+    context.close()
+    print("PASS · Only the owner can request temporary links. No previews, email or external connections.")
 
 
 def run(images: Path | None = None):
@@ -350,6 +437,7 @@ def run(images: Path | None = None):
         check_view("outcome-review")
         screenshot("outcome-review")
         check_campaigns(browser, url, owner, images)
+        check_private_links(browser, url, owner, images)
         with dashboard(f, connected=False) as (disabled, disabled_owner):
             context.add_cookies(
                 [

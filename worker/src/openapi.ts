@@ -462,7 +462,7 @@ export const OPENAPI_SPEC = {
       post: {
         summary: "Create a native e-sign request (write scope) — doc snapshotted into KV at creation, signer emailed a token link",
         requestBody: { content: { "application/json": { schema: { type: "object", required: ["title", "signer_email"], properties: { title: { type: "string" }, signer_email: { type: "string", format: "email" }, signer_name: { type: "string" }, doc_html: { type: "string" }, doc_text: { type: "string" }, doc_url: { type: "string", description: "fetched at creation; must serve text/html or text/plain" } } } } } },
-        responses: { "201": { description: "{public_id, sign_url}" }, "400": { description: "title/signer_email/doc_* required" } },
+        responses: { "201": { description: "One private signing URL with public_id and initial delivery status" }, "400": { description: "title/signer_email/doc_* required" }, "503": { description: "Signing is unavailable" } },
       },
     },
     "/api/v1/sign/requests/{id}": {
@@ -481,7 +481,7 @@ export const OPENAPI_SPEC = {
       post: {
         summary: "Resend the signature email (write scope)",
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-        responses: { "200": { description: "Reminder sent" } },
+        responses: { "200": { description: "Reminder sent" }, "409": { description: "An owner replacement is required" } },
       },
     },
     "/sign/{id}": {
@@ -492,14 +492,14 @@ export const OPENAPI_SPEC = {
           { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           { name: "t", in: "query", required: true, schema: { type: "string" } },
         ],
-        responses: { "200": { description: "HTML signing page" }, "403": { description: "Invalid link" } },
+        responses: { "200": { description: "HTML signing page" }, "403": { description: "Invalid link" }, "409": { description: "The request changed or its document could not be verified" } },
       },
       post: {
         summary: "Submit a signature or decline (public; token in body)",
         security: [],
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
         requestBody: { content: { "application/json": { schema: { type: "object", required: ["t"], properties: { t: { type: "string" }, name: { type: "string" }, consent: { type: "boolean" }, decline: { type: "boolean" }, reason: { type: "string" } } } } } },
-        responses: { "200": { description: "Signed/declined" } },
+        responses: { "200": { description: "Signed/declined" }, "403": { description: "Invalid link" }, "409": { description: "Request closed or document unavailable" } },
       },
     },
     "/sign/{id}/certificate": {
@@ -510,7 +510,7 @@ export const OPENAPI_SPEC = {
           { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
           { name: "t", in: "query", required: true, schema: { type: "string" } },
         ],
-        responses: { "200": { description: "HTML certificate" }, "404": { description: "Not signed yet" } },
+        responses: { "200": { description: "HTML certificate" }, "403": { description: "Invalid link" }, "404": { description: "Certificate unavailable" } },
       },
     },
     "/api/v1/connect/{id}/start": {
