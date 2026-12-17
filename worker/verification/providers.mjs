@@ -216,6 +216,7 @@ export async function providers({
     SERPER_API_KEY: paymentKey,
     DODO_API_KEY: paymentKey,
     BREVO_API_KEY: mailKey,
+    SIGN_LINK_SECRET: randomBytes(32).toString("hex"),
     COMPANY_SENDER: sender,
     COMPANY_API_ORIGIN: "https://company.example.invalid",
   });
@@ -413,8 +414,14 @@ export async function providers({
       verify(r.emailed && r.status === "pending");
       const id = r.public_id;
       const t = new URL(r.url).searchParams.get("t");
-      verify(!!t);
+      verify(t?.startsWith("v2."));
       const page = "/sign/" + id;
+      const { token: stored } = await db.prepare("SELECT token FROM sign_requests WHERE public_id = ?").bind(id).first();
+      verify(stored.startsWith("v2:") && stored !== t);
+      const invalid = await req("GET", "/sign/{id}", {}, { route: page + "?t=" + stored, headers: {}, code: 403 });
+      verify(!invalid.includes(testDoc.title));
+      await req("POST", "/sign/{id}", { t: stored, name: "Synthetic Fixture", consent: true }, { route: page, headers: {}, code: 403 });
+      verify((await db.prepare("SELECT status FROM sign_requests WHERE public_id = ?").bind(id).first()).status === "pending");
       const html = await req("GET", "/sign/{id}", {}, { route: page + "?t=" + t, headers: {} });
       verify(html.includes("Example document only"));
       verify(

@@ -11,6 +11,20 @@
 | Container Postgres + R2 | Dated snapshots, encrypted by provisioned service images | Every 15 min while running | Verify the actual deployed image, archive format and last readable recovery point separately from status markers |
 | Worker code / dashboard / product site | Git (this repo + `Lazynext-AI/accessibility-checker`) | Continuous | — |
 
+## Signing links
+
+Provision `SIGN_LINK_SECRET` as a Worker secret using 32 random bytes encoded
+as 64 lowercase hexadecimal characters. Keep an encrypted copy under separate
+company control. Never put this value in D1, in the repository or in logs.
+Include it in the first release that issues v2 invitations. Restore the same
+secret after an outage. A different key invalidates issued v2 invitations.
+Earlier links retain their original access until their owner replaces them.
+
+Recover the document snapshots and completion certificates in KV alongside
+the corresponding database records. Test a new fictional request and its
+certificate in isolation. A missing or changed document blocks signing.
+Keep customer notifications disabled during a drill.
+
 ## Stateful releases
 
 Use the [offline service recovery tests](../ops/recovery-test/README.md) before rebuilding Postiz, Listmonk or Mattermost.
