@@ -201,3 +201,47 @@ test("obviously invalid caller tokens do not cause an identity key request", asy
     assert.equal(fetched, false);
   }
 });
+
+test("structured company uploads without a library entry are preserved without reviving deleted files", async () => {
+  const origin = "https://pub-" + "4".repeat(32) + ".r2.dev/";
+  const example = "AbCdEf1234.png";
+  for (const caseName of [
+    "direct",
+    "other catalog",
+    "deleted",
+    "second org",
+    "external",
+    "markup",
+    "nested",
+    "query",
+  ]) {
+    const { env } = await setup(({ postiz: p }) => {
+      if (caseName !== "second org") p.organization.splice(2, 1);
+      const ref = origin + example;
+      if (caseName === "deleted" || caseName === "other catalog") {
+        p.media.push([
+          "private",
+          caseName === "deleted" ? "org" : "outside",
+          caseName === "deleted" ? date : null,
+          date,
+          ref,
+        ]);
+      }
+      if (caseName === "markup") {
+        p.post[1][9] = '<img src="' + ref + '">';
+      } else {
+        const path =
+          caseName === "nested"
+            ? origin + "other/" + example
+            : caseName === "query"
+              ? ref + "?tracking=1"
+              : caseName === "external"
+                ? "https://example.invalid/" + example
+                : ref;
+        p.post[1][10] = JSON.stringify([{ path }]);
+      }
+    });
+    const b = await collect(env, tick);
+    assert.equal(b.files.has("r2/" + example), caseName === "direct", caseName);
+  }
+});

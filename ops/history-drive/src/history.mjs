@@ -89,7 +89,7 @@ export function posting(bundle, text) {
     userorganization: "userid organizationid disabled role",
     post: "id organizationid integrationid state deletedat createdat updatedat publishdate",
     integration: "id organizationid provideridentifier",
-    media: "id organizationid deletedat createdat",
+    media: "id organizationid deletedat createdat path",
   });
   const owners = new Set(
     meta.user.filter((u) => !u.deletedat && u.activated === "t" && approvedOwner(u.email)).map((u) => u.id),
@@ -133,13 +133,26 @@ export function posting(bundle, text) {
   const ready = new Set(
     [...files].filter(([, m]) => !m.deletedat && orgs.has(m.organizationid)).map(([id]) => id),
   );
-  const content = project(text, "postiz", { post: "id content title image", media: "id path" }, (t, get) =>
-    (t === "post" ? wanted : ready).has(get("id")),
+  const content = project(text, "postiz", { post: "id content title image" }, (_, get) =>
+    wanted.has(get("id")),
   );
-  const assets = unique(content.media);
+  // Some Postiz uploads are attached to a post before they get a library
+  // entry. Exclude any path known to belong to a deleted item or another
+  // organization, even when the post attachment omits its library ID.
+  const blocked = new Set();
+  for (const [id, file] of files) {
+    if (ready.has(id) || typeof file.path !== "string") continue;
+    try {
+      const url = new URL(file.path);
+      if (url.hostname === bundle.origin) blocked.add(decodeURIComponent(url.pathname.slice(1)));
+    } catch {
+      // A malformed path cannot qualify as an attachment.
+    }
+  }
+  const assets = new Map([...files].filter(([id]) => ready.has(id)));
   for (const a of assets.values()) {
     const target = mediaSource(a.path, bundle.origin);
-    if (target?.type === "bucket") bundle.postPaths.add(target.path);
+    if (target?.type === "bucket" && !blocked.has(target.path)) bundle.postPaths.add(target.path);
   }
   for (const { id, content: textBody, title, image } of content.post) {
     const p = wanted.get(id);
@@ -156,7 +169,18 @@ export function posting(bundle, text) {
         bundle.missing.add("post_attachment");
         continue;
       }
-      bundle.link(row, url);
+      const target = mediaSource(url, bundle.origin);
+      if (target?.type === "bucket" && blocked.has(target.path)) continue;
+      if (
+        meta.organization.length === 1 &&
+        target?.type === "bucket" &&
+        /^[a-zA-Z0-9_-]{10}\.[a-zA-Z0-9]{2,6}$/.test(target.path) &&
+        url === "https://" + bundle.origin + "/" + target.path
+      ) {
+        // Only a structured attachment on an eligible post can establish
+        // this reference. Pasted HTML and arbitrary folder names cannot.
+        bundle.file(row, target);
+      } else bundle.link(row, url);
     }
   }
   for (const a of assets.values()) {
