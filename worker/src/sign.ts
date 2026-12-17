@@ -212,6 +212,7 @@ export async function handleSignApi(req: Request, env: Env, ctx: ExecutionContex
   }
   if (detail[2] === "/remind" && req.method === "POST") {
     if (row.status !== "pending" && row.status !== "viewed") return json({ error: `cannot remind a ${row.status} request` }, 400);
+    if (!row.token.startsWith("v2:")) return json({ error: "Only the owner can request a replacement link." }, 409, privateHeaders);
     if (!readyForSigning(env.SIGN_LINK_SECRET)) return json({ error: "signing unavailable" }, 503);
     const sent = await notifySigner(env, row, await issuedToken(env.SIGN_LINK_SECRET, row));
     await auditAppend(env, row, sent.ok ? "reminded" : "email_failed", { status: sent.status });
@@ -258,7 +259,7 @@ export async function handleSignPublic(req: Request, env: Env, ctx: ExecutionCon
   if (!postBody || typeof postBody !== "object" || Array.isArray(postBody)) return invalid();
   if (isRead(req) && url.searchParams.getAll("t").length !== 1) return invalid();
   const token = isRead(req) ? (url.searchParams.get("t") ?? "") : postBody.t;
-  if (typeof token !== "string" || !(await acceptsToken(env.SIGN_LINK_SECRET, row, token))) return invalid();
+  if (typeof token !== "string" || !(await acceptsToken(env.SIGN_LINK_SECRET, row, token, env.SIGN_REPLACEMENT_GRANTS))) return invalid();
 
   if (m[2] === "/certificate") {
     if (!isRead(req)) return json({ error: "method not allowed" }, 405, privateHeaders);
@@ -334,6 +335,7 @@ document.body.replaceChildren(h);};
         .bind(String(b.reason ?? "").slice(0, 500) || null, row.id).run();
       if (declined.meta.changes !== 1) return json({ error: "request already closed" }, 409);
       await auditAppend(env, { ...row, status: "declined" }, "declined", { ip, reason: b.reason });
+      if (!row.token.startsWith("v2:")) return json({ ok: true, status: "declined" }, 200, privateHeaders);
       if (row.requester_email)
         await brevoSend(env, row.requester_email, `Declined: ${row.title}`,
           `<p><b>${esc(row.signer_email)}</b> declined to sign <b>${esc(row.title)}</b>.</p>${b.reason ? `<p>Reason: ${esc(b.reason)}</p>` : ""}`,
@@ -357,6 +359,8 @@ document.body.replaceChildren(h);};
       console.warn("Certificate storage interrupted after signature commit");
     });
     await auditAppend(env, { ...row, status: "completed" }, "signed", { ip, name });
+    // Owner replacements must never be forwarded to a signer, requester or webhook.
+    if (!row.token.startsWith("v2:")) return json({ ok: true, status: "completed" }, 200, privateHeaders);
     const certLink = `${SIGN_BASE}/sign/${row.public_id}/certificate?t=${token}`;
     await brevoSend(env, row.signer_email, `Signed: ${row.title}`,
       `<p>Thank you — you signed <b>${esc(row.title)}</b> on ${new Date(now).toISOString()}.</p><p>Your copy: <a href="${certLink}">signature certificate</a> (includes the exact document and signing record).</p>`,

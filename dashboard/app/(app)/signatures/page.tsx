@@ -16,7 +16,65 @@ interface Doc {
 interface SignReq {
   id: number; public_id: string; signer_email: string; signer_name?: string | null;
   title: string; status: string; signed_name?: string | null; signed_at?: number | null;
-  decline_reason?: string | null; created_at: number;
+  decline_reason?: string | null; created_at: number; legacy: number;
+}
+
+function PrivateLink({ request }: { request: SignReq }) {
+  const [link, setLink] = useState<{ url: string; expiresAt: number } | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (!link) return;
+    const expire = () => { setLink(null); setMessage("Link expired. Request another when ready."); };
+    const clear = () => setLink(null);
+    const timer = setTimeout(expire, Math.max(0, Math.min(900000, link.expiresAt - Date.now())));
+    window.addEventListener("pagehide", clear);
+    return () => { clearTimeout(timer); window.removeEventListener("pagehide", clear); };
+  }, [link]);
+
+  async function prepare() {
+    setWaiting(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/signatures/replacement", {
+        method: "POST", cache: "no-store", redirect: "error",
+        headers: { "content-type": "application/json", "x-lazynext-confirm": "private-link" },
+        body: JSON.stringify({ id: request.public_id }),
+      });
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      const target = new URL(result.url);
+      if (target.origin !== "https://ai-company.lazynext.com" ||
+          ![`/sign/${request.public_id}`, `/sign/${request.public_id}/certificate`].includes(target.pathname) ||
+          !Number.isSafeInteger(result.expiresAt)) throw new Error();
+      setLink({ url: target.href, expiresAt: result.expiresAt });
+    } catch {
+      setMessage("Link unavailable. Check your owner access and try again.");
+    } finally {
+      setWaiting(false);
+    }
+  }
+  const action = "inline-flex items-center justify-center gap-1 min-h-11 text-xs font-semibold text-accentSoft border border-accent/40 hover:bg-accentBg px-3 py-2 rounded-lg";
+  return (
+    <div className="flex flex-col items-start sm:items-end gap-1 max-w-full text-xs text-muted" aria-live="polite">
+      {link ? (
+        <>
+          <a href={link.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className={action}>
+            {request.status === "completed" ? "Open certificate" : "Review document"}
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </a>
+          <span>Private until {new Date(link.expiresAt).toLocaleTimeString()}. Keep this link to yourself.</span>
+        </>
+      ) : (
+        <>
+          <button type="button" className={action} disabled={waiting} onClick={prepare}>
+            {waiting ? "Preparing…" : "Get private link"}
+          </button>
+          <span>{message || "Valid for 15 minutes. No email will be sent."}</span>
+        </>
+      )}
+    </div>
+  );
 }
 
 export default function SignaturesPage() {
@@ -26,6 +84,7 @@ export default function SignaturesPage() {
   const [modal, setModal] = useState(false);
   const [nativeModal, setNativeModal] = useState(false);
   const [native, setNative] = useState<SignReq[]>([]);
+  const [unavailable, setUnavailable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ template_id: "", signer_name: "", signer_email: "", subject: "" });
   const [nf, setNf] = useState({ title: "", signer_name: "", signer_email: "", doc_text: "" });
@@ -39,15 +98,21 @@ export default function SignaturesPage() {
   };
 
   const load = async () => {
-    const d = await svc("/api/v1/signwell/documents");
-    if (d.connected === false) { setConnected(false); return; }
-    setConnected(true);
-    setDocs(Array.isArray(d.documents) ? d.documents : []);
-    const ev = await svc("/api/v1/signwell/events");
-    if (Array.isArray(ev.events)) setEvents(ev.events);
     try {
-      setNative(await queryApi<SignReq>("SELECT id, public_id, signer_email, signer_name, title, status, signed_name, signed_at, decline_reason, created_at FROM sign_requests ORDER BY id DESC LIMIT 100"));
-    } catch {}
+      setNative(await queryApi<SignReq>("SELECT id, public_id, signer_email, signer_name, title, status, signed_name, signed_at, decline_reason, created_at, CASE WHEN token LIKE 'v2:%' THEN 0 ELSE 1 END AS legacy FROM sign_requests ORDER BY legacy DESC, id DESC LIMIT 100"));
+      setUnavailable(false);
+    } catch {
+      setNative([]);
+      setUnavailable(true);
+    }
+    try {
+      const d = await svc("/api/v1/signwell/documents");
+      if (d.connected === false) { setConnected(false); return; }
+      setConnected(true);
+      setDocs(Array.isArray(d.documents) ? d.documents : []);
+      const ev = await svc("/api/v1/signwell/events");
+      if (Array.isArray(ev.events)) setEvents(ev.events);
+    } catch { setConnected(false); }
   };
   useEffect(() => { load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, []);
 
@@ -81,7 +146,7 @@ export default function SignaturesPage() {
   return (
     <>
       <PageHeader title="Signatures" subtitle="Native e-sign on Cloudflare by default, plus the SignWell connector for template flows. Both keep an audit trail.">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button onClick={() => setNativeModal(true)} className="inline-flex items-center gap-2 bg-accent hover:bg-accentSoft text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition">
             <Plus className="w-4 h-4" /> Native request
           </button>
@@ -139,16 +204,18 @@ export default function SignaturesPage() {
       </p>
 
       <div className="text-xs font-semibold text-muted mt-8 mb-2">Native e-sign requests</div>
-      {native.length === 0 ? (
+      {unavailable ? (
+        <p role="alert" className="text-sm text-muted">We couldn’t load these requests. Check your owner access and refresh.</p>
+      ) : native.length === 0 ? (
         <Empty title="No native requests" hint="Send a native request; the signer gets a token-gated link, signs with a typed signature, and a frozen certificate is stored." />
       ) : (
         <div className="space-y-3 max-w-3xl">
           {native.map((r) => (
-            <Card key={r.public_id} className="flex items-center gap-4">
+            <Card key={r.public_id} className="flex flex-wrap items-center gap-4">
               <div className="w-10 h-10 rounded-[10px] bg-accentBg flex items-center justify-center shrink-0">
                 <PenTool className="w-5 h-5 text-accentSoft" />
               </div>
-              <div className="flex-1 min-w-0">
+              <div className="flex-1 min-w-0 basis-36">
                 <div className="text-sm font-semibold text-fg truncate">{r.title}</div>
                 <div className="text-xs text-muted truncate">
                   {r.signer_name ? `${r.signer_name} · ` : ""}{r.signer_email}
@@ -162,7 +229,10 @@ export default function SignaturesPage() {
                   {r.decline_reason ? ` · "${r.decline_reason}"` : ""}
                 </div>
               </div>
-              {(r.status === "pending" || r.status === "viewed") && (
+              {r.legacy === 1 && ["pending", "viewed", "completed"].includes(r.status) && (
+                <PrivateLink key={r.status} request={r} />
+              )}
+              {r.legacy === 0 && (r.status === "pending" || r.status === "viewed") && (
                 <button onClick={() => remind(r.public_id)} className="text-xs font-semibold text-accentSoft border border-accent/40 hover:bg-accentBg px-3 py-2 rounded-lg transition shrink-0">
                   Remind
                 </button>

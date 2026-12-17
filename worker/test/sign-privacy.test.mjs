@@ -6,6 +6,7 @@ import { loadModule, fakeDb, fakeKv } from "./helpers/lift.mjs";
 const api = loadModule("sign_links.ts", {}, [
   "readyForSigning", "issuedToken", "acceptsToken", "privateHeaders",
 ]);
+const { issueReplacement } = loadModule("../../dashboard/lib/signatureReplacement.ts", {}, ["issueReplacement"]);
 const fresh = () => randomBytes(32).toString("hex");
 const key = fresh();
 const document = "<p>Offline rehearsal only</p>";
@@ -44,9 +45,11 @@ function fixture({ row = template, body = document, claim = 1, brokenArchive = f
   const sign = loadModule("sign.ts", {
     ...api,
     json: (data, status = 200, headers) => Response.json(data, { status, headers }),
+    authorize: async () => ({ key: { id: 1, name: "synthetic" } }),
+    touchKey: () => {},
     brevoSend: async () => { receipts.push("test inbox"); return { ok: true }; },
     publishToBus: async () => { receipts.push("local event"); },
-  }, ["handleSignPublic", "createSignRequest"]);
+  }, ["handleSignPublic", "handleSignApi", "createSignRequest"]);
   const request = async (method, token, options = {}) => {
     const url = new URL("https://fixture.invalid/sign/" + row.public_id + (options.cert ? "/certificate" : ""));
     const init = { method };
@@ -76,12 +79,80 @@ test("signing proof binds the request, signer and frozen document to the separat
   }
 });
 
-test("preserve an existing invitation without accepting a new nonce as an invitation", async () => {
-  const legacy = { ...template, token: randomUUID() + fresh().slice(0, 32) };
-  assert.equal(await api.issuedToken(key, legacy), legacy.token);
-  assert.equal(await api.acceptsToken(key, legacy, legacy.token), true);
-  assert.equal(await api.acceptsToken(key, legacy, template.token), false);
-  assert.equal(await api.acceptsToken(key, template, template.token), false);
+function provision(row, scope, secret = fresh()) {
+  const index = createHash("sha256").update(row.public_id).digest("hex");
+  return JSON.stringify({ [index]: { scope, key: secret } });
+}
+
+test("retire old invitations, signing, reminders and certificates without exposing or changing the record", async () => {
+  for (const status of ["pending", "viewed", "completed"]) {
+    const row = { ...template, status, token: randomUUID() + fresh().slice(0, 32) };
+    const { request, receipts, db, sign, env, snapshot } = fixture({ row });
+    env.SIGN_REPLACEMENT_GRANTS = provision(row, status === "completed" ? "certificate" : "request");
+    await assert.rejects(api.issuedToken(key, row));
+    for (const method of ["GET", "HEAD", "POST"]) {
+      for (const cert of [true, false]) {
+        const response = await request(method, row.token, { cert });
+        assert.equal(response.status, 403);
+        assert.ok(!(await response.text()).includes(row.title));
+      }
+    }
+    const path = "/api/v1/sign/requests/" + row.public_id + "/remind";
+    const result = await sign.handleSignApi(new Request("https://fixture.invalid" + path, { method: "POST" }), env, {}, path);
+    assert.equal(result.status, status === "completed" ? 400 : 409);
+    assert.deepEqual(snapshot, row);
+    assert.equal(db.calls.filter(c => c.kind === "run").length + receipts.length, 0);
+  }
+});
+
+test("owner issuer and platform agree on one record, scope and a strict fifteen-minute limit", async () => {
+  for (const scope of ["certificate", "request"]) {
+    const row = { ...template, status: scope === "certificate" ? "completed" : "viewed", token: fresh() };
+    const now = Date.now(), secret = fresh(), config = provision(row, scope, secret);
+    const { url, expiresAt } = await issueReplacement(config, row.public_id, now);
+    const target = new URL(url), token = target.searchParams.get("t");
+    assert.equal(target.origin, "https://ai-company.lazynext.com");
+    assert.equal(target.pathname, "/sign/" + row.public_id + (scope === "certificate" ? "/certificate" : ""));
+    assert.equal(expiresAt, Math.floor(now / 1000) * 1000 + 900000);
+    assert.ok(!url.includes(secret) && !url.includes(row.token));
+    assert.equal(await api.acceptsToken(key, row, token, config, now), true);
+    assert.equal(await api.acceptsToken(key, row, token, config, expiresAt - 1), true);
+    assert.equal(await api.acceptsToken(key, row, token, config, expiresAt), false);
+    assert.equal(await api.acceptsToken(key, row, token, config, now - 1000), false);
+    assert.equal(await api.acceptsToken(key, { ...row, status: "voided" }, token, config), false);
+    assert.equal(await api.acceptsToken(key, { ...row, public_id: randomUUID() }, token, config), false);
+    if (scope === "certificate") {
+      assert.equal(await api.acceptsToken(key, { ...row, status: "pending" }, token, config), false);
+      const { request, env, db, receipts } = fixture({ row });
+      env.SIGN_REPLACEMENT_GRANTS = config;
+      await env.EPHEMERAL.put("sign:" + row.public_id + ":cert", "Existing archived test certificate");
+      assert.equal(await (await request("GET", token, { cert: true })).text(), "Existing archived test certificate");
+      assert.equal((await request("POST", token)).status, 409);
+      assert.equal(db.calls.filter(c => c.kind === "run").length + receipts.length, 0);
+    }
+    assert.equal(await api.acceptsToken(key, row, token, provision(row, scope)), false);
+    const otherScope = scope === "request" ? "certificate" : "request";
+    assert.equal(await api.acceptsToken(key, row, token, provision(row, otherScope, secret)), false);
+    for (const bad of ["{", undefined, "{}", provision(row, scope, "no"), provision(row, "unknown")]) {
+      assert.equal(await issueReplacement(bad, row.public_id), null);
+      assert.equal(await api.acceptsToken(key, row, token, bad), false);
+    }
+    assert.equal(await issueReplacement(config, randomUUID()), null);
+    assert.equal(await issueReplacement(config, row.public_id + "/certificate"), null);
+  }
+});
+
+test("an owner's private decision never emails a link or notifies a webhook", async () => {
+  const row = { ...template, status: "viewed", token: fresh(), requester_email: "test@example.invalid" };
+  const config = provision(row, "request");
+  const { url } = await issueReplacement(config, row.public_id);
+  for (const decline of [true, false]) {
+    const { request, env, receipts } = fixture({ row });
+    env.SIGN_REPLACEMENT_GRANTS = config;
+    const result = await request("POST", new URL(url).searchParams.get("t"), { data: { decline } });
+    assert.deepEqual(await result.json(), { ok: true, status: decline ? "declined" : "completed" });
+    assert.equal(receipts.length, 0);
+  }
 });
 
 test("stored nonce reveals no document title or user details", async () => {

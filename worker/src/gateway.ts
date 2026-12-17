@@ -22,6 +22,7 @@ export interface Env extends DeliveryEnv {
   MEDIA?: R2Bucket;
   API_TOKEN?: string;
   SIGN_LINK_SECRET?: string;
+  SIGN_REPLACEMENT_GRANTS?: string;
   BREVO_API_KEY?: string;
   DODO_API_KEY?: string;
   DODO_API_BASE?: string;

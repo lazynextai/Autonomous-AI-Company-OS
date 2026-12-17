@@ -481,7 +481,7 @@ export const OPENAPI_SPEC = {
       post: {
         summary: "Resend the signature email (write scope)",
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
-        responses: { "200": { description: "Reminder sent" } },
+        responses: { "200": { description: "Reminder sent" }, "409": { description: "An owner replacement is required" } },
       },
     },
     "/sign/{id}": {
