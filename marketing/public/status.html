@@ -17,7 +17,8 @@
 :root{--bg:#0A0A0B;--card:#141419;--border:#26262E;--accent:#0468F8;--accentSoft:#04B4FC;--accentBg:#0C1A33;--text:#FAFAFA;--muted:#9C9CAA;--ok:#22C55E;--okBg:#0E2A1E;--warn:#F59E0B;--bad:#EF4444}
 *{margin:0;padding:0;box-sizing:border-box}
 body{background:var(--bg);color:var(--text);font-family:ui-sans-serif,system-ui,sans-serif}
-a{color:inherit;text-decoration:none}
+a{color:inherit}
+nav a{text-decoration:none}
 .wrap{max-width:800px;margin:0 auto;padding:0 24px}
 nav{display:flex;justify-content:space-between;align-items:center;padding:28px 0;border-bottom:1px solid var(--border)}
 .logo{font-size:20px;font-weight:700;display:inline-flex;align-items:center;gap:8px}.logo-mark{width:24px;height:24px;border-radius:6px;display:block}
@@ -45,6 +46,8 @@ footer a{display:inline-block;min-height:24px;padding:9px 6px;margin:-9px -2px;t
 .skip{position:absolute;left:-9999px;top:0;background:#0468F8;color:#fff;padding:10px 18px;border-radius:0 0 10px 0;font-size:13px;font-weight:700;z-index:999}.skip:focus{left:0}
 .agentready{color:var(--accentSoft);font-size:12px;margin-top:10px}
 body,.name,.desc{overflow-wrap:anywhere}.svc{flex-wrap:wrap;gap:.5rem}a:focus-visible{outline:3px solid #75dfff;outline-offset:3px}
+a.commit-link{display:inline-flex;align-items:center;min-height:44px;color:var(--accentSoft);font-size:14px;font-weight:600;text-underline-offset:3px}
+.commit-link:hover,.commit-link:focus-visible{color:var(--text)}
 </style>
 </head>
 <body>
@@ -55,7 +58,7 @@ body,.name,.desc{overflow-wrap:anywhere}.svc{flex-wrap:wrap;gap:.5rem}a:focus-vi
   <a class="logo" href="/"><img class="logo-mark" src="/favicon.svg" alt="" width="26" height="26"/> Lazynext</a>
   <a class="btn" href="https://dashboard.lazynext.com">Dashboard</a>
 </nav>
-<main id="main">
+<main id="main" tabindex="-1">
 <header>
   <div class="badge" id="overall" role="status"><span class="dot" aria-hidden="true"></span> <span id="overall-text">Live status needs JavaScript</span></div>
   <h1>Lazynext Status</h1>
@@ -133,21 +136,7 @@ Promise.all(checks.map(async el=>{
  overall.classList.add(bad?'warn':'ok');
  overallText.textContent=bad?'Some services need attention':'All listed HTTP checks succeeded';
 });
-// status history: real recent platform changes from the public repo
-fetch("https://api.github.com/repos/lazynextai/Autonomous-AI-Company-OS/commits?per_page=5")
- .then(r=>r.json()).then(cs=>{
-  const h=document.getElementById('history');
-  const rows=Array.isArray(cs)?cs:[];
-  if(!rows.length) return;
-  document.getElementById('history-note')?.remove();
-  rows.forEach(c=>{
-   const d=document.createElement('div');d.className='svc';
-   d.innerHTML=`<div><div class="name">${c.commit.message.split("\n")[0].replace(/</g,"&lt;")}</div>
-    <div class="desc">${c.commit.author.date.slice(0,10)} / <a href="${c.html_url}" style="color:var(--accentSoft)">${c.sha.slice(0,7)}</a></div></div>
-    <span class="pill">commit</span>`;
-   h.appendChild(d);
-  });
- }).catch(()=>{});
 </script>
+<script src="/commit-history.js" defer></script>
 </body>
 </html>

@@ -111,7 +111,7 @@ a.tile:hover strong{text-decoration:underline;text-underline-offset:.18em}
 .routing h2,.routing p{margin-bottom:1rem}
 .reading details{margin-top:1.05rem}
 pre,code{font-family:var(--mono);font-size:.94em}
-pre{padding:1.45rem;overflow:auto;line-height:1.8}
+pre{padding:1.45rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
 details{border-top:1px solid var(--line);padding:1.35rem 0}
 summary{font-size:1.14rem;font-weight:600;min-height:44px;padding-block:.5rem}
 details p{margin:1rem 0 0;max-width:46rem}

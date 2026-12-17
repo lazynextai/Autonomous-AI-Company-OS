@@ -48,7 +48,7 @@ code{background:var(--card);border:1px solid var(--border);border-radius:6px;pad
 /* slop-ignore-next-line: d-decorative-strike :: underline is the non-colour affordance for inline links in body copy (WCAG 1.4.1), not decorative emphasis */
 p a,li a{color:var(--accentSoft);text-decoration:underline;text-underline-offset:3px}
 p a:hover,li a:hover{color:var(--text)}
-a:focus-visible,button:focus-visible{outline:3px solid var(--accentSoft);outline-offset:3px;border-radius:4px}
+a:focus-visible,button:focus-visible,pre:focus-visible{outline:3px solid var(--accentSoft);outline-offset:3px;border-radius:4px}
 .wrap{max-width:760px;margin:0 auto;padding:0 24px}
 nav.top{display:flex;justify-content:space-between;align-items:center;padding:28px 0;border-bottom:1px solid var(--border)}
 .logo{font-size:20px;font-weight:700;display:inline-flex;align-items:center;gap:8px}.logo-mark{width:24px;height:24px;border-radius:6px;display:block}
@@ -77,7 +77,8 @@ footer{border-top:1px solid var(--border);padding:28px 0;color:var(--muted);font
 /* slop-ignore-next-line: d-decorative-strike :: footer links stay underlined so they read as links without relying on colour */
 footer a{color:var(--muted);text-decoration:underline;text-underline-offset:3px;display:inline-block;min-height:24px;padding:9px 6px;margin:-9px -2px}
 footer a:hover{color:var(--text)}
-pre{overflow-x:auto;max-width:100%}
+pre{overflow-x:auto;max-width:100%;white-space:pre-wrap;margin:1rem 0}
+pre code{display:block;padding:1rem;line-height:1.7}
 .skip{position:absolute;left:-9999px;top:0;background:#0468F8;color:#fff;padding:10px 18px;border-radius:0 0 10px 0;font-size:13px;font-weight:700;z-index:999}.skip:focus{left:0}
 @media(max-width:700px){h1{font-size:28px}}
 body,.name,.desc{overflow-wrap:anywhere}.svc{flex-wrap:wrap;gap:.5rem}a:focus-visible{outline:3px solid #75dfff;outline-offset:3px}
@@ -92,7 +93,7 @@ body,.name,.desc{overflow-wrap:anywhere}.svc{flex-wrap:wrap;gap:.5rem}a:focus-vi
   <a class="btn" href="https://dashboard.lazynext.com">Dashboard</a>
 </nav>
 
-<main id="main">
+<main id="main" tabindex="-1">
 <header>
   <h1>Three times our own metrics lied to us (and how we caught it)</h1>
   <p class="sub">Opens that were image proxies, a click that unsubscribed two real prospects, and a "137 scans" number that was 7.</p>
@@ -113,7 +114,7 @@ body,.name,.desc{overflow-wrap:anywhere}.svc{flex-wrap:wrap;gap:.5rem}a:focus-vi
 <p>A click event came in on the unsubscribe link. We counted it as engagement. Someone was interested! It wasn&#x27;t. It was a mail scanner fetching every link in the message to detonate it.</p>
 <p>Worse: our unsubscribe endpoint performed its state change on <strong>GET</strong>. So a scanner prefetching the link silently opted that recipient out. On our next campaign, two of five real recipients were unsubscribed within 20 seconds of delivery, before a human could possibly have read anything.</p>
 <p>The bug was one line: the mutation ran for both GET and POST with no method guard.</p>
-<pre><code>// before: both methods mutate
+<pre tabindex="0" role="region" aria-label="Unsubscribe handler before and after the fix"><code>// before: both methods mutate
 const r = await platform(env, &#x27;/unsubscribe&#x27;, { method: &#x27;POST&#x27;, body: ... });
 if (request.method === &#x27;POST&#x27;) return respond({ ok: r.ok });
 return confirmPage(&quot;You&#x27;re unsubscribed&quot;);  // GET already mutated

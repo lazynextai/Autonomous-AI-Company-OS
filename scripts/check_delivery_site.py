@@ -15,7 +15,8 @@ PUBLIC = ROOT / "marketing/public"
 ORIGIN = "https://lazynext.com"
 CSP = next(line.split(": ",1)[1] for line in (PUBLIC / "_headers").read_text().splitlines()
            if "Content-Security-Policy:" in line)
-PAGES = ("", "sample", "pilot", "pricing", "docs", "benchmark", "legal", "privacy", "terms")
+ARTICLE = "blog/three-times-our-own-metrics-lied-to-us/"
+PAGES = ("", "sample", "pilot", "pricing", "docs", "benchmark", "legal", "privacy", "terms", "accessibility", ARTICLE)
 
 
 def focus_probe() -> str:
@@ -60,6 +61,53 @@ def check_focus_coverage(page, probe: str):
     assert classification() == (False, False)
 
 
+def check_history(page, width: int, failures: list):
+    """Exercise keyboard and accessibility checks after GitHub links appear."""
+    repo = "lazynextai/Autonomous-AI-Company-OS"
+    fixture = {"message": "Fix <em>report</em> & support\nMore detail",
+               "author": {"name": "Author & reviewer", "date": "2026-12-16T00:00:00Z"}}
+    rows = [{"sha": f"{i:07x}" + "a" * 33, "commit": fixture,
+             "html_url": "https://example.invalid/unused"} for i in range(17)]
+    calls = []
+
+    def feed(route):
+        calls.append(route.request.url)
+        route.fulfill(json=rows, headers={"Access-Control-Allow-Origin": ORIGIN})
+
+    page.route(f"https://api.github.com/repos/{repo}/commits?per_page=*", feed)
+    for path, root, count in (("status", "#history", 5), ("changelog", "#live", 15)):
+        page.goto(ORIGIN + "/" + path)
+        links = page.locator(root + " a")
+        links.first.wait_for()
+        assert calls[-1].endswith(f"per_page={count}")
+        assert links.count() == count
+        if path == "status":
+            assert not page.locator("#history-note").count()
+        assert page.locator(root + " em").count() == 0
+        assert "Fix <em>report</em> & support" in page.locator(root).inner_text()
+        for i, link in enumerate(links.all()):
+            assert link.get_attribute("href") == f"https://github.com/{repo}/commit/" + rows[i]["sha"]
+            assert link.evaluate("el => getComputedStyle(el).textDecorationLine.includes('underline')")
+            assert link.evaluate("el => el.getBoundingClientRect().height >= 44")
+        links.first.focus()
+        page.keyboard.press("Tab")
+        assert links.nth(1).evaluate("el => el === document.activeElement")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        if width in (390, 1440):
+            page.add_script_tag(path=str(AXE))
+            issues = page.evaluate("""async () => (await axe.run(document, {
+                runOnly: {type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]}
+            })).violations.map(item => [item.id, item.nodes.length])""")
+            if issues:
+                failures.append((width, path, issues))
+    if width == 1440:
+        # Unusable rows must leave the fallback in place, not broken links.
+        rows[:] = [None, {"sha": "bad", "commit": fixture}, {"sha": "a" * 40, "commit": {}}]
+        page.goto(ORIGIN + "/status", wait_until="networkidle")
+        assert page.locator("#history-note").is_visible()
+        assert page.locator("#history a").count() == 0
+
+
 def check(images: Path | None = None):
     if images:
         images.mkdir(exist_ok=True, parents=True)
@@ -80,6 +128,8 @@ def check(images: Path | None = None):
                 url = urlsplit(request.url)
                 if url.hostname == "lazynext.com" and request.method == "GET":
                     target = PUBLIC / (url.path.lstrip("/") or "index")
+                    if url.path.endswith("/") and url.path != "/":
+                        target = target / "index.html"
                     if not target.suffix:
                         target = target.with_suffix(".html")
                     if target.resolve().is_relative_to(PUBLIC) and target.is_file():
@@ -109,6 +159,14 @@ def check(images: Path | None = None):
                 assert page.locator("main").evaluate("(el) => el === document.activeElement")
                 if page.evaluate("document.documentElement.scrollWidth>window.innerWidth+1"):
                     failures.append((width, path, "overflow"))
+                if path in {ARTICLE, "docs", "benchmark"}:
+                    samples = page.locator("pre[role=region][aria-label]").all()
+                    assert len(samples) == (2 if path == "docs" else 1)
+                    for sample in samples:
+                        assert sample.get_attribute("tabindex") == "0"
+                        sample.focus()
+                        assert sample.evaluate("el => el === document.activeElement")
+                        assert sample.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
                 if path in {"", "sample"}:
                     assert page.locator("#result").inner_text() == "Blocked"
                     page.get_by_role("button", name="Retest").focus()
@@ -163,6 +221,7 @@ def check(images: Path | None = None):
             assert not calls, "Unexpected server calls from a public page"
             if width == 1440:
                 page.goto(ORIGIN + "/status")
+                assert page.locator("#history-note").is_visible()
                 page.get_by_text("Some checks are unconfirmed", exact=True).wait_for()
                 assert page.locator("[data-check].unknown").count() == 8
                 assert page.locator("[data-check].ok").count() == 1
@@ -183,6 +242,7 @@ def check(images: Path | None = None):
                 assert "08:12:31 UTC" in page.locator("[data-server].ok").inner_text()
                 assert "HTTP 503" in page.locator("[data-server].warn").inner_text()
                 assert page.locator("[data-server].unknown").count() == 2
+            check_history(page, width, failures)
             context.close()
         context = browser.new_context(java_script_enabled=False, service_workers="block")
         context.route("**/*", respond)
@@ -195,7 +255,7 @@ def check(images: Path | None = None):
         browser.close()
     if failures:
         raise AssertionError(failures)
-    print("9 pages × 4 viewports, 18 axe checks, keyboard paths, script-free fallbacks and unreadable status passed.")
+    print("13 pages × 4 viewports, 26 axe checks, keyboard paths, script-free fallbacks, status and commit links passed.")
 
 
 if __name__ == "__main__":
