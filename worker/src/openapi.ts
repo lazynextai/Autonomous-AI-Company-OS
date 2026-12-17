@@ -358,16 +358,16 @@ export const OPENAPI_SPEC = {
     "/api/v1/connectors": {
       get: {
         summary: "List connector ids with configured-credential status, plus declared capability metadata",
-        description: "`connectors` is the original {id: boolean} map (does a credential exist — conn:{id} in KV, or the CONN_<ID> secret). `capabilities` is the additive declarative record per connector: auth_kind, supports_dry_run, rate_limit {per_day, enforced} and credential_hint (a SHAPE, never a value), with `configured` derived from the same credential resolution and never hardcoded. `rate_limit` is declared provider metadata, not an enforced counter — see docs/connectors/dry-run.md.",
+        description: "`connectors` is the original {id: boolean} map (does a credential exist — conn:{id} in KV, or the CONN_<ID> secret). `capabilities` is the additive declarative record per connector: auth_kind, supports_dry_run, rate_limit {per_day, enforced} and credential_hint (a SHAPE, never a value), with `configured` derived from the same credential resolution and never hardcoded. `rate_limit.enforced` indicates whether a daily counter applies. See docs/connectors/dry-run.md.",
         responses: { "200": { description: "Connector status map + capability table" } },
       },
     },
     "/api/v1/connectors/{id}": {
       post: {
         summary: "Dispatch through a connector — acts as the company (admin scope)",
-        description: "Body is the connector's own payload: socials take {text} (devto/hashnode/medium/wordpress also {title,draft,tags}), messaging {to,text}, brevo {to,subject,html}. `dry_run: true` renders the exact request(s) that would be sent — method, url, headers, body, credentials redacted — with ZERO provider calls, no social_posts row, no decision package, and one episodic_events audit row carrying mode:\"dry_run\". A dry run deliberately skips the outbound breaker and the decision gate (a preview has no external effect, and gating it would make it useless for reviewing a blocked action); the skip is reported as gate:\"skipped_dry_run\". Connectors whose transport cannot be captured return 501 with the reason rather than a partial preview. Optional task_id names the task this dispatch executes; when present it is stamped on the decision package at execution so GET /report/mission/{taskId} can link approval to action. It is stripped before the provider call and never invented.",
+        description: "Provide the connector payload and set dry_run to true to capture requests offline. The gate is skipped only for previews. Calls use redacted credentials and synthetic responses for multi-step flows. Postiz wildcard previews use a sample destination. Nostr emits unsigned EVENT frames. SignWell previews require template_id and signer_email. To request a signature, use the dedicated SignWell endpoint. A preview creates one audit row, consumes no dispatch slot, and creates no decision package. A real dispatch may include task_id to link an existing approval. This field is stripped before the provider call.",
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", description: "connector id from GET /api/v1/connectors" } }],
-        requestBody: { content: { "application/json": { schema: { type: "object", properties: { text: { type: "string" }, to: { type: "string" }, subject: { type: "string" }, html: { type: "string" }, title: { type: "string" }, dry_run: { type: "boolean", description: "Render the request without sending it (no provider call, no decision package)" }, task_id: { type: "string", description: "Optional executing task id (lineage stamp on the decision package)" } } } } } },
+        requestBody: { content: { "application/json": { schema: { type: "object", properties: { text: { type: "string" }, to: { type: "string" }, subject: { type: "string" }, html: { type: "string" }, title: { type: "string" }, media_id: { type: "string" }, media_url: { type: "string" }, image_url: { type: "string" }, template_id: { type: "string" }, signer_email: { type: "string" }, dry_run: { type: "boolean", description: "Render the request without sending it (no provider call, no decision package)" }, task_id: { type: "string", description: "Optional executing task id (lineage stamp on the decision package)" } } } } } },
         responses: { "200": { description: "Dispatched, or the dry-run preview" }, "403": { description: "scope 'admin' required" }, "404": { description: "unknown connector" }, "501": { description: "connector has no capturable transport — dry run refused" }, "503": { description: "connector not connected" } },
       },
     },
@@ -434,9 +434,15 @@ export const OPENAPI_SPEC = {
     },
     "/api/v1/signwell/send": {
       post: {
-        summary: "Send a document for signature via SignWell (write scope)",
-        requestBody: { content: { "application/json": { schema: { type: "object", required: ["name", "recipients"], properties: { name: { type: "string" }, file_url: { type: "string" }, recipients: { type: "array", items: { type: "object" } } } } } } },
-        responses: { "200": { description: "SignWell response" }, "503": { description: "conn:signwell credential missing" } },
+        summary: "Preview or request a SignWell signature from a template (write scope)",
+        requestBody: { required: true, content: { "application/json": { schema: { type: "object",
+          required: ["template_id", "signer_email"], properties: {
+            template_id: { type: "string" }, signer_email: { type: "string", format: "email" },
+            recipient_id: { type: "string" }, signer_name: { type: "string" }, placeholder_name: { type: "string" },
+            subject: { type: "string" }, dry_run: { type: "boolean", description: "Capture the request offline using a sample placeholder." },
+          },
+        } } } },
+        responses: { "200": { description: "SignWell response or offline preview" }, "400": { description: "Invalid request" }, "503": { description: "conn:signwell credential missing" } },
       },
     },
     "/api/v1/signwell/events": {
@@ -1007,7 +1013,7 @@ export const OPENAPI_SPEC = {
       post: { summary: "Delete vectors from the index", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Result" } } },
     },
     "/websearch": {
-      post: { summary: "Web search — Serper key in KV, DuckDuckGo fallback", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Results" } } },
+      post: { summary: "Search the web with provider fallback and a labelled site directory for Lazynext queries", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Results with source and scope" }, "400": { description: "Invalid query or limit" }, "502": { description: "No usable provider results" } } },
     },
     "/scrape": {
       post: { summary: "Fetch + extract readable page content", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Content" } } },
@@ -1019,7 +1025,7 @@ export const OPENAPI_SPEC = {
       post: { summary: "Render a URL to PDF via Browser Rendering", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "application/pdf" } } },
     },
     "/browse": {
-      post: { summary: "Interactive BR session driver — {sessionId?, page?, actions:[goto|click|type|press|wait|select|eval|read|shot]}; session persists via keep_alive + sessionId reconnect", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Action results" } } },
+      post: { summary: "Drive a browser with actions. Set fresh=true for an isolated one-shot browser closed after use. Omit sessionId, page and keep in fresh mode.", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Action results" } } },
     },
     "/exec": {
       post: { summary: "Run code in the exec container (CODE_EXEC binding)", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Execution result" }, "503": { description: "container not configured" } } },

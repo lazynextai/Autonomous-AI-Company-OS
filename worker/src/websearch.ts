@@ -1,5 +1,5 @@
-// Web search — zero-cred metasearch cascade so agent research never hard-
-// fails on a provider 402/429: serper (if the key ever refills) → searxng
+// Search the web through independent providers with bounded request times.
+// Serper → SearXNG
 // (optional self-hosted upstream via SEARXNG_URL) → Bing HTML scrape →
 // Brave HTML scrape → DDG Lite scrape → DDG instant-answer. The scrape
 // chain IS the self-hosted option — metasearch running inside the Worker,
@@ -11,7 +11,7 @@ interface Hit {
   title: string;
   url: string;
   snippet: string;
-  source: "serper" | "searxng" | "bing" | "brave" | "ddg" | "ddg-answer";
+  source: "serper" | "searxng" | "bing" | "brave" | "ddg" | "ddg-answer" | "lazynext.com";
 }
 
 const UA =
@@ -21,7 +21,7 @@ export async function serper(env: Env, q: string, n: number): Promise<Hit[] | nu
   const key = env.SERPER_API_KEY;
   if (!key) return null;
   const r = await fetch("https://google.serper.dev/search", {
-    method: "POST",
+    method: "POST", redirect: "manual", signal: AbortSignal.timeout(5000),
     headers: { "X-API-KEY": key, "Content-Type": "application/json" },
     body: JSON.stringify({ q, num: n }),
   });
@@ -63,7 +63,7 @@ function parseDdgLite(html: string, n: number): { title: string; url: string; sn
 
 async function ddgLite(q: string, n: number): Promise<Hit[]> {
   const r = await fetch(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(q)}`, {
-    headers: { "User-Agent": UA },
+    signal: AbortSignal.timeout(5000), headers: { "User-Agent": UA },
   });
   if (!r.ok) return [];
   return parseDdgLite(await r.text(), n).map((h) => ({ ...h, source: "ddg" as const }));
@@ -77,7 +77,7 @@ async function searxng(env: Env, q: string, n: number): Promise<Hit[]> {
   if (!base) return [];
   const r = await fetch(
     `${base.replace(/\/+$/, "")}/search?q=${encodeURIComponent(q)}&format=json`,
-    { headers: { Accept: "application/json", "User-Agent": UA } },
+    { signal: AbortSignal.timeout(5000), headers: { Accept: "application/json", "User-Agent": UA } },
   );
   if (!r.ok) return [];
   const d = (await r.json()) as { results?: { title: string; url: string; content?: string }[] };
@@ -115,7 +115,7 @@ function parseBing(html: string, n: number): { title: string; url: string; snipp
 
 async function bing(q: string, n: number): Promise<Hit[]> {
   const r = await fetch(`https://www.bing.com/search?q=${encodeURIComponent(q)}`, {
-    headers: { "User-Agent": UA, Accept: "text/html" },
+    signal: AbortSignal.timeout(5000), headers: { "User-Agent": UA, Accept: "text/html" },
   });
   if (!r.ok) return [];
   const hits = parseBing(await r.text(), n).map((h) => ({ ...h, source: "bing" as const }));
@@ -161,7 +161,7 @@ function parseBrave(html: string, n: number): { title: string; url: string; snip
 
 async function brave(q: string, n: number): Promise<Hit[]> {
   const r = await fetch(`https://search.brave.com/search?q=${encodeURIComponent(q)}&source=web`, {
-    headers: { "User-Agent": UA, Accept: "text/html" },
+    signal: AbortSignal.timeout(5000), headers: { "User-Agent": UA, Accept: "text/html" },
   });
   if (!r.ok) return [];
   return parseBrave(await r.text(), n).map((h) => ({ ...h, source: "brave" as const }));
@@ -172,7 +172,7 @@ async function brave(q: string, n: number): Promise<Hit[]> {
 async function ddgInstant(q: string, n: number): Promise<Hit[]> {
   const r = await fetch(
     `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&no_redirect=1`,
-    { headers: { "User-Agent": UA } },
+    { signal: AbortSignal.timeout(5000), headers: { "User-Agent": UA } },
   );
   if (!r.ok) return [];
   const d = (await r.json()) as {
@@ -190,37 +190,72 @@ async function ddgInstant(q: string, n: number): Promise<Hit[]> {
   return hits.slice(0, n);
 }
 
-export async function handleWebSearch(req: Request, env: Env): Promise<Response> {
-  const { q, limit = 8 } = (await req.json()) as { q?: string; limit?: number };
-  const query = (q ?? "").trim();
-  if (!query) return json({ error: "q required" }, 400);
-  const n = Math.min(Math.max(limit, 1), 10);
+// A vendor outage should not hide our own documentation. Read the same
+// published directory agents see, only for explicit brand queries. Never
+// resolve a supplied host, follow a redirect or pass query text to the site.
+async function siteDirectory(q: string, n: number): Promise<Hit[]> {
+  if (!/(^|\s)(?:site:)?lazynext(?:\.com)?(?:\s|$)/i.test(q)) return [];
+  const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+  const terms = words(q);
+  for (const term of ["site", "com", "lazynext", "the", "and", "for", "on", "a"]) terms.delete(term);
+  const response = await fetch("https://lazynext.com/llms.txt", {
+    redirect: "manual", signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) return [];
+  const directory = (await response.text()).slice(0, 64_000);
+  const seen = new Set<string>();
+  const ranked: { hit: Hit; score: number }[] = [];
+  for (const m of directory.matchAll(/^- \[([^\]\r\n]+)\]\((https:\/\/[^\s)]+)\)\s*$/gm)) {
+    let target: URL;
+    try { target = new URL(m[2]); } catch { continue; }
+    if (target.username || target.password || target.port || target.search || target.hash ||
+        !/^(?:[a-z0-9-]+\.)*lazynext\.com$/.test(target.hostname) || seen.has(target.href)) continue;
+    const title = m[1];
+    const tokens = words(title + " " + target.pathname);
+    const score = [...terms].filter(term => tokens.has(term)).length;
+    if (!terms.size ? target.href !== "https://lazynext.com/" : score < Math.ceil(terms.size * 0.6)) continue;
+    seen.add(target.href);
+    ranked.push({ score, hit: {
+      title, url: target.href, snippet: "Listed in the Lazynext site directory.", source: "lazynext.com",
+    } });
+  }
+  return ranked.sort((a, b) => b.score - a.score).slice(0, n).map(row => row.hit);
+}
 
-  try {
-    const hits = await serper(env, query, n);
-    if (hits !== null) return json({ results: hits, provider: "serper", count: hits.length });
-  } catch { /* fall through to the free chain */ }
-  // Provider order is measured, not arbitrary: on 2026-11-11 queries
-  // "accessibility checker" returned **Detroit Red Wings / Lakshmi Aarti**
-  // pages from bing.com (it serves decoy HTML to this scraper and still
-  // answers 200), while search.brave.com returned the correct Accessibility
-  // Checker / WebAIM / W3C results for the same query. Bing therefore sits
-  // after Brave: a decoy response that "looks successful" is worse than a
-  // slower correct one, and it silently poisoned agent research.
-  for (const [name, fn] of [
+export async function searchWeb(env: Env, query: string, n: number) {
+  // Keep Brave ahead of Bing. Bing may serve unrelated result cards on HTTP 200.
+  for (const [provider, fn] of [
+    ["serper", () => serper(env, query, n)],
     ["searxng", () => searxng(env, query, n)],
     ["brave", () => brave(query, n)],
     ["bing", () => bing(query, n)],
     ["duckduckgo", () => ddgLite(query, n)],
+    ["duckduckgo-answer", () => ddgInstant(query, n)],
+    ["lazynext.com", () => siteDirectory(query, n)],
   ] as const) {
     try {
-      const hits = await fn();
-      if (hits.length) return json({ results: hits, provider: name, count: hits.length });
-    } catch { /* next provider */ }
+      const results = ((await fn()) ?? []).filter(hit => {
+        if (typeof hit?.title !== "string" || typeof hit.url !== "string") return false;
+        try {
+          const u = new URL(hit.url);
+          return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password;
+        } catch { return false; }
+      }).slice(0, n);
+      if (results.length) return {
+        results, provider, count: results.length, scope: provider === "lazynext.com" ? "official-site" : "web",
+      };
+    } catch { /* skip unavailable or malformed upstreams */ }
   }
-  try {
-    const hits = await ddgInstant(query, n);
-    if (hits.length) return json({ results: hits, provider: "duckduckgo-answer", count: hits.length });
-  } catch { /* fall through */ }
-  return json({ error: "all search providers failed", results: [], provider: "none", count: 0 }, 502);
+  return null;
+}
+
+export async function handleWebSearch(req: Request, env: Env): Promise<Response> {
+  const input = (await req.json()) as { q?: string; limit?: number } | null;
+  const query = typeof input?.q === "string" ? input.q.trim() : "";
+  if (!query || query.length > 1000) return json({ error: "q must contain 1-1000 characters" }, 400);
+  const limit = input?.limit === undefined ? 8 : input.limit;
+  if (!Number.isSafeInteger(limit)) return json({ error: "limit must be an integer" }, 400);
+  const result = await searchWeb(env, query, Math.min(Math.max(limit, 1), 10));
+  if (result) return json(result);
+  return json({ error: "no usable search results", results: [], provider: "none", count: 0 }, 502);
 }

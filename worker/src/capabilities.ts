@@ -25,12 +25,9 @@
  *    daily ceiling we can state honestly, so there is nothing to enforce and
  *    `enforced` is false.
  *
- *  - `supports_dry_run: false` is a safety statement, not laziness. Those
- *    connectors either have no dispatch to render (a routing stub that returns
- *    400 without building a request) or reach the network through a non-HTTP
- *    transport (the Nostr relay WebSocket). The dry-run route refuses them
- *    instead of returning a partial — or invented — preview, and its
- *    `dry_run_note` names the exact call that cannot be previewed.
+ *  - Every current connector can render a request or frame offline.
+ *    Nostr omits signatures. SignWell previews the dedicated template API.
+ *    Future adapters must refuse previews until they can capture every step.
  */
 
 export type AuthKind =
@@ -129,13 +126,7 @@ export const CONNECTOR_CAPABILITIES: Record<string, ConnectorCapability> = {
   beehiiv: cap("api_key", "<api_key>:<publication_id>"),
   lemmy: cap("basic", "<instance_base>|<username>|<password>"),
   listmonk: cap("basic", "<base_url>|<user>|<pass>|<list_id>"),
-  nostr: cap(
-    "relay",
-    "<64-char_hex_privkey>[|wss://relay1,wss://relay2]",
-    false,
-    null,
-    "nostr publishes a NIP-01 signed event as one [\"EVENT\", ev] frame over relay WebSockets (wss://relay.damus.io and wss://nos.lol by default), not an HTTP request — there is no method/URL/header/body to render, and the event is BIP340-signed with your private key, so even the frame cannot be shown without it. Dispatch itself is unchanged and still publishes",
-  ),
+  nostr: cap("relay", "<64-char_hex_privkey>[|wss://relay1,wss://relay2]"),
   webhook: cap("webhook", "<https_url>[|<bearer>]"),
   ayrshare: cap("api_key", "<api_key>"),
   postiz: cap("api_key", "<api_key>|<integration_id>[|<base_url>]"),
@@ -147,13 +138,7 @@ export const CONNECTOR_CAPABILITIES: Record<string, ConnectorCapability> = {
   // (services.ts case "brevo" passes the shadowed `fetch`). Before that the
   // capture could not see the send and the row honestly refused.
   brevo: cap("api_key", "[<sender>:]<api_key>"),
-  signwell: cap(
-    "api_key",
-    "[test:]<api_key>",
-    false,
-    null,
-    "signwell has no dispatch to preview: POST /api/v1/connectors/signwell returns 400 'use /api/v1/signwell/send for signing' before building any request, so there is nothing to render. Signature requests go through POST /api/v1/signwell/send (template_id + signer_email), which is human_only-gated — review the document there",
-  ),
+  signwell: cap("api_key", "[test:]<api_key>"),
 };
 
 export const CONNECTOR_CAPABILITY_IDS = Object.keys(CONNECTOR_CAPABILITIES);

@@ -89,27 +89,25 @@ question with a different answer — check `/decision/packages` for an approved,
 unexpired package, or `/decision/blocks`. A preview answers "what would be
 sent", not "may I send it".
 
-## Which connectors support it
+## Preview coverage
 
-`supports_dry_run` in the capability table. **42 of 45** today. Three refuse,
-and the refusal is a `501` naming the exact call that cannot be previewed
-rather than a partial (or invented) preview. `brevo` used to be the fourth
-refusenik; its transport is now threaded through the recorder, so it renders
-like the other 41 (see below).
+All 45 connector types support offline previews in the Worker and Python fleet.
+A configured account is required. The Worker returns `503` when a credential
+is missing. An invalid payload can also result in `preview_ok: false`.
 
-| Connector | Why (verdict) |
+| Connector | What the preview shows |
 |---|---|
-| `brevo` | **Capture implemented.** The worker's `brevoSend` builds its own `fetch`; during a dry run the recording `fetch` is passed in as a transport override, so the preview shows the real `POST https://api.brevo.com/v3/smtp/email`. The fleet's `_brevo` already built through `_post` → `_async_client()`, so it was only ever a stale flag — now true in both tables |
-| `signwell` | **Honest 501.** The worker route is a routing stub — `POST /api/v1/connectors/signwell` returns `400 "use /api/v1/signwell/send for signing"` before building any request, so there is nothing to render on the dispatch surface. Signature requests go through `POST /api/v1/signwell/send`, which is `human_only`-gated; review the document there |
-| `nostr` | **Honest 501.** `nostrPublish` / `_nostr` sends a NIP-01 `["EVENT", ev]` frame over relay **WebSockets** (not an HTTP request), signed with BIP340 using your private key — there is no method/URL/body to render, and the frame cannot be shown without the key |
-| `snapchat` | **Honest 501.** Not previewable because not dispatchable: the branch returns 400 before building any request — there is no organic-post endpoint (Marketing API is ads-only) and no credential to connect. Use `meta` for ads |
+| `brevo` | The SMTP request with its API key removed. |
+| `signwell` | Supply `template_id` and `signer_email`. The template lookup uses a sample placeholder unless you specify `placeholder_name`. A real signature request still uses the dedicated `POST /api/v1/signwell/send` endpoint. That endpoint also accepts `dry_run: true`. |
+| `nostr` | An unsigned `EVENT` frame for each configured relay. The preview hides custom relay addresses and leaves out the signature, public key and event ID. It never signs or opens a socket. |
+| `postiz` | Channel discovery and a post body. A wildcard uses a labelled example integration. Verify actual channel access independently. |
+| `snapchat` | A Story request with a Public Profile ID and a previously uploaded `media_id`. No media is uploaded by the preview. |
 
-A connector that *does* support previews but has no credential yet returns the
-same `503`-shaped "not connected" error a real send would — it does not
-pretend to render a request it could not build.
-
-Returning a half-built preview for these would be worse than refusing: a caller
-would believe they had seen what would be sent.
+For a preview, always send `dry_run` as the JSON boolean `true`.
+An explicitly supplied non-boolean value is rejected. Multi-step previews
+use synthetic intermediate responses. The live provider may require additional
+permissions or fields. Only an authorized delivery and receipt can establish
+that a destination accepted the request.
 
 ## Rate limits
 

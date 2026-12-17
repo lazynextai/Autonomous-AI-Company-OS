@@ -430,3 +430,58 @@ test("a public result, a disabled link, a Google scope error and a revoked grant
   globalThis.fetch=async()=>Response.json({id:"123",data:"a".repeat(300000)});
   assert.equal((await readers.executeRead("github",mod.probeFor("github","fixture"))).ok,false);
 });
+
+test("scheduled renewal checks only the new credential and preserves the full sweep deadline", async t => {
+  const old = globalThis.fetch;
+  t.after(() => { globalThis.fetch = old; });
+  const keys = { x: "first-token", github: "unchanged" };
+  const api = modWithCreds(keys);
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push([url,init.headers.authorization]);
+    return Response.json(url.includes("github") ? {id: 1,login:"test"} : {data:{id:"1"}});
+  };
+  const kv = fakeKv();
+  const env = {DB:fakeDb(),EPHEMERAL:kv,API_TOKEN:"fixture-internal"};
+  await api.refreshCapabilityReadiness(env);
+  const last = await kv.get("cap:last_probe");
+  calls.length = 0;
+  keys.x = "replacement-token";
+  const run = await api.refreshCapabilityReadiness(env, ["unknown","x","x"]);
+  assert.equal(run.probed,1);
+  assert.equal(run.ok,1);
+  assert.deepEqual(calls, [["https://api.x.com/2/users/me","Bearer replacement-token"]]);
+  assert.equal(await kv.get("cap:last_probe"),last);
+  assert.equal((await api.refreshCapabilityReadiness(env)).skipped, "recent");
+  assert.equal((await readJson(await api.checkCapability(env, { capability:"x" }))).cached, true);
+  assert.equal(calls.length,1);
+});
+
+test("Listmonk distinguishes a missing target from a rejected credential without changing lists", async t => {
+  const old = globalThis.fetch;
+  t.after(() => { globalThis.fetch = old; });
+  const plan = readers.probeFor("listmonk",fixture.listmonk[0]);
+  for (const [status, catalog, error] of [[400,200,"Target unavailable"], [404,403,"HTTP 404"], [401,200,"HTTP 401"]]) {
+    const urls = [];
+    globalThis.fetch = async (url,init) => {
+      urls.push(url);
+      assert.equal(init.method,"GET");
+      assert.equal(init.redirect,"manual");
+      if (url===plan.url) return new Response(null,{status});
+      return Response.json({data:{results:[{id:2,name:"private fixture"}]}},{status:catalog});
+    };
+    const verdict = await readers.executeRead("listmonk",plan);
+    assert.deepEqual(verdict,{ok:false,error});
+    assert.deepEqual(urls,[plan.url,...(status===401?[]:["https://listmonk.lazynext.com/api/lists?per_page=1"])]);
+  }
+});
+
+test("VK code 5 is classified without echoing provider messages or assuming expiry", async t => {
+  const old = globalThis.fetch;
+  t.after(() => { globalThis.fetch = old; });
+  for (const [message,error] of [["token expired","Token expired"],["private example","Authorization failed"]]) {
+    globalThis.fetch = async () => Response.json({error:{error_code:5,error_msg:message}});
+    const result = await readers.executeRead("vk",readers.probeFor("vk",fixture.vk[0]));
+    assert.deepEqual(result,{ok:false,error});
+  }
+});
