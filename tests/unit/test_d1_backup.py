@@ -213,3 +213,62 @@ def test_local_partial_export_is_removed_and_old_backup_preserved(workstation):
     assert run("live") != 0 and (home / "requested").exists()
     assert list((vault / "local-backups").iterdir()) == [saved]
     assert saved.read_bytes() == HEADER + b"fixture\n"
+
+
+def test_scheduled_export_uses_main_only_environment_and_dedicated_token():
+    raw = (ROOT / ".github/workflows/backup.yml").read_text()
+    config = yaml.safe_load(raw)
+    (job,) = config["jobs"].values()
+    assert job["environment"] == {"name": "sealed-backups", "deployment": False}
+    assert "secrets.CLOUDFLARE_API_TOKEN" not in raw
+    dispatch = config.get("on", config.get(True))["workflow_dispatch"]
+    assert dispatch["inputs"]["verify_access"]["default"] is False
+    check, export = [s for s in job["steps"] if "secrets.D1_SNAPSHOT_TOKEN" in str(s)]
+    assert "inputs.verify_access" in check["if"]
+    assert "inputs.verify_access" not in export["if"]
+    assert check["env"]["D1_SNAPSHOT_TOKEN"] == export["env"]["CLOUDFLARE_API_TOKEN"]
+    assert check["run"] == "python3 -I scripts/check_d1_destination.py"
+    assert export["run"] == "bash scripts/seal_d1_backup.sh live"
+
+
+def test_backup_verification_only_reads_configured_metadata(monkeypatch, tmp_path):
+    from scripts import check_d1_destination as check
+
+    config = tmp_path / "wrangler.toml"
+    identifier = "a0000000-bbbb-cccc-dddd-000000000000"
+    config.write_text(f'[[d1_databases]]\nbinding="DB"\ndatabase_name="ai-company-db"\ndatabase_id="{identifier}"')
+    account = "a" * 32
+    requests = []
+
+    class Metadata:
+        status = 200
+        name = "ai-company-db"
+
+        def __init__(self, host, timeout):
+            assert host == "api.cloudflare.com" and timeout > 0
+
+        def request(self, method, path, headers):
+            assert headers["Authorization"] == "Bearer fixture"
+            assert method == "GET" and path == f"/client/v4/accounts/{account}/d1/database/{identifier}"
+            requests.append(path)
+
+        def getresponse(self):
+            return self
+
+        def read(self, limit):
+            import json
+            return json.dumps({"success": True, "result": {"name": self.name, "uuid": identifier}}).encode()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(check.http.client, "HTTPSConnection", Metadata)
+    assert not check.check_destination(account, "", config)
+    assert not check.check_destination("wrong", "fixture", config)
+    assert not requests
+    assert check.check_destination(account, "fixture", config)
+    Metadata.name = "other"
+    assert not check.check_destination(account, "fixture", config)
+    Metadata.status = 302
+    assert not check.check_destination(account, "fixture", config)
+    assert len(requests) == 3

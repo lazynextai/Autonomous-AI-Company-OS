@@ -36,6 +36,19 @@ an explicit selection of **Use the live database** requests a database export.
 Start a new run on current main for retries. A rerun of a historical job
 uses its historical workflow.
 
+Restrict the `sealed-backups` GitHub environment to the `main` branch. Put the
+dedicated `D1_SNAPSHOT_TOKEN` there. Cloudflare requires [D1 Write for
+exports](https://developers.cloudflare.com/api/d1/methods/export/). Grant
+only this permission on the correct account. Keep the repository's account
+ID current. No general deployment token is required by this job.
+
+After a credential change, select **Confirm database metadata** with the
+live export box unchecked. Verify that the metadata check and sample both
+pass and the live step is skipped. This checks the name and identifier of
+the configured database without requesting records. Check the encrypted
+sample as described below. Avoid reintroducing legacy repository secrets
+that could authorize old workflow versions.
+
 The repository variable `D1_BACKUP_RECIPIENT` holds a single **public**
 [age](https://github.com/FiloSottile/age) recipient. Keep the matching
 private identity and an independent recovery copy in approved company
