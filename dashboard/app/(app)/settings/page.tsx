@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { PageHeader, Card } from "@/components/ui";
-import { queryApi, mutateQuery, MUTATE_HEADERS } from "@/lib/api";
+import { queryApi, MUTATE_HEADERS } from "@/lib/api";
+import { signInApps, type Setup } from "@/lib/connector-setup";
 import { toast } from "@/components/Toast";
 import Link from "next/link";
 import {
@@ -12,40 +13,40 @@ import {
 } from "lucide-react";
 
 const INTEGRATIONS = [
-  { name: "GitHub", desc: "Lazynext-AI org: repos + CI", icon: GitBranch, ok: true },
-  { name: "Brevo", desc: "Transactional and campaign email: briefings, alerts", icon: Mail, ok: true },
-  { name: "Workers AI", desc: "LLM brain: Llama-3.3-70b, free", icon: Cpu, ok: true },
-  { name: "Cloudflare", desc: "Workers + D1 + KV + Vectorize + Browser + Containers", icon: Globe, ok: true },
-  { name: "Penpot", desc: "Design system at penpot.lazynext.com", icon: Palette, ok: true },
-  { name: "Scraping", desc: "Cloudflare Browser Rendering (headless Chromium)", icon: Database, ok: true },
-  { name: "Web Search", desc: "Serper (Google results) for market research", icon: Globe, ok: true },
-  { name: "Dodo Payments", desc: "Billing and merchant of record ($29/mo plan live)", icon: CreditCard, ok: true },
+  { name: "GitHub", desc: "Company code and release checks", icon: GitBranch, setup: "Review installation permissions for the Lazynext organization and each repository." },
+  { name: "Brevo", desc: "Account and company email", icon: Mail, setup: "Check the approved sender and the saved access key in the connector library." },
+  { name: "Workers AI", desc: "AI models for company tasks", icon: Cpu, setup: "Check model access and current usage limits in Cloudflare." },
+  { name: "Cloudflare", desc: "Hosting, company data and background jobs", icon: Globe, setup: "Review the deployed services, access permissions and spending limits in Cloudflare." },
+  { name: "Penpot", desc: "Company design files", icon: Palette, setup: "Confirm access to the company workspace before sharing any design files." },
+  { name: "Browser checks", desc: "Open and test web pages", icon: Database, setup: "Review browser availability and project usage in Cloudflare." },
+  { name: "Web search", desc: "Public research", icon: Globe, setup: "Review the search provider account and remaining requests before starting a research job." },
+  { name: "Dodo Payments", desc: "Test mode only. Checkout tests do not collect money.", icon: CreditCard, setup: "Use the test account for payment rehearsals. Keep test purchases out of revenue reports." },
 ];
 
 // Connector library: services that run outside Cloudflare. CRM, support,
 // scheduling, commerce, and email marketing are native on D1 now.
 // What's left are destination networks Cloudflare can't reach, Brevo for
 // email delivery, plus SignWell for legal-grade e-signatures.
-const CONNECTORS: { group: string; icon: typeof Share2; items: { id: string; name: string; credFormat: string; oauth?: boolean }[] }[] = [
+const CONNECTORS: { group: string; icon: typeof Share2; items: { id: string; name: string; credFormat: string }[] }[] = [
   {
     group: "Social posting", icon: Share2,
     items: [
-      { id: "x", name: "X / Twitter", credFormat: "OAuth 2 user access or OAuth 1 consumer key, consumer secret, access token and secret separated by vertical bars.", oauth: true },
-      { id: "linkedin", name: "LinkedIn", credFormat: "access_token[:urn]. Agents post B2B content.", oauth: true },
-      { id: "meta", name: "Meta Ads", credFormat: "access_token:ad_account_id. Run paid campaigns.", oauth: true },
-      { id: "facebook", name: "Facebook Page", credFormat: "page_access_token:page_id. Organic page posts.", oauth: true },
-      { id: "instagram", name: "Instagram", credFormat: "access_token:ig_user_id. Image plus caption posts.", oauth: true },
-      { id: "threads", name: "Threads", credFormat: "access_token:threads_user_id. Meta text posts.", oauth: true },
+      { id: "x", name: "X / Twitter", credFormat: "OAuth 2 user access or OAuth 1 consumer key, consumer secret, access token and secret separated by vertical bars." },
+      { id: "linkedin", name: "LinkedIn", credFormat: "access_token[:urn]. Agents post B2B content." },
+      { id: "meta", name: "Meta Ads", credFormat: "access_token:ad_account_id. Run paid campaigns." },
+      { id: "facebook", name: "Facebook Page", credFormat: "page_access_token:page_id. Organic page posts." },
+      { id: "instagram", name: "Instagram", credFormat: "access_token:ig_user_id. Image plus caption posts." },
+      { id: "threads", name: "Threads", credFormat: "access_token:threads_user_id. Meta text posts." },
       { id: "bluesky", name: "Bluesky", credFormat: "handle:app_password (bsky.app → Settings → App passwords)" },
       { id: "mastodon", name: "Mastodon", credFormat: "instance_host:access_token for any fediverse instance" },
       { id: "reddit", name: "Reddit", credFormat: "client_id:secret:user:pass:sub (script app OAuth)" },
-      { id: "pinterest", name: "Pinterest", credFormat: "access_token:board_id. Image pins, image_url required.", oauth: true },
+      { id: "pinterest", name: "Pinterest", credFormat: "access_token:board_id. Image pins, image_url required." },
       { id: "vk", name: "VK", credFormat: "access_token:owner_id from a vk.com/dev app; negative owner posts to the community wall" },
-      { id: "youtube", name: "YouTube", credFormat: "OAuth. Video uploads only (media_url); the API has no text posts.", oauth: true },
-      { id: "tiktok", name: "TikTok", credFormat: "OAuth. Video via pull-from-url; the media domain must be verified, and unaudited apps post private.", oauth: true },
+      { id: "youtube", name: "YouTube", credFormat: "OAuth. Video uploads only (media_url); the API has no text posts." },
+      { id: "tiktok", name: "TikTok", credFormat: "OAuth. Video via pull-from-url; the media domain must be verified, and unaudited apps post private." },
       { id: "snapchat", name: "Snapchat", credFormat: "access_token:public_profile_id. Requires approved access and a separately uploaded Story media ID." },
       { id: "nostr", name: "Nostr", credFormat: "Dedicated signing key and optional relay list. Never use a personal key." },
-      { id: "gmb", name: "Google Business", credFormat: "OAuth. Local posts on the Maps/Search listing.", oauth: true },
+      { id: "gmb", name: "Google Business", credFormat: "OAuth. Local posts on the Maps/Search listing." },
     ],
   },
   {
@@ -71,7 +72,7 @@ const CONNECTORS: { group: string; icon: typeof Share2; items: { id: string; nam
       { id: "wordpress", name: "WordPress", credFormat: "site_base|user|app_password (WP 5.6 and later app passwords)" },
       { id: "github", name: "GitHub", credFormat: "pat. Posts public gists; the same PAT powers repo ops." },
       { id: "gitlab", name: "GitLab", credFormat: "pat or host:pat with the 'api' scope; posts public snippets" },
-      { id: "tumblr", name: "Tumblr", credFormat: "access_token:blog_name from a Tumblr OAuth app", oauth: true },
+      { id: "tumblr", name: "Tumblr", credFormat: "access_token:blog_name from a Tumblr OAuth app" },
       { id: "ghost", name: "Ghost", credFormat: "site_base|key_id:key_secret from a custom integration admin key" },
       { id: "beehiiv", name: "beehiiv", credFormat: "api_key:publication_id (Max or Enterprise plan)" },
       { id: "lemmy", name: "Lemmy", credFormat: "instance|user|pass for the fediverse; 'to' is the community_id" },
@@ -124,133 +125,154 @@ const FLAGS = [
 
 function ChatHook({ platform }: { platform: string }) {
   const [url, setUrl] = useState("");
+  const [saving, setSaving] = useState(false);
+  const name = platform.charAt(0).toUpperCase() + platform.slice(1);
   return (
     <div className="flex gap-2">
       <input
-        value={url}
-        onChange={(e) => setUrl(e.target.value)}
-        placeholder={`${platform.charAt(0).toUpperCase() + platform.slice(1)} webhook URL`}
-        className="flex-1 bg-input border border-border rounded-lg px-3 py-2 text-xs text-fg outline-none focus:border-accent transition"
+        type="password" autoComplete="off" aria-label={`${name} webhook URL`}
+        value={url} disabled={saving} onChange={(e) => setUrl(e.target.value)}
+        placeholder={`${name} webhook URL`}
+        className="min-w-0 flex-1 bg-input border border-border rounded-lg px-3 py-2 text-xs text-fg outline-none focus:border-accent transition"
       />
       <button
+        disabled={!url.trim() || saving}
+        aria-label={`Register all company events for ${name}`}
         onClick={async () => {
-          if (!url) return;
-          const r = await fetch("/api/webhooks", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ url, channels: "*" }),
-          });
-          toast(r.ok ? `${platform} connected` : "Failed");
-          if (r.ok) setUrl("");
+          if (!url.trim() || !confirm(`Send all future company events to this ${name} address? Check that only authorized people have access.`)) return;
+          setSaving(true);
+          try {
+            const r = await fetch("/api/webhooks", {
+              method: "POST", headers: MUTATE_HEADERS,
+              body: JSON.stringify({ url: url.trim(), channels: "*" }),
+            });
+            if (!r.ok || (await r.json())?.ok !== true) throw new Error();
+            toast(`${name} address registered. Delivery still needs checking.`);
+            setUrl("");
+          } catch {
+            toast("Could not confirm registration. Check Webhooks before trying again.");
+          } finally {
+            setSaving(false);
+          }
         }}
-        className="text-xs bg-accent hover:bg-accentSoft text-white font-semibold px-3.5 py-2 rounded-lg transition capitalize"
+        className="text-xs bg-accent hover:bg-accentSoft text-white font-semibold px-3.5 py-2 rounded-lg transition disabled:opacity-60"
       >
-        Connect
+        Register
       </button>
     </div>
   );
 }
 
-function ConnectorHook({ id, name, credFormat, oauth }: { id: string; name: string; credFormat: string; oauth?: boolean }) {
+function ConnectorHook({ id, name, credFormat, setup }: {
+  id: string; name: string; credFormat: string; setup: Setup | null | undefined;
+}) {
   const [val, setVal] = useState("");
   const [appVal, setAppVal] = useState("");
-  const [saved, setSaved] = useState(false);
-  useEffect(() => {
-    fetch("/api/kv", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "get", key: `conn:${id}` }),
-    })
-      .then((r) => r.json())
-      .then((d) => setSaved(Boolean(d.value)));
-  }, [id]);
+  const [savedHere, setSavedHere] = useState(false);
+  const [appSavedHere, setAppSavedHere] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const saved = savedHere || setup?.saved;
+  const hasApp = appSavedHere || setup?.app;
+  const disabled = saving || !setup;
+  async function save(app: boolean) {
+    const value = (app ? appVal : val).trim();
+    if (!value || disabled) return;
+    if (app && !value.split(":")[0].trim()) return toast("Enter the app ID first.");
+    if ((app ? hasApp : saved) && !confirm(`Replace the ${name} ${app ? "sign-in app" : "saved credential"} used by the company?`)) return;
+    setSaving(true);
+    try {
+      await kv("put", `conn:${id}${app ? ":app" : ""}`, value);
+      if (app) { setAppVal(""); setAppSavedHere(true); }
+      else { setVal(""); setSavedHere(true); }
+      toast(app ? `${name} app saved. Continue to sign in.` : `${name} saved. Check access under Governance.`);
+    } catch {
+      toast("Save could not be confirmed. Reload Settings before trying again.");
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
-    <div>
-      <div className="flex items-center justify-between mb-1">
+    <div className="min-w-0 [overflow-wrap:anywhere]" data-connector={id}>
+      <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
         <div className="text-sm font-semibold text-fg">{name}</div>
-        <span className={`text-[11px] font-semibold ${saved ? "text-ok" : "text-muted"}`}>
-          {saved ? "credential saved" : "not set"}
+        <span className="text-[11px] font-semibold text-muted" role="status">
+          {setup === undefined ? "Checking…" : !setup ? "Status unavailable" : saved ? "Credential saved" : "No credential saved"}
         </span>
       </div>
       <div className="text-xs text-muted mb-2">{credFormat}</div>
       <div className="flex gap-2">
         <input
-          type="password"
-          value={val}
+          type="password" autoComplete="off" aria-label={`${name} credential`}
+          value={val} disabled={disabled}
           onChange={(e) => setVal(e.target.value)}
-          placeholder={saved ? "Saved. Paste a replacement" : "API key / token / URL"}
-          className="flex-1 bg-input border border-border rounded-lg px-3 py-2 text-xs text-fg outline-none focus:border-accent transition"
+          placeholder={saved ? "Paste a replacement" : "API key / token / URL"}
+          className="min-w-0 flex-1 bg-input border border-border rounded-lg px-3 py-2 text-xs text-fg outline-none focus:border-accent transition"
         />
         <button
-          onClick={async () => {
-            if (!val) return;
-            const r = await fetch("/api/kv", {
-              method: "POST",
-              headers: MUTATE_HEADERS,
-              body: JSON.stringify({ action: "put", key: `conn:${id}`, value: val }),
-            });
-            toast(r.ok ? `${name} connected` : "Failed");
-            if (r.ok) { setVal(""); setSaved(true); }
-          }}
-          className="text-xs bg-accent hover:bg-accentSoft text-white font-semibold px-3.5 py-2 rounded-lg transition shrink-0"
+          onClick={() => save(false)} disabled={disabled || !val.trim()}
+          aria-label={`Save ${name} credential`}
+          className="text-xs bg-accent hover:bg-accentSoft text-white font-semibold px-3.5 py-2 rounded-lg transition shrink-0 disabled:opacity-60"
         >
-          {saved ? "Update" : "Connect"}
+          {saved ? "Update" : "Save"}
         </button>
-        {oauth && (
-          <a
-            href={`/api/connect/${id}`}
-            className="text-xs bg-input hover:bg-border text-fg font-semibold px-3.5 py-2 rounded-lg transition shrink-0"
-            title="Connect with OAuth after saving the app credentials below"
-          >
-            OAuth ↗
-          </a>
-        )}
       </div>
-      {oauth && (
-        <div className="flex gap-2 mt-2">
-          <input
-            type="password"
-            value={appVal}
-            onChange={(e) => setAppVal(e.target.value)}
-            placeholder="conn:app: client_id:client_secret (dev app)"
-            className="flex-1 bg-input border border-border rounded-lg px-3 py-1.5 text-[11px] text-fg outline-none focus:border-accent transition"
-          />
-          <button
-            onClick={async () => {
-              if (!appVal) return;
-              const r = await fetch("/api/kv", {
-                method: "POST",
-                headers: MUTATE_HEADERS,
-                body: JSON.stringify({ action: "put", key: `conn:${id}:app`, value: appVal }),
-              });
-              toast(r.ok ? `${name} app creds saved` : "Failed");
-              if (r.ok) setAppVal("");
-            }}
-            className="text-[11px] bg-input hover:bg-border text-fg font-semibold px-3 py-1.5 rounded-lg transition shrink-0"
-          >
-            Save app
-          </button>
+      {Object.hasOwn(signInApps, id) && (
+        <div className="mt-2 text-xs">
+          {hasApp && (
+            <a href={`/api/connect/${id}`} className="inline-block py-1 text-accentSoft hover:underline">
+              Sign in with {name} ↗
+            </a>
+          )}
+          <details className="mt-1 text-muted">
+            <summary className="cursor-pointer text-fg">
+              {!setup ? "About provider sign-in" : hasApp ? "Sign-in app saved" : "Set up provider sign-in"}
+            </summary>
+            <p className="my-2">Register this return address with {name} using the company developer account.</p>
+            <code className="select-all">https://ai-company.lazynext.com/api/v1/connect/{id}/callback</code>
+            <p className="my-2">Save the app ID and secret supplied by the provider. For a public app without a secret, enter the ID only.</p>
+            <div className="flex gap-2">
+              <input
+                type="password" autoComplete="off" aria-label={`${name} sign-in app credentials`}
+                value={appVal} disabled={disabled}
+                onChange={(e) => setAppVal(e.target.value)}
+                placeholder="client_id:client_secret"
+                className="min-w-0 flex-1 bg-input border border-border rounded-lg px-3 py-1.5 text-[11px] text-fg outline-none focus:border-accent transition"
+              />
+              <button
+                onClick={() => save(true)} disabled={disabled || !appVal.trim()}
+                aria-label={`Save ${name} sign-in app`}
+                className="text-[11px] bg-input hover:bg-border text-fg font-semibold px-3 py-1.5 rounded-lg transition shrink-0 disabled:opacity-60"
+              >
+                Save app
+              </button>
+            </div>
+          </details>
         </div>
       )}
     </div>
   );
 }
 
-function kv(action: string, key: string, value?: string) {
-  const headers =
-    action === "get"
-      ? { "content-type": "application/json" }
-      : MUTATE_HEADERS;
-  return fetch("/api/kv", {
+
+async function kv(action: "get" | "put", key: string, value?: string) {
+  const response = await fetch("/api/kv", {
     method: "POST",
-    headers,
+    headers: action === "get" ? { "content-type": "application/json" } : MUTATE_HEADERS,
     body: JSON.stringify({ action, key, value }),
-  }).then((r) => r.json());
+  });
+  if (!response.ok) throw new Error("Settings unavailable");
+  const data = await response.json();
+  if (action === "put" ? data?.ok !== true : !Object.hasOwn(data ?? {}, "value")) {
+    throw new Error("Invalid settings response");
+  }
+  return data;
 }
 
 export default function SettingsPage() {
   const [flags, setFlags] = useState<Record<string, boolean>>({});
-  const [integration, setIntegration] = useState<string | null>(null);
+  const [setup, setSetup] = useState<Record<string, Setup> | null>();
+  const [savingFlag, setSavingFlag] = useState(false);
+  const [flagsFailed, setFlagsFailed] = useState(false);
   const [totpSetup, setTotpSetup] = useState(false);
   const [totpUri, setTotpUri] = useState("");
   const [totpSecret, setTotpSecret] = useState("");
@@ -268,13 +290,20 @@ export default function SettingsPage() {
   }, []);
 
   useEffect(() => {
+    let ignore = false;
+    fetch("/api/kv", { cache: "no-store" })
+      .then(async (r) => (r.ok ? (await r.json())?.setup : null))
+      .then((data) => { if (!ignore) setSetup(data ?? null); })
+      .catch(() => { if (!ignore) setSetup(null); });
     Promise.all(
-      [...FLAGS.map((f) => f.key), "flag:two_factor"].map((k) =>
-        kv("get", k).then((r) => [k, r.value === "true"])
+      [...FLAGS.map((f) => f.key), "flag:two_factor"].map(async (key) =>
+        [key, (await kv("get", key)).value === "true"] as const
       )
     )
-      .then((pairs) => setFlags(Object.fromEntries(pairs as [string, boolean][])))
-      .finally(() => setLoading(false));
+      .then((pairs) => { if (!ignore) setFlags(Object.fromEntries(pairs)); })
+      .catch(() => { if (!ignore) setFlagsFailed(true); })
+      .finally(() => { if (!ignore) setLoading(false); });
+    return () => { ignore = true; };
   }, []);
 
   const setD = (d: "comfortable" | "compact") => {
@@ -284,77 +313,47 @@ export default function SettingsPage() {
   };
 
   const toggle = async (key: string) => {
+    if (loading || flagsFailed || savingFlag) return;
+    setSavingFlag(true);
     const next = !flags[key];
-    setFlags((f) => ({ ...f, [key]: next }));
-    await kv("put", key, String(next));
-    const label = FLAGS.find((f) => f.key === key)?.label;
-    toast(`${label} ${next ? "enabled" : "disabled"}`);
+    try {
+      await kv("put", key, String(next));
+      setFlags((f) => ({ ...f, [key]: next }));
+      const label = FLAGS.find((f) => f.key === key)?.label;
+      toast(`${label} ${next ? "enabled" : "disabled"}`);
+    } catch {
+      setFlagsFailed(true);
+      toast("Change unconfirmed. Reload Settings to check the current state.");
+    } finally {
+      setSavingFlag(false);
+    }
   };
 
   return (
     <>
-      <PageHeader title="Settings" subtitle="Company configuration and connected services." />
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 max-w-5xl">
-        <Card className="p-0 overflow-hidden col-span-2">
-          <div className="px-5 py-4 border-b border-border text-sm font-semibold">Integrations</div>
+      <PageHeader title="Settings" subtitle="Company services and account setup." />
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 max-w-5xl [overflow-wrap:anywhere]">
+        <Card className="p-0 overflow-hidden lg:col-span-2">
+          <div className="px-5 py-4 border-b border-border">
+            <h2 className="text-sm font-semibold">Services</h2>
+            <p className="text-xs text-muted mt-1">
+              Choose a service for setup guidance. See <Link href="/governance" className="text-accentSoft underline">Governance</Link> for recent checks.
+            </p>
+          </div>
           {INTEGRATIONS.map((i) => (
-            <div key={i.name} className="flex items-center gap-3.5 px-5 py-3.5 border-b border-border last:border-0">
-              <div className="w-9 h-9 rounded-[10px] bg-accentBg flex items-center justify-center">
-                <i.icon className="w-4 h-4 text-accentSoft" />
-              </div>
-              <div className="flex-1">
-                <div className="text-sm font-semibold text-fg">{i.name}</div>
-                <div className="text-xs text-muted">{i.desc}</div>
-              </div>
-              <span className={`text-xs font-semibold ${i.ok ? "text-ok" : "text-warn"}`}>
-                {i.ok ? "connected" : "needs credits"}
-              </span>
-              <button
-                onClick={() => setIntegration(i.name)}
-                className="text-xs text-accentSoft hover:underline"
-              >
-                configure
-              </button>
-            </div>
+            <details key={i.name} className="px-5 py-3.5 border-b border-border last:border-0">
+              <summary className="cursor-pointer flex items-center gap-3">
+                <i.icon className="w-4 h-4 shrink-0 text-accentSoft" />
+                <span className="flex-1">
+                  <span className="block text-sm font-semibold text-fg">{i.name}</span>
+                  <span className="block text-xs text-muted">{i.desc}</span>
+                </span>
+                <span className="text-xs text-accentSoft">Setup</span>
+              </summary>
+              <p className="text-xs text-muted ml-7 mt-2">{i.setup}</p>
+            </details>
           ))}
         </Card>
-
-        {integration && (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setIntegration(null)}>
-            <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
-              <h2 className="text-lg font-bold text-fg mb-1">{integration} config</h2>
-              <p className="text-xs text-muted mb-5">Set via environment variables in `.env`, stored server-side.</p>
-              <div className="space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-muted">Status</span>
-                  <span className="text-ok font-semibold">
-                    {INTEGRATIONS.find((i) => i.name === integration)?.ok ? "connected" : "needs credits"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted">Credential</span>
-                  <span className="text-fg font-mono text-xs">
-                    {integration === "GitHub" && "GITHUB_TOKEN"}
-                    {integration === "Brevo" && "conn:brevo (KV) / BREVO_API_KEY"}
-                    {integration === "Scraping" && "CLOUDFLARE (browser)"}
-                    {integration === "Workers AI" && "CLOUDFLARE_API_URL"}
-                    {integration === "Cloudflare" && "CLOUDFLARE_DEPLOY_TOKEN"}
-                    {integration === "Penpot" && "penpot.lazynext.com"}
-                  </span>
-                </div>
-                <p className="text-xs text-muted pt-2 border-t border-border">
-                  {integration === "Workers AI"
-                    ? "Runs on Cloudflare Workers AI. Free, no key needed."
-                    : `Rotate by updating ${integration.toUpperCase().replace(" ", "_")} env vars, then redeploy.`}
-                </p>
-              </div>
-              <button onClick={() => setIntegration(null)} className="mt-5 w-full bg-input text-muted hover:text-fg text-sm font-medium py-2.5 rounded-lg transition">
-                Close
-              </button>
-            </div>
-          </div>
-        )}
 
         <Card>
           <h2 className="text-sm font-semibold mb-3">Company</h2>
@@ -394,8 +393,9 @@ export default function SettingsPage() {
           </div>
         </Card>
 
-        <Card className="p-0 overflow-hidden col-span-2">
+        <Card className="p-0 overflow-hidden lg:col-span-2">
           <div className="px-5 py-4 border-b border-border text-sm font-semibold">Feature flags</div>
+          {flagsFailed && <p role="alert" className="px-5 pt-3 text-xs text-warn">Current settings unavailable. Reload with owner access to check these controls.</p>}
           {FLAGS.map((f) => (
             <div key={f.key} className="flex items-center gap-3.5 px-5 py-3.5 border-b border-border last:border-0">
               <div className="flex-1">
@@ -404,9 +404,10 @@ export default function SettingsPage() {
               </div>
               <button
                 onClick={() => toggle(f.key)}
-                disabled={loading}
+                disabled={loading || flagsFailed || savingFlag}
+                aria-pressed={loading || flagsFailed ? undefined : !!flags[f.key]}
                 aria-label={`Toggle ${f.label}`}
-                className={`w-11 h-6 rounded-full transition relative ${
+                className={`w-11 h-6 shrink-0 rounded-full transition relative ${
                   flags[f.key] ? "bg-accent" : "bg-input border border-border"
                 }`}
               >
@@ -426,12 +427,15 @@ export default function SettingsPage() {
         <Card>
           <h2 className="text-sm font-semibold mb-3">Security</h2>
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <div>
                 <div className="text-sm text-fg">Two-factor auth</div>
                 <div className="text-xs text-muted">Owner passphrase login only (Google Authenticator &quot;Lazynext: Admin&quot;). Member email/password accounts do not share this secret.</div>
               </div>
               <button
+                disabled={loading || flagsFailed}
+                aria-label="Owner two-factor authentication"
+                aria-pressed={loading || flagsFailed ? undefined : !!flags["flag:two_factor"]}
                 onClick={async () => {
                   if (flags["flag:two_factor"]) {
                     const code = prompt("Enter your authenticator code to disable 2FA:");
@@ -447,33 +451,38 @@ export default function SettingsPage() {
                     setTotpSetup(true);
                   }
                 }}
-                className={`w-11 h-6 rounded-full transition relative ${flags["flag:two_factor"] ? "bg-accent" : "bg-input border border-border"}`}
+                className={`w-11 h-6 shrink-0 rounded-full transition relative ${flags["flag:two_factor"] ? "bg-accent" : "bg-input border border-border"}`}
               >
                 <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${flags["flag:two_factor"] ? "left-[22px]" : "left-0.5"}`} />
               </button>
             </div>
             <div className="pt-3 border-t border-border">
-              <div className="text-sm text-fg mb-1">Email verification</div>
-              <div className="text-xs text-muted mb-3">a real verification email to the founder address via Brevo.</div>
+              <div className="text-sm text-fg mb-1">Founder email test</div>
+              <div className="text-xs text-muted mb-3">This sends a real message. Check the inbox to confirm arrival.</div>
               <button
                 onClick={async () => {
-                  const b = await queryApi<any>("SELECT founder_email FROM company_brain LIMIT 1");
-                  const email = b[0]?.founder_email;
-                  if (!email) return toast("No founder_email set");
-                  const r = await fetch("/api/email", {
-                    method: "POST",
-                    headers: MUTATE_HEADERS,
-                    body: JSON.stringify({
-                      to: email,
-                      subject: "Verify your Lazynext email",
-                      html: `<div style="font-family:sans-serif;background:#0A0A0B;color:#FAFAFA;padding:32px;border-radius:12px"><h2 style="margin:0 0 12px"><span style="color:#A78BFA">◆</span> Lazynext</h2><p style="color:#9C9CAA">Confirm this address owns the company dashboard.</p><a href="https://dashboard.lazynext.com" style="display:inline-block;margin-top:16px;background:#8B5CF6;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:700">Verify email</a></div>`,
-                    }),
-                  });
-                  toast(r.ok ? `Verification sent to ${email}` : "Send failed");
+                  if (!confirm("Send a real test message to the founder now?")) return;
+                  try {
+                    const b = await queryApi<{ founder_email?: string }>("SELECT founder_email FROM company_brain LIMIT 1");
+                    const email = b[0]?.founder_email;
+                    if (!email) return toast("Founder address unavailable.");
+                    const r = await fetch("/api/email", {
+                      method: "POST",
+                      headers: MUTATE_HEADERS,
+                      body: JSON.stringify({
+                        to: email,
+                        subject: "Lazynext founder email delivery test",
+                        html: "<p>You requested a message from Lazynext Settings to check this inbox. No action is needed.</p>",
+                      }),
+                    });
+                    toast(r.ok ? "Test requested. Check the founder inbox." : "Test request failed.");
+                  } catch {
+                    toast("Delivery unconfirmed. Check the inbox before trying again.");
+                  }
                 }}
                 className="text-xs bg-accent hover:bg-accentSoft text-white font-semibold px-3.5 py-2 rounded-lg transition"
               >
-                Send verification email
+                Send real test email
               </button>
             </div>
           </div>
@@ -499,8 +508,8 @@ export default function SettingsPage() {
         <Card>
           <h2 className="text-sm font-semibold mb-3">Chat integrations</h2>
           <p className="text-xs text-muted mb-4">
-            Company events post to Slack, Discord, Telegram, Microsoft Teams or Google Chat.
-            Paste a webhook URL. Lazynext formats the message for each platform automatically.
+            Registering an address here sends all future company events to it. Use a private destination.
+            To select specific events, go to <Link href="/webhooks" className="text-accentSoft underline">Webhooks</Link>.
           </p>
           <div className="space-y-3">
             {(["slack", "discord", "telegram", "teams", "google chat"] as const).map((platform) => (
@@ -509,7 +518,7 @@ export default function SettingsPage() {
           </div>
         </Card>
 
-        <Card className="p-0 overflow-hidden col-span-2">
+        <Card className="p-0 overflow-hidden lg:col-span-2">
           <div className="px-5 py-4 border-b border-border flex items-center gap-2">
             <MessageCircle className="w-4 h-4 text-accentSoft" />
             <div className="text-sm font-semibold">Connector library</div>
@@ -519,6 +528,7 @@ export default function SettingsPage() {
             Saving a credential makes it available to company agents. Check account access in Capability readiness.
             A saved credential alone cannot confirm delivery.
           </p>
+          {setup === null && <p role="alert" className="px-5 pt-3 text-xs text-warn">Account settings are unavailable. Reload with owner access to try again.</p>}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-0 px-5 py-4">
             {CONNECTORS.map((g) => (
               <div key={g.group} className="mb-5 last:mb-0">
@@ -528,7 +538,7 @@ export default function SettingsPage() {
                 </div>
                 <div className="space-y-4">
                   {g.items.map((c) => (
-                    <ConnectorHook key={c.id} id={c.id} name={c.name} credFormat={c.credFormat} oauth={c.oauth} />
+                    <ConnectorHook key={c.id} id={c.id} name={c.name} credFormat={c.credFormat} setup={setup === undefined ? undefined : setup?.[c.id] ?? null} />
                   ))}
                 </div>
               </div>
@@ -536,59 +546,40 @@ export default function SettingsPage() {
           </div>
         </Card>
 
-        <Card className="border-badDim">
-          <h2 className="text-sm font-semibold mb-1 text-bad">Danger zone</h2>
-          <p className="text-xs text-muted mb-4">
-            Seeded demo rows (agents, tasks, product, messages). Clear them before going live.
-          </p>
-          <button
-            onClick={async () => {
-              if (!confirm("Delete all demo data? Agents, tasks, product info, and demo bus messages will be removed.")) return;
-              const stmts = [
-                "DELETE FROM task_log WHERE task_id LIKE 'demo-%'",
-                "DELETE FROM agent_memories WHERE id IS NOT NULL",
-                "DELETE FROM bus_messages WHERE payload LIKE '%demo%'",
-                "DELETE FROM milestone_log WHERE description LIKE '%demo%'",
-                "UPDATE company_brain SET product_name = NULL, product_description = NULL, shipped_features = '[]', live_urls = '{}', agent_statuses = '{}' WHERE id IS NOT NULL",
-              ];
-              let ok = true;
-              for (const sql of stmts) {
-                const r = await mutateQuery(sql, []);
-                if (!r.ok) ok = false;
-              }
-              toast(ok ? "Demo data cleared" : "Some deletions failed");
-            }}
-            className="bg-badBg hover:bg-bad hover:text-white text-bad text-sm font-semibold px-4 py-2.5 rounded-lg transition"
-          >
-            Clear demo data
-          </button>
-        </Card>
-
         <Card>
           <h2 className="text-sm font-semibold mb-3">More</h2>
           <div className="space-y-2.5">
             <button
               onClick={async () => {
+                if (!confirm("Download a private, unencrypted sample of company data to this device? Use a secure device and store the file privately.")) return;
                 const tables = ["company_brain", "agent_memories", "task_log", "milestone_log", "knowledge_chunks"];
                 const dump: Record<string, unknown[]> = {};
-                for (const t of tables) {
-                  const r = await fetch("/api/query", {
-                    method: "POST",
-                    headers: { "content-type": "application/json" },
-                    body: JSON.stringify({ sql: `SELECT * FROM ${t} LIMIT 500`, params: [] }),
-                  });
-                  const d = await r.json();
-                  dump[t] = d.results || [];
+                try {
+                  for (const table of tables) {
+                    const response = await fetch("/api/query", {
+                      method: "POST",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({ sql: `SELECT * FROM ${table} LIMIT 500`, params: [] }),
+                    });
+                    if (!response.ok) throw new Error();
+                    const data = await response.json();
+                    if (!Array.isArray(data?.results)) throw new Error();
+                    dump[table] = data.results;
+                  }
+                  const a = document.createElement("a");
+                  const url = URL.createObjectURL(new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" }));
+                  a.href = url;
+                  a.download = `lazynext-sample-${new Date().toISOString().slice(0, 10)}.json`;
+                  a.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+                  toast("Sample download requested. Keep it private.");
+                } catch {
+                  toast("Could not read all five tables. No file was created.");
                 }
-                const a = document.createElement("a");
-                a.href = URL.createObjectURL(new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" }));
-                a.download = `lazynext-export-${new Date().toISOString().slice(0, 10)}.json`;
-                a.click();
-                toast("Export downloaded");
               }}
               className="block text-sm text-accentSoft hover:underline"
             >
-              Export data →
+              Download private sample (up to 500 rows per table) →
             </button>
             <Link href="/webhooks" className="block text-sm text-accentSoft hover:underline">
               Webhooks →
@@ -596,7 +587,7 @@ export default function SettingsPage() {
             <a href="https://penpot.lazynext.com" className="block text-sm text-accentSoft hover:underline">
               Design system →
             </a>
-            <a href="https://github.com/Lazynext-AI" className="block text-sm text-accentSoft hover:underline">
+            <a href="https://github.com/lazynextai" className="block text-sm text-accentSoft hover:underline">
               GitHub org →
             </a>
           </div>
