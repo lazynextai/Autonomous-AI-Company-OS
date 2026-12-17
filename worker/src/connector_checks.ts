@@ -312,7 +312,7 @@ export function setupReason(connector: string, cred: string | null): string | nu
 
 export const readErrors = [
   "Token expired", "Authorization failed", "Insufficient scope", "Target unavailable",
-  "Read probe unavailable", "Unexpected identity response", "Provider rejected read",
+  "Owner setup incomplete", "Read probe unavailable", "Unexpected identity response", "Provider rejected read",
   "Grant unavailable", "ECONNREFUSED", "Read timed out", "Unexpected read response",
 ] as const;
 
@@ -337,6 +337,21 @@ export async function executeRead(connector: string, plan: ReadPlan): Promise<Re
     }
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
+      if (connector === "ghost" && response.status === 401) {
+        // A fresh instance can have no owner. Only consult the public status,
+        // without forwarding the signed admin header or invoking setup.
+        try {
+          const setup = await fetch("https://ghost.lazynext.com/ghost/api/admin/authentication/setup/", {
+            method: "GET", headers: { accept: "application/json" }, redirect: "manual",
+            signal: AbortSignal.timeout(12000),
+          });
+          if (setup.ok) {
+            const rows = list(fields(await readJson(setup)).setup);
+            if (rows.length === 1 && fields(rows[0]).status === false)
+              return { ok: false, error: "Owner setup incomplete" };
+          } else await setup.body?.cancel().catch(() => {});
+        } catch { /* Keep the original authentication error if status is unknown. */ }
+      }
       if (connector === "listmonk" && (response.status === 400 || response.status === 404)) {
         // A missing list and rejected credentials need different recovery.
         // Verify account access without switching to a different mailing list.
