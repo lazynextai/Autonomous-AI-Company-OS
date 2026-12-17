@@ -360,6 +360,11 @@ export async function handleServices(
     const camp = await env.DB.prepare(
       "SELECT * FROM email_campaigns WHERE id = ?").bind(id).first<Record<string, unknown>>();
     if (!camp) return json({ error: "campaign not found" }, 404);
+    const alreadyStarted = () => json({
+      error: "This campaign has already started or is no longer a draft. Check the delivery history before taking any further action.",
+    }, 409);
+    // A completed, interrupted or ambiguous run must never be retried as a draft.
+    if (camp.status !== "draft" || camp.sent_at != null || camp.sent_count !== 0) return alreadyStarted();
     // Stamped per campaign at creation; every row that predates migration
     // 013 defaults 'opt_in', so existing campaigns send exactly as before.
     const consentBasis = campaignConsentBasis(camp);
@@ -428,7 +433,13 @@ export async function handleServices(
     }
     const { results: contacts } = await env.DB.prepare(s.sql!).all();
     if (!contacts?.length) return json({ error: `no recipients in segment '${s.seg}'` }, 400);
-    await update(env, "email_campaigns", id, { status: "sending" });
+    // Two callers can both read a draft. Only the winner of this conditional
+    // update can reach the provider, even across different Worker instances.
+    // Leave interrupted runs in "sending" so a lost response cannot duplicate mail.
+    const claim = await env.DB.prepare(
+      "UPDATE email_campaigns SET status='sending', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='draft' AND sent_count=0 AND sent_at IS NULL",
+    ).bind(id).run();
+    if (!claim.success || claim.meta?.changes !== 1) return alreadyStarted();
     let sent = 0;
     // Stamp product links with the campaign marker before send — a click that
     // comes back carrying utm_campaign:<id> is provably attributable, which
@@ -445,7 +456,7 @@ export async function handleServices(
       } catch {}
     }
     await env.DB.prepare(
-      "UPDATE email_campaigns SET status='sent', sent_count=?, sent_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",
+      "UPDATE email_campaigns SET status='sent', sent_count=?, sent_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status='sending'",
     ).bind(sent, id).run();
     return json({
       ok: true, id, sent, total: contacts.length, segment: s.seg, consent_basis: consentBasis,

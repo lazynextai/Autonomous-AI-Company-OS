@@ -343,6 +343,7 @@ export const OPENAPI_SPEC = {
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "integer" } }],
         responses: {
           "200": { description: "Sent; echoes `brief` + `brief_sha256` when the campaign has a brief, and `copy_warnings` when warn-class findings exist" },
+          "409": { description: "Only an unsent draft can start. If a send is in progress, finished, or interrupted, inspect the delivery history before taking further action." },
           "422": { description: "blocked by copy quality gate — an unsupported conformance/certification claim (rule_ids + findings in the body)" },
           "503": { description: "blocked by decision gate — no approved, unexpired package for campaign:<id>" },
         },

@@ -78,6 +78,74 @@ def dashboard(f, *, connected=True):
                 child.kill()
 
 
+def check_campaigns(browser, url, owner, images=None):
+    """Keep the dashboard and every request on loopback, including a lost reply."""
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    context.add_init_script(
+        """localStorage.setItem('lz_onboarded','1');sessionStorage.setItem('lz_splashed','1')"""
+    )
+    context.add_cookies(
+        [{"name": "lazynext_session", "value": owner, "url": url, "httpOnly": True}]
+    )
+    page = context.new_page()
+    errors, requests, confirmations = [], [], []
+    page.on("pageerror", lambda e: errors.append(e.name))
+    campaigns = [
+        dict(
+            id=i, name="Campaign " + str(i), status=status,
+            subject="One local test", created_at="2026-01-01T00:00:00Z",
+            segment="subscribed", sent_count=1 if status == "sent" else 0,
+        )
+        for i, status in enumerate(("draft", "sending", "sent", "unknown"), 1)
+    ]
+
+    def respond(route):
+        r = route.request
+        if not r.url.startswith(url + "/"):
+            errors.append("unexpected external call")
+            return route.abort()
+        if r.url == url + "/api/query":
+            rows = campaigns if "FROM email_campaigns" in r.post_data_json["sql"] else []
+            return route.fulfill(json={"results": rows})
+        if r.url == url + "/api/svc":
+            requests.append(r.post_data_json["path"])
+            campaigns[0]["status"] = "sending"
+            return route.abort("failed")
+        return route.continue_()
+
+    def decision(dialog):
+        confirmations.append(dialog.message)
+        if len(confirmations) == 1:
+            dialog.dismiss()
+        else:
+            dialog.accept()
+
+    context.route("**/*", respond)
+    page.on("dialog", decision)
+    page.set_default_timeout(9000)
+    page.goto(url + "/campaigns")
+    review = page.get_by_role("button", name="Review email")
+    review.first.wait_for()
+    assert review.count() == 1
+    for width in [320, 390, 1280]:
+        page.set_viewport_size({"width": width, "height": 860})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if images:
+            page.screenshot(path=images / f"campaigns-{width}.png")
+    review.click()
+    assert len(confirmations) == 1 and not requests
+    assert all(s in confirmations[0] for s in ["Campaign 1", "One local test", "subscribed contacts"])
+    review.click()
+    page.get_by_text("No reply received.", exact=False).wait_for()
+    review.wait_for(state="hidden")
+    assert len(confirmations) == 2
+    assert requests == ["/api/v1/marketing/campaigns/1/send"]
+    assert not errors, errors
+    context.close()
+    print("PASS · Campaign review, cancellation and interrupted delivery on a simulated inbox.")
+
+
+
 def run(images: Path | None = None):
     if images:
         images.mkdir(exist_ok=True, parents=True)
@@ -281,6 +349,7 @@ def run(images: Path | None = None):
         ), "The task link loses contrast while switching themes"
         check_view("outcome-review")
         screenshot("outcome-review")
+        check_campaigns(browser, url, owner, images)
         with dashboard(f, connected=False) as (disabled, disabled_owner):
             context.add_cookies(
                 [
