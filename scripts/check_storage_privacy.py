@@ -16,7 +16,7 @@ class Unverified(Exception):
     """Missing permissions or incomplete provider response."""
 
 
-def verify(client, settings, media):
+def access(settings):
     account = settings.get("CLOUDFLARE_ACCOUNT_ID") or ""
     if not re.fullmatch("[0-9a-f]{32}", account):
         raise Unverified
@@ -28,6 +28,11 @@ def verify(client, settings, media):
                         "X-Auth-Email": settings["CLOUDFLARE_EMAIL"]})
     else:
         raise Unverified
+    return account, headers
+
+
+def verify(client, settings, media):
+    account, headers = access(settings)
 
     def read(bucket, category):
         endpoint = (f"https://api.cloudflare.com/client/v4/accounts/{account}/r2/"

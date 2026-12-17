@@ -58,6 +58,30 @@ keys out of CI. The check inspects the worker media binding and the
 `R2_BUCKET` setting when specified. It fails on missing or incomplete
 settings, any managed public access, or a custom domain binding.
 
+### Check the backup timeline
+
+Run `make archive-check` on demand before a service restart or recovery.
+It requires a separate private `R2_BUCKET` and permission to list objects
+in addition to the domain checks above. For the earlier unsealed series
+use `python -m scripts.check_backup_history --legacy`. That command uses the
+specified bucket or, if unset, the historical media bucket. It never falls
+back to the earlier series when checking protected archives.
+
+The check reads [object listings](https://developers.cloudflare.com/api/r2/objects/methods/list/)
+without downloading files or starting applications. It compares the last
+14 days of dated files, including the previous point across the boundary,
+and the current recovery copy for each service. It checks attachment timing
+separately for the earlier chat format. The offline crypt drill verifies the
+encrypted filename lengths used to identify dated and rolling copies.
+
+Review gaps or delays of six hours, size decreases of 15% or more, fewer
+than two dated copies, or a current copy differing in size or by over five
+minutes from the last dated one. The command exits unsuccessfully for those
+warnings and for incomplete checks. Sleeping services, a transfer in progress
+or legitimate cleanup can produce warnings. Preserve earlier copies, check
+the service history and repeat after any transfer completes. Matching sizes
+cannot establish integrity or ownership. Require an isolated recovery drill.
+
 Run the check before releasing storage changes. Review application routes
 separately. They should return only registered public media. Serve brand
 cards from the public site. Never make a storage bucket public to share a

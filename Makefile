@@ -107,6 +107,10 @@ db-backup:
 storage-check:
 	@$(PY) scripts/check_storage_privacy.py
 
+.PHONY: archive-check
+archive-check:
+	@$(PY) -m scripts.check_backup_history
+
 dev:
 	PYTHONPATH=. $(PY) scripts/run_agents.py
 
