@@ -13,9 +13,9 @@ Open **Capability readiness** in the owner dashboard. Search for a connector or 
 | Linked via | A publishing service reported the account in its current enabled list. The direct connector is evaluated independently. |
 | No read available | A private callback, browser session or signing key cannot establish remote access by a safe read. |
 
-A read cannot establish permission to publish, collect payment, sign a document or deliver a message. Keep delivery tests in the hosted sandbox. A successful response from the sandbox only confirms the exercised code and fixture.
+A read cannot establish permission to publish, collect payment, sign a document or deliver a message. Keep delivery tests in the [hosted sandbox](../worker/verification/README.md). A successful response from the sandbox only confirms the exercised code and fixture.
 
-The existing sweep runs every six hours. The operator-only `POST /capability/check` accepts a JSON object such as `{"capability":"telegram"}`. It can reuse a matching read for five minutes. It accepts no custom destination, credentials or message. The dashboard uses a dedicated session-protected route with a confirmation header. The read-only service proxy stays unchanged.
+The full sweep runs every six hours. On each ten-minute tick the Worker finishes token renewal first. A renewed grant triggers a read of that connector even if a full sweep ran recently. A partial check leaves the full sweep schedule intact. The operator-only `POST /capability/check` accepts a JSON object such as `{"capability":"telegram"}`. It can reuse a matching read for five minutes. It accepts no custom destination, credentials or message. The dashboard uses a dedicated session-protected route with a confirmation header. The read-only service proxy stays unchanged.
 
 The matrix checks a keyed proof against the installed credential, connector ID, reader revision and observed result. A credential or target change invalidates the earlier verdict. Allow time for Workers KV propagation. Authenticated checks also require the corresponding D1 row. After seven days, an old read is stale. The public [catalogue](https://lazynext.com/connectors.json) only describes reader implementations.
 

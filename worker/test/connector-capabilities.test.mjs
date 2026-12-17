@@ -110,9 +110,11 @@ test("configured is derived, never stored in the table", () => {
 // --- fixtures --------------------------------------------------------------
 // Plausible SHAPES only — nothing here is a real credential.
 const CREDS = {
+  nostr: "1".repeat(64) + "|wss://relay.invalid/private-secret",
+  signwell: "test:synthetic-signwell-key",
   x: "fake-x-bearer-token",
   linkedin: "fake-linkedin-token-1234:987654",
-  meta: "fake-meta-token:act_id",
+  meta: "fake-meta-token:12345",
   facebook: "fake-page-token:page_id",
   instagram: "fake-ig-token:ig_user",
   threads: "fake-threads-token:threads_user",
@@ -159,6 +161,8 @@ const CREDS = {
 };
 
 const PAYLOAD = {
+  template_id: "tpl_fixture",
+  signer_email: "recipient@example.invalid",
   text: "A short preview payload",
   to: "recipient@example.com",
   subject: "Subject line",
@@ -196,7 +200,7 @@ const supported = caps.CONNECTOR_CAPABILITY_IDS.filter((id) => caps.capabilityOf
 
 test("a dry run of every supported connector touches no network", async () => {
   const { dryRunConnector } = servicesModule();
-  const env = fakeEnv({ "conn:ayrshare": "fake-ayrshare-key", "conn:brevo": CREDS.brevo });
+  const env = fakeEnv({ "conn:ayrshare": "fake-ayrshare-key", "conn:brevo": CREDS.brevo, "conn:signwell": CREDS.signwell });
   const rendered = [];
   const { calls } = await withNoNetwork(async () => {
     for (const id of supported) {
@@ -215,7 +219,7 @@ test("a dry run of every supported connector touches no network", async () => {
 
 test("previews are complete for the connectors that need no extra media", async () => {
   const { dryRunConnector } = servicesModule();
-  const env = fakeEnv({ "conn:ayrshare": "fake-ayrshare-key", "conn:brevo": CREDS.brevo });
+  const env = fakeEnv({ "conn:ayrshare": "fake-ayrshare-key", "conn:brevo": CREDS.brevo, "conn:signwell": CREDS.signwell });
   const textOnly = supported.filter((id) => !["instagram", "youtube", "tiktok", "pinterest", "snapchat"].includes(id));
   const incomplete = [];
   await withNoNetwork(async () => {
@@ -266,34 +270,64 @@ test("no credential material survives into a preview", async () => {
   assert.equal(JSON.stringify(d.result).includes("very-secret-webhook-token"), false);
 });
 
-test("connectors with no capturable transport refuse instead of pretending", async () => {
+test("the catalogue supports all 45 previews and unknown IDs still fail closed", async () => {
+  assert.equal(supported.length, 45);
   const { dryRunConnector } = servicesModule();
-  const env = fakeEnv();
-  for (const id of caps.CONNECTOR_CAPABILITY_IDS.filter((i) => !caps.capabilityOf(i).supports_dry_run)) {
-    const { result, calls } = await withNoNetwork(() => dryRunConnector(env, id, "fake-credential-value", PAYLOAD));
-    assert.equal(result.supported, false, `${id}: must report unsupported`);
-    assert.equal(result.calls.length, 0, `${id}: must render nothing`);
-    assert.ok(result.error, `${id}: must explain why`);
-    // A refusal must name the exact call it cannot preview — "no partial
-    // preview" alone is the generic line this task replaced.
-    assert.notEqual(result.error, `'${id}' has no dry-run preview`, `${id}: generic refusal`);
-    assert.ok(result.error.length > 60, `${id}: the reason must be specific and actionable`);
-    assert.equal(calls, 0);
-  }
+  const { result, calls } = await withNoNetwork(() => dryRunConnector(fakeEnv(), "missing", "dummy", PAYLOAD));
+  assert.equal(result.supported, false);
+  assert.equal(result.calls.length, 0);
+  assert.equal(calls, 0);
 });
 
-test("the four previously-refusing connectors now each carry a real verdict", async () => {
-  // brevo: capture implemented (transport threaded into brevoSend).
-  assert.equal(caps.capabilityOf("brevo").supports_dry_run, true);
-  assert.equal(caps.capabilityOf("brevo").dry_run_note, undefined);
-  // The other two: kept honest 501s, each naming its own reason.
-  for (const [id, needle] of [
-    ["signwell", "no dispatch to preview"],
-    ["nostr", "WebSockets"],
-  ]) {
-    const row = caps.capabilityOf(id);
-    assert.equal(row.supports_dry_run, false, id);
-    assert.match(row.dry_run_note, new RegExp(needle), id);
+test("a Nostr preview has no signature, key, relay secret or socket connection", async () => {
+  const { dryRunConnector } = servicesModule();
+  const { result, calls } = await withNoNetwork(() => dryRunConnector(fakeEnv(), "nostr", CREDS.nostr, PAYLOAD));
+  assert.equal(calls, 0);
+  assert.equal(result.calls.length, 1);
+  assert.equal(result.calls[0].method, "EVENT");
+  const [type, event] = JSON.parse(result.calls[0].body);
+  assert.equal(type, "EVENT");
+  assert.equal(event.content, PAYLOAD.text);
+  assert.equal(event.sig, "«unsigned»");
+  assert.equal(event.id, "«unsigned»");
+  assert.doesNotMatch(JSON.stringify(result), /private-secret|[0-9a-f]{64}/);
+  assert.match(result.warnings.join(" "), /Unsigned/);
+});
+
+test("a Postiz wildcard renders the discovery and post steps with a labelled example", async () => {
+  const { dryRunConnector } = servicesModule();
+  const { result, calls } = await withNoNetwork(() =>
+    dryRunConnector(fakeEnv(), "postiz", "fixture-secret|*|https://postiz.invalid/api", PAYLOAD));
+  assert.equal(calls, 0);
+  assert.equal(result.preview_ok, true);
+  assert.deepEqual(result.calls.map(c=>c.method), ["GET", "POST"]);
+  assert.equal(JSON.parse(result.calls[1].body).posts[0].integration.id, "dry-run-integration");
+  assert.match(result.warnings.join(" "), /sample integration/);
+  assert.doesNotMatch(JSON.stringify(result), /fixture-secret/);
+});
+
+test("both SignWell previews use the real template builder with no provider traffic", async () => {
+  const modules = servicesModule();
+  const { env } = routeEnv({kv: {"conn:signwell":CREDS.signwell}});
+  for (const route of ["/api/v1/signwell/send", "/api/v1/connectors/signwell"]) {
+    const make = dry_run => new Request("https://example.invalid"+route, {
+      method:"POST", headers:{"content-type":"application/json"},
+      body:JSON.stringify({...PAYLOAD, dry_run, placeholder_name:"Contractor"}),
+    });
+    const {result,calls} = await withNoNetwork(()=>modules.handleServices(make(true),env,fakeCtx(),route));
+    assert.equal(calls, 0);
+    assert.equal(result.status, 200);
+    const data=await readJson(result);
+    assert.equal(data.preview_ok,true);
+    assert.deepEqual(data.calls.map(row=>row.method),["GET","POST"]);
+    const body=JSON.parse(data.calls[1].body);
+    assert.equal(body.test_mode,true);
+    assert.equal(body.recipients[0].email,PAYLOAD.signer_email);
+    assert.equal(body.recipients[0].placeholder_name,"Contractor");
+    assert.doesNotMatch(JSON.stringify(data),/synthetic-signwell-key/);
+    const invalid=await withNoNetwork(()=>modules.handleServices(make("true"),env,fakeCtx(),route));
+    assert.equal(invalid.calls,0);
+    assert.equal(invalid.result.status,400);
   }
 });
 
@@ -422,7 +456,7 @@ test("GET /api/v1/connectors reports capabilities with derived configured flags"
   // brevo became previewable when its transport was threaded through
   // brevoSend; the row is the machine-readable half of that claim.
   assert.equal(body.capabilities.brevo.supports_dry_run, true);
-  assert.equal(body.capabilities.signwell.supports_dry_run, false);
+  assert.equal(body.capabilities.signwell.supports_dry_run, true);
   assert.equal(body.capabilities.x.rate_limit.per_day, 17);
   assert.equal(body.capabilities.x.rate_limit.enforced, true);
   // No published ceiling ⇒ nothing to count ⇒ the flag must stay false.

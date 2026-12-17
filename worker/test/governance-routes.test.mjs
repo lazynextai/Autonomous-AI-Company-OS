@@ -355,7 +355,7 @@ test("every new operator route is wired in index.ts behind the bearer gate", () 
 
 test("the cron sweeps ride the existing tick instead of a new scheduler", () => {
   const scheduled = indexSource.slice(indexSource.indexOf("async scheduled("), indexSource.indexOf("async queue("));
-  assert.match(scheduled, /refreshCapabilityReadiness\(env\)/);
+  assert.match(scheduled, /refreshConnectorTokens\(env\)[\s\S]*?\.then\(\(\{ refreshed \}\) => refreshCapabilityReadiness\(env, refreshed\)\)/);
   assert.match(scheduled, /runDailyMaintenance\(env\)/);
   const maint = indexSource.slice(indexSource.indexOf("async function runDailyMaintenance"));
   assert.match(maint, /buildOutcomeLedger\(env\)/);

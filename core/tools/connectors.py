@@ -72,7 +72,8 @@ _DRY_STUB: dict[str, Any] = {
     "status": 0,
     "response": {"post_id": 1},
     "data": {"id": "dry-run"},
-    "integrations": [],
+    "integrations": [{"id": "dry-run-integration", "identifier": "dry-run"}],
+    "placeholders": [{"name": "signer"}],
 }
 
 
@@ -1298,6 +1299,24 @@ async def _nostr(text: str, cred: str) -> dict:
     if not re.fullmatch(r"[0-9a-fA-F]{64}", key or ""):
         return {"ok": False, "error": "conn:nostr must be '<64-char hex privkey>[|wss://relay1,wss://relay2]'"}
 
+    if not relays:
+        return {"ok": False, "error": "No secure Nostr relay configured"}
+    event = {"created_at": int(time.time()), "kind": 1, "tags": [], "content": text}
+
+    def event_frame(note: dict) -> str:
+        return json.dumps(["EVENT", note], separators=(",", ":"))
+
+    # Render the unsigned wire shape before any key operations or socket opens.
+    sink = _DRY_SINK.get()
+    if sink is not None:
+        body = event_frame({"pubkey": "«redacted»", **event, "id": "«unsigned»", "sig": "«unsigned»"})
+        for relay in relays:
+            sink.append({
+                "step": len(sink) + 1, "method": "EVENT", "headers": {},
+                "url": "wss://«redacted»" if relay_list else relay, "body": body,
+            })
+        return {"ok": True, "status": 200}
+
     # --- BIP340 schnorr (reference impl, secp256k1) ---
     P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
     N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
@@ -1343,10 +1362,7 @@ async def _nostr(text: str, cred: str) -> dict:
     pk = Px.to_bytes(32, "big")
     pubkey = pk.hex()
 
-    ev = {
-        "pubkey": pubkey, "created_at": int(time.time()),
-        "kind": 1, "tags": [], "content": text,
-    }
+    ev = {"pubkey": pubkey, **event}
     ser = json.dumps(
         [0, ev["pubkey"], ev["created_at"], ev["kind"], ev["tags"], ev["content"]],
         separators=(",", ":"), ensure_ascii=False,
@@ -1369,7 +1385,7 @@ async def _nostr(text: str, cred: str) -> dict:
         try:
             async def _go():
                 async with websockets.connect(url, open_timeout=8, close_timeout=2) as ws:
-                    await ws.send(json.dumps(["EVENT", ev], separators=(",", ":")))
+                    await ws.send(event_frame(ev))
                     async for frame in ws:
                         try:
                             m = json.loads(frame)
@@ -1420,8 +1436,8 @@ async def _signwell(payload: dict, cred: str) -> dict:
     test = cred.startswith("test:")
     key = cred[5:] if test else cred
     template_id = payload.get("template_id")
-    if not template_id:
-        return {"ok": False, "error": "signwell requires template_id — create a template at signwell.com/app first"}
+    if not template_id or not (payload.get("signer_email") or payload.get("email")):
+        return {"ok": False, "error": "template_id and signer_email required"}
     headers = {"X-Api-Key": key}
     # Recipients must carry the placeholder_name of a template placeholder —
     # fetch the template and map the signer to its first placeholder unless an
@@ -1551,12 +1567,13 @@ def _scrub_calls(calls: list[dict[str, Any]], secrets: list[str]) -> list[dict[s
                 continue
             # Keep the scheme ("Bearer", "Basic") — it is not a secret and it
             # tells a reviewer which auth path the preview used.
-            scheme = v.split(" ", 1)[0] if " " in v else ""
+            prefix, _, _value = v.partition(" ")
+            scheme = prefix if k == "authorization" and prefix.lower() in {"bearer", "oauth", "basic", "ghost"} else ""
             headers[k] = f"{scheme} «redacted»" if scheme else "«redacted»"
         body = call.get("body")
         if body is not None:
             body = scrub_text(body)
-            if body.lstrip().startswith("{"):
+            if body.lstrip().startswith(("{", "[")):
                 body = scrub_json(body)
         scrubbed.append({**call, "url": scrub_text(call["url"]), "headers": headers, "body": body})
     return scrubbed
@@ -1626,6 +1643,8 @@ async def call_connector(
     fn = _DISPATCH.get(connector_id)
     if not fn:
         return {"ok": False, "error": f"unknown connector '{connector_id}'"}
+    if not isinstance(dry_run, bool):
+        return {"ok": False, "error": "dry_run must be a boolean"}
     if dry_run:
         return await _dry_run_connector(connector_id, payload, fn)
     cred = await _credential(connector_id)
@@ -1751,6 +1770,12 @@ async def _dry_run_connector(
         _DRY_SINK.reset(token)
 
     warnings: list[str] = []
+    if connector_id == "nostr":
+        warnings.append("Unsigned event preview. No signing or relay connection occurs.")
+    if connector_id == "signwell":
+        warnings.append("Template preview uses a sample signer unless you provide placeholder_name.")
+    if connector_id == "postiz":
+        warnings.append("Offline preview uses a sample integration. Actual targets are unverified.")
     if not sink:
         warnings.append("no HTTP request was rendered — treat this preview as incomplete")
     return {

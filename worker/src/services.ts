@@ -513,6 +513,8 @@ export async function handleServices(
     // recorded, in the response and in the audit row.
     // Nothing below this return runs for a dry run: no decision package, no
     // breaker trip, no social_posts row, no provider call.
+    if (b.dry_run !== undefined && typeof b.dry_run !== "boolean")
+      return json({ error: "dry_run must be a boolean" }, 400);
     if (b.dry_run === true) {
       // Route controls are not provider payload — the preview must render
       // exactly what the real send builds (which strips them too).
@@ -748,14 +750,14 @@ export async function handleServices(
   if (path === "/api/v1/signwell/send" && req.method === "POST") {
     if (!b.template_id || !b.signer_email)
       return json({ error: "template_id and signer_email required" }, 400);
-    const r = await signwellSendFromTemplate(env, {
-      template_id: String(b.template_id),
-      signer_email: String(b.signer_email),
-      signer_name: b.signer_name ? String(b.signer_name) : undefined,
-      subject: b.subject ? String(b.subject) : undefined,
-      recipient_id: b.recipient_id ? String(b.recipient_id) : undefined,
-      placeholder_name: b.placeholder_name ? String(b.placeholder_name) : undefined,
-    });
+    if (b.dry_run !== undefined && typeof b.dry_run !== "boolean")
+      return json({ error: "dry_run must be a boolean" }, 400);
+    if (b.dry_run === true) {
+      const cred = await connCred(env, "signwell");
+      if (!cred) return json({ error: "signwell not connected" }, 503);
+      return json(await dryRunConnector(env, "signwell", cred, b));
+    }
+    const r = await signwellSendFromTemplate(env, signwellOptions(b));
     if (!r.connected) return json({ connected: false, ...r.data }, 503);
     return json({ connected: true, ok: r.ok, status: r.status, ...r.data }, r.ok ? 200 : r.status);
   }
@@ -1741,17 +1743,29 @@ export async function handleBrevoInbound(
   }
   return json({ ok: true, processed, results });
 }
-// are free, unlimited and not legally binding), then calls the SignWell API.
+function signwellOptions(b: Record<string, unknown>) {
+  return {
+    template_id: String(b.template_id),
+    signer_email: String(b.signer_email),
+    signer_name: b.signer_name ? String(b.signer_name) : undefined,
+    subject: b.subject ? String(b.subject) : undefined,
+    recipient_id: b.recipient_id ? String(b.recipient_id) : undefined,
+    placeholder_name: b.placeholder_name ? String(b.placeholder_name) : undefined,
+  };
+}
+
+// SignWell takes the template, recipient and mode through a shared transport.
 // Returns {connected:false} when no credential is set.
 async function signwellFetch(
   env: Env, method: string, endpoint: string, body?: Record<string, unknown>,
+  transport: typeof fetch = fetch,
 ): Promise<{ connected: boolean; ok: boolean; status: number; data: Record<string, unknown> }> {
   const cred = await env.EPHEMERAL.get("conn:signwell");
   if (!cred) return { connected: false, ok: false, status: 503, data: { error: "signwell not connected — set it in Settings → Connector library" } };
   const test = cred.startsWith("test:");
   const key = test ? cred.slice(5) : cred;
   if (test && body) body = { ...body, test_mode: true };
-  const r = await fetch(`https://www.signwell.com/api/v1${endpoint}`, {
+  const r = await transport(`https://www.signwell.com/api/v1${endpoint}`, {
     method,
     headers: { "X-Api-Key": key, "content-type": "application/json" },
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -1779,8 +1793,9 @@ export async function signwellSendFromTemplate(
     template_id: string; signer_email: string; signer_name?: string;
     subject?: string; recipient_id?: string; placeholder_name?: string;
   },
+  transport: typeof fetch = fetch,
 ): Promise<{ connected: boolean; ok: boolean; status: number; data: Record<string, unknown> }> {
-  const t = await signwellFetch(env, "GET", `/document_templates/${opts.template_id}/`);
+  const t = await signwellFetch(env, "GET", `/document_templates/${opts.template_id}/`, undefined, transport);
   if (!t.connected || !t.ok) return t;
   const phs = ((t.data.placeholders ?? []) as { name?: string }[]);
   return signwellFetch(env, "POST", "/document_templates/documents/", {
@@ -1792,7 +1807,7 @@ export async function signwellSendFromTemplate(
       email: String(opts.signer_email),
       name: String(opts.signer_name ?? opts.signer_email),
     }],
-  });
+  }, transport);
 }
 
 // --- Connector dispatch -------------------------------------------------------
@@ -1901,19 +1916,30 @@ async function googleAccessToken(
 // WebSocket (new WebSocket + fetch-Upgrade), so the relay path is real, not
 // a stub. cred: "<64-hex privkey>" or "<privkey>|<wss://relay1,wss://relay2>".
 async function nostrPublish(
-  cred: string, text: string,
+  cred: string, text: string, capture?: CapturedRequest[],
 ): Promise<{ ok: boolean; status?: number; body?: unknown; error?: string }> {
   const [key = "", relayList = "wss://relay.damus.io,wss://nos.lol"] = cred.split("|");
   const relays = relayList.split(",").map((r) => r.trim()).filter((r) => r.startsWith("wss://"));
   if (!/^[0-9a-f]{64}$/i.test(key))
     return { ok: false, status: 500, error: "conn:nostr must be '<64-char hex privkey>[|wss://relay1,wss://relay2]'" };
+  if (!relays.length) return { ok: false, status: 400, error: "No secure Nostr relay configured" };
+  const event = { created_at: Math.floor(Date.now() / 1000), kind: 1, tags: [], content: text };
+  const frame = (ev: Record<string, unknown>) => JSON.stringify(["EVENT", ev]);
+  if (capture) {
+    // Never use the private key, sign a replayable note or open a socket
+    // during a preview. Custom relay URLs can contain secrets.
+    const body = frame({ pubkey: "«redacted»", ...event, id: "«unsigned»", sig: "«unsigned»" });
+    for (const relay of relays) {
+      capture.push({ step: capture.length + 1, method: "EVENT", headers: {},
+        url: cred.includes("|") ? "wss://«redacted»" : relay, body });
+    }
+    return { ok: true, status: 200 };
+  }
   const { schnorr } = await import("@noble/curves/secp256k1");
   const { sha256 } = await import("@noble/hashes/sha256");
   const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
   const pubkey = hex(schnorr.getPublicKey(key));
-  const ev: Record<string, unknown> = {
-    pubkey, created_at: Math.floor(Date.now() / 1000), kind: 1, tags: [], content: text,
-  };
+  const ev: Record<string, unknown> = { pubkey, ...event };
   const id = hex(sha256(new TextEncoder().encode(
     JSON.stringify([0, pubkey, ev.created_at, ev.kind, ev.tags, ev.content]),
   )));
@@ -1925,7 +1951,7 @@ async function nostrPublish(
       const accepted = await new Promise<boolean>((resolve) => {
         const ws = new WebSocket(url);
         const timer = setTimeout(() => { try { ws.close(); } catch { /* noop */ } resolve(false); }, 8000);
-        ws.addEventListener("open", () => ws.send(JSON.stringify(["EVENT", ev])));
+        ws.addEventListener("open", () => ws.send(frame(ev)));
         ws.addEventListener("message", (m) => {
           try {
             const msg = JSON.parse(String(m.data)) as unknown[];
@@ -2045,7 +2071,11 @@ function makeDryTransport(sink: CapturedRequest[]): { fetch: typeof globalThis.f
   // handful that do their own transport (medium, youtube, reddit session).
   const post: PostFn = async (url, init) => {
     record(url, init);
-    const body = DRY_STUB_BODY;
+    // A wildcard Postiz dispatch normally discovers channels first. Keep
+    // that GET in the trace and render the following POST against a fixture.
+    const body = init.method === "GET" && url.endsWith("/public/v1/integrations")
+      ? [{ id: "dry-run-integration", identifier: "dry-run" }]
+      : DRY_STUB_BODY;
     return { ok: true, status: 200, body };
   };
   const dryFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -2109,11 +2139,11 @@ function scrubCalls(calls: CapturedRequest[], secrets: string[]): CapturedReques
       if (!SECRET_HEADERS.has(k)) { headers[k] = scrubText(v); continue; }
       // Keep the scheme ("Bearer", "Basic", "OAuth") — it is not a secret and
       // it tells a reviewer which auth path the preview used.
-      const scheme = v.includes(" ") ? v.slice(0, v.indexOf(" ")) : "";
+      const scheme = k === "authorization" ? /^(Bearer|Basic|OAuth|Ghost) /i.exec(v)?.[1] : undefined;
       headers[k] = scheme ? `${scheme} «redacted»` : "«redacted»";
     }
     let body = c.body === null ? null : scrubText(c.body);
-    if (body !== null && body.trimStart().startsWith("{")) body = scrubJson(body);
+    if (body !== null && /^[{[]/.test(body.trimStart())) body = scrubJson(body);
     return { ...c, url: scrubText(c.url), headers, body };
   });
 }
@@ -2160,6 +2190,9 @@ export async function dryRunConnector(
   const calls: CapturedRequest[] = [];
   const out = await callConnector(env, id, cred, b, { dryRun: true, capture: calls });
   const warnings: string[] = [];
+  if (id === "nostr") warnings.push("Unsigned event preview. Key use, relay connections and acknowledgments are excluded.");
+  if (id === "signwell") warnings.push("Template preview only. Supply placeholder_name to override the sample signer. Use the dedicated SignWell endpoint to send.");
+  if (id === "postiz") warnings.push("Offline preview only. Channel discovery uses a sample integration. Actual targets and account access are unverified.");
   if (calls.length === 0)
     warnings.push("no HTTP request was rendered — treat this preview as incomplete");
   return {
@@ -2176,9 +2209,8 @@ async function callConnector(
   env: Env, id: string, cred: string, b: Record<string, unknown>,
   opts: { dryRun?: boolean; capture?: CapturedRequest[] } = {},
 ): Promise<{ ok: boolean; status?: number; body?: unknown; error?: string }> {
-  // Structural dry-run guarantee: a connector that renders through a helper or
-  // a non-HTTP transport cannot be captured, so it is refused here rather than
-  // returning a half-true preview. Nothing below runs, so nothing is sent.
+  // The capability table permits only adapters with a capture path.
+  // Non-HTTP dispatches must return before signing or opening sockets.
   if (opts.dryRun) {
     const cap = capabilityOf(id);
     if (!cap?.supports_dry_run)
@@ -3051,7 +3083,7 @@ async function callConnector(
       // pre-warm it too when listmonk is in the target set.
       if (targets.some((id) => byId.get(id) === "listmonk")) {
         try {
-          await fetch("https://listmonk-stack.dry-hall-6a50.workers.dev/", { signal: AbortSignal.timeout(75000) });
+          await fetch("https://listmonk.lazynext.com/", { signal: AbortSignal.timeout(75000) });
         } catch { /* wake attempt is best-effort */ }
       }
       // Blogging providers schema-check settings.title — derive one from the
@@ -3295,7 +3327,7 @@ async function callConnector(
       if (!text) return { ok: false, status: 400, error: "text required" };
       // cred: "<64-hex privkey>[|wss://relay1,wss://relay2]" — NIP-01 signed
       // note to real relay websockets (Workers support outbound WebSocket).
-      return nostrPublish(cred, text);
+      return nostrPublish(cred, text, dry ? opts.capture ?? [] : undefined);
     }
     case "brevo": {
       const to = String(b.to ?? "");
@@ -3307,8 +3339,13 @@ async function callConnector(
       return brevoSend(env, to, String(b.subject ?? "Lazynext"), String(b.html ?? text),
         undefined, undefined, "connector:brevo", fetch);
     }
-    case "signwell":
-      return { ok: false, status: 400, error: "use /api/v1/signwell/send for signing" };
+    case "signwell": {
+      if (!dry) return { ok: false, status: 400, error: "use /api/v1/signwell/send for signing" };
+      if (!b.template_id || !b.signer_email)
+        return { ok: false, status: 400, error: "template_id and signer_email required" };
+      const result = await signwellSendFromTemplate(env, signwellOptions(b), dry.fetch);
+      return { ok: result.ok, status: result.status };
+    }
     default:
       return { ok: false, error: `unknown connector '${id}'` };
   }

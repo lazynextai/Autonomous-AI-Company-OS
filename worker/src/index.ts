@@ -14,7 +14,7 @@ import { handleMcp } from "./mcp";
 import { handleA2a } from "./a2a";
 import { handleBilling, reconcileBilling } from "./billing";
 import { handleOAuth } from "./oauth";
-import { handleWebSearch, serper } from "./websearch";
+import { handleWebSearch, searchWeb } from "./websearch";
 import { handleScrape, handleRender, handlePdf, handleBrowse } from "./scrape";
 import { getContainer } from "@cloudflare/containers";
 export { CodeExecContainer } from "./exec_container";
@@ -727,10 +727,12 @@ export default {
     ctx.waitUntil(env.EPHEMERAL.put("cron:last_tick", String(Date.now())).catch(() => {}));
     ctx.waitUntil(agentTick(env, ctx).then(() => undefined).catch(() => {}));
     ctx.waitUntil(runDailyMaintenance(env).then(() => undefined).catch(() => {}));
-    ctx.waitUntil(refreshConnectorTokens(env).then(() => undefined).catch(() => {}));
-    // Capability probes — zero-side-effect read probes for configured
-    // connectors, gated at 6h inside the sweep itself (roadmap P3).
-    ctx.waitUntil(refreshCapabilityReadiness(env).then(() => undefined).catch(() => {}));
+    // Proofs are bound to the installed credential. Finish rotation before
+    // reading so a concurrent sweep cannot overwrite a new proof with an old one.
+    ctx.waitUntil(refreshConnectorTokens(env)
+      .catch(() => ({ refreshed: [] as string[] }))
+      .then(({ refreshed }) => refreshCapabilityReadiness(env, refreshed))
+      .then(() => undefined).catch(() => {}));
     ctx.waitUntil(dispatchScheduledPosts(env).then(() => undefined).catch(() => {}));
   },
 
@@ -1038,7 +1040,7 @@ function safeJson<T>(s: string | null | undefined): T | null {
   try { return JSON.parse(s) as T; } catch { return null; }
 }
 
-// Phase 1: pick a real product. Real Serper market research feeds the model,
+// Phase 1: pick a real product. Web search results feed the model,
 // the pick lands in company_brain, and the decision is published to the bus.
 async function pickProduct(env: Env, ctx: ExecutionContext) {
   if (!env.AI) return { error: "AI binding not configured" };
@@ -1049,8 +1051,8 @@ async function pickProduct(env: Env, ctx: ExecutionContext) {
   ];
   const snippets: string[] = [];
   for (const q of queries) {
-    const hits = await serper(env, q, 5).catch(() => null);
-    if (hits) snippets.push(...hits.map((h) => `${h.title} — ${h.snippet}`));
+    const search = await searchWeb(env, q, 5);
+    if (search) snippets.push(...search.results.map((h) => `${h.title} — ${h.snippet}`));
   }
   const research = snippets.slice(0, 15).join("\n");
   const res = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {

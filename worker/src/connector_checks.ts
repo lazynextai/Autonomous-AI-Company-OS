@@ -311,7 +311,7 @@ export function setupReason(connector: string, cred: string | null): string | nu
 }
 
 export const readErrors = [
-  "Token expired", "Insufficient scope", "Target unavailable",
+  "Token expired", "Authorization failed", "Insufficient scope", "Target unavailable",
   "Read probe unavailable", "Unexpected identity response", "Provider rejected read",
   "Grant unavailable", "ECONNREFUSED", "Read timed out", "Unexpected read response",
 ] as const;
@@ -337,12 +337,22 @@ export async function executeRead(connector: string, plan: ReadPlan): Promise<Re
     }
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
+      if (connector === "listmonk" && (response.status === 400 || response.status === 404)) {
+        // A missing list and rejected credentials need different recovery.
+        // Verify account access without switching to a different mailing list.
+        const catalog = await fetch("https://listmonk.lazynext.com/api/lists?per_page=1", {
+          method: "GET", headers, redirect: "manual", signal: AbortSignal.timeout(12000),
+        });
+        if (catalog.ok && Array.isArray(fields(fields(await readJson(catalog)).data).results))
+          return { ok: false, error: "Target unavailable" };
+        if (!catalog.ok) await catalog.body?.cancel().catch(() => {});
+      }
       return { ok: false, error: `HTTP ${response.status}` };
     }
     const body = await readJson(response);
     const obj = fields(body);
-    if (connector === "vk" && fields(obj.error).error_code === 5 && /expired/i.test(String(fields(obj.error).error_msg)))
-      return { ok: false, error: "Token expired" };
+    if (connector === "vk" && fields(obj.error).error_code === 5)
+      return { ok: false, error: /expired/i.test(String(fields(obj.error).error_msg)) ? "Token expired" : "Authorization failed" };
     if (["postiz", "letmepost"].includes(connector) && integrations(body).length && !plan.accept(body))
       return { ok: false, error: "Target unavailable" };
     if (list(obj.errors).length || obj.ok === false || (obj.error && connector !== "tiktok")) {

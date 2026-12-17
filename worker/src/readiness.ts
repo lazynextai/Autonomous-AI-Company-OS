@@ -207,8 +207,10 @@ function followUp(id: string, cred: string | null, plan: ReadPlan | null, proof:
   if (proof.error === "HTTP 429") return "Provider rate limit. Retry after its reset.";
   if (proof.error === "HTTP 403" || proof.error === "Insufficient scope")
     return "Review the grant and resource permissions. A write grant may omit read access.";
-  if (proof.error === "HTTP 401" || proof.error === "Grant unavailable" || proof.error === "Token expired")
+  if (proof.error === "Authorization failed" || proof.error === "HTTP 401" || proof.error === "Grant unavailable" || proof.error === "Token expired")
     return "Renew the provider grant or replace the rejected credential.";
+  if (id === "listmonk" && proof.error === "Target unavailable")
+    return "The list API accepted the account. Confirm the intended list ID before changing the destination.";
   if (proof.error === "HTTP 404" || proof.error === "HTTP 400" || proof.error === "Target unavailable")
     return "Confirm the target still exists and the configured identifier matches.";
   return "Review the provider status and read permissions before retrying.";
@@ -225,28 +227,32 @@ export async function checkCapability(env: Env, input: unknown): Promise<Respons
 
 // Keep concurrent outbound calls below the Worker connection limit and
 // never stamp a completed sweep after a storage error.
-async function each<T>(fn: (id: string) => Promise<T>): Promise<T[]> {
+async function each<T>(fn: (id: string) => Promise<T>, ids: readonly string[] = CONNECTOR_IDS): Promise<T[]> {
   const results: T[] = [];
-  for (let start = 0; start < CONNECTOR_IDS.length; start += 4) {
-    results.push(...await Promise.all(CONNECTOR_IDS.slice(start, start + 4).map(fn)));
+  for (let start = 0; start < ids.length; start += 4) {
+    results.push(...await Promise.all(ids.slice(start, start + 4).map(fn)));
   }
   return results;
 }
 
-/** The existing 10-minute cron performs a complete sweep every six hours. */
-export async function refreshCapabilityReadiness(env: Env) {
+/** Full sweeps run every six hours. Rotation invalidates a credential-bound
+ * proof sooner, so also read just the renewed connectors on intervening ticks. */
+export async function refreshCapabilityReadiness(env: Env, refreshed: readonly string[] = []) {
   const last = await env.EPHEMERAL.get("cap:last_probe");
   const lastAt = breadcrumbTime(last);
   const age = lastAt ? Date.now() - lastAt : Infinity;
-  if (age >= 0 && age < 6 * 3_600_000) return { skipped: "recent", probed: 0, ok: 0, failed: 0, unsupported: 0 };
+  const recent = age >= 0 && age < 6 * 3_600_000;
+  const ids = recent ? CONNECTOR_IDS.filter(id => refreshed.includes(id)) : CONNECTOR_IDS;
+  if (!ids.length) return { skipped: "recent", probed: 0, ok: 0, failed: 0, unsupported: 0 };
   await ensureReadinessSchema(env);
-  const rows = await each(id => recordRead(env, id));
+  const rows = await each(id => recordRead(env, id), ids);
   const counted = rows.filter(r => r.authenticated);
   const summary = {
     probed: counted.length, ok: counted.filter(r => r.ok).length, failed: counted.filter(r => !r.ok).length,
     unsupported: rows.filter(r => r.configured && !r.authenticated).length,
   };
-  await env.EPHEMERAL.put("cap:last_probe", JSON.stringify({ at: Date.now(), revision, ...summary }));
+  // A partial refresh must never postpone a full sweep.
+  if (!recent) await env.EPHEMERAL.put("cap:last_probe", JSON.stringify({ at: Date.now(), revision, ...summary }));
   return summary;
 }
 

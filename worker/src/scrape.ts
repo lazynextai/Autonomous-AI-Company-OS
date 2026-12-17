@@ -678,15 +678,23 @@ type BrowseAction = {
 // sessionId), so multi-step flows like logins and signup wizards work from
 // the edge. Internal-route only; every action runs inside the bounded loop.
 export async function handleBrowse(req: Request, env: Env): Promise<Response> {
-  const body = (await req.json()) as { sessionId?: string; actions?: BrowseAction[]; keep?: boolean; page?: number };
+  const body = (await req.json()) as { sessionId?: string; actions?: BrowseAction[]; keep?: boolean; page?: number; fresh?: boolean };
   const actions = Array.isArray(body.actions) ? body.actions : [];
   if (!env.BROWSER) return json({ error: "browser binding not configured" }, 503);
   if (!actions.length || actions.length > 24) return json({ error: "1-24 actions required" }, 400);
 
+  if (body.fresh !== undefined && typeof body.fresh !== "boolean")
+    return json({ error: "fresh must be a boolean" }, 400);
+  if (body.fresh && (body.sessionId !== undefined || body.page !== undefined || (body.keep !== undefined && body.keep !== false)))
+    return json({ error: "fresh requests cannot resume or keep a session" }, 400);
+
   let browser: Brw | undefined;
   try {
-    if (body.sessionId) browser = await puppeteer.connect(env.BROWSER, body.sessionId).catch(() => undefined);
-    if (!browser) {
+    // A one-shot job must never enumerate, join, or fall back to an existing
+    // session, even when a new browser cannot be launched.
+    if (body.fresh) browser = await puppeteer.launch(env.BROWSER);
+    else if (body.sessionId) browser = await puppeteer.connect(env.BROWSER, body.sessionId).catch(() => undefined);
+    if (!browser && !body.fresh) {
       const sessions = (await puppeteer.sessions(env.BROWSER).catch(() => [])) as {
         sessionId?: string;
         connectionId?: string | null;
@@ -694,10 +702,13 @@ export async function handleBrowse(req: Request, env: Env): Promise<Response> {
       const idle = sessions.find((s) => s.sessionId && !s.connectionId);
       if (idle?.sessionId) browser = await puppeteer.connect(env.BROWSER, idle.sessionId).catch(() => undefined);
     }
-    if (!browser) browser = await puppeteer.launch(env.BROWSER, { keep_alive: 300_000 });
-    const sessionId = browser.sessionId();
+    if (!browser) {
+      if (body.fresh) throw new Error("Fresh browser unavailable");
+      browser = await puppeteer.launch(env.BROWSER, { keep_alive: 300_000 });
+    }
+    const session = body.fresh ? { isolated: true } : { sessionId: browser.sessionId() };
 
-    const pages = await browser.pages();
+    const pages = body.fresh ? [] : await browser.pages();
     const open = pages.filter((p) => !p.isClosed());
     const pageIdx = typeof body.page === "number" ? body.page : open.length - 1;
     const page = open[Math.max(0, Math.min(pageIdx, open.length - 1))] ?? (await browser.newPage());
@@ -786,12 +797,13 @@ export async function handleBrowse(req: Request, env: Env): Promise<Response> {
         results.push({ error: e instanceof Error ? e.message.slice(0, 200) : String(e).slice(0, 200) });
       }
     }
-    const out: Record<string, unknown> = { sessionId, url: page.url(), title: await page.title().catch(() => ""), results };
-    if (body.keep === false) await page.close().catch(() => {});
+    const out: Record<string, unknown> = { ...session, url: page.url(), title: await page.title().catch(() => ""), results };
+    if (!body.fresh && body.keep === false) await page.close().catch(() => {});
     return json(out);
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e), provider: "cloudflare-browser" }, 502);
   } finally {
-    await releaseBrowser(browser);
+    if (body.fresh) await browser?.close().catch(() => {});
+    else await releaseBrowser(browser);
   }
 }

@@ -93,17 +93,7 @@ CONNECTOR_CAPABILITIES: dict[str, dict[str, Any]] = {
     "beehiiv": _cap("api_key", "<api_key>:<publication_id>"),
     "lemmy": _cap("basic", "<instance_base>|<username>|<password>"),
     "listmonk": _cap("basic", "<base_url>|<user>|<pass>|<list_id>"),
-    "nostr": _cap(
-        "relay",
-        "<64-char_hex_privkey>[|wss://relay1,wss://relay2]",
-        False,
-        None,
-        "nostr publishes a NIP-01 signed event as one [\"EVENT\", ev] frame over relay "
-        "WebSockets (wss://relay.damus.io and wss://nos.lol by default), not an HTTP request — "
-        "there is no method/URL/header/body to render, and the event is BIP340-signed with your "
-        "private key, so even the frame cannot be shown without it. Dispatch itself is unchanged "
-        "and still publishes",
-    ),
+    "nostr": _cap("relay", "<64-char_hex_privkey>[|wss://relay1,wss://relay2]"),
     "webhook": _cap("webhook", "<https_url>[|<bearer>]"),
     "ayrshare": _cap("api_key", "<api_key>"),
     "postiz": _cap("api_key", "<api_key>|<integration_id>[|<base_url>]"),
@@ -116,19 +106,7 @@ CONNECTOR_CAPABILITIES: dict[str, dict[str, Any]] = {
     # transport threaded in before it could make the same claim; both runtimes
     # now render the same POST https://api.brevo.com/v3/smtp/email.
     "brevo": _cap("api_key", "[<sender>:]<api_key>"),
-    "signwell": _cap(
-        "api_key",
-        "[test:]<api_key>",
-        False,
-        None,
-        "the shared capability flag is false because the Worker's "
-        "POST /api/v1/connectors/signwell route is a routing stub — it returns 400 "
-        "'use /api/v1/signwell/send for signing' before building any request, so there is "
-        "nothing to render there. The fleet's _signwell does build "
-        "POST https://www.signwell.com/api/v1/document_templates/documents/, but a per-runtime "
-        "preview split is a separate change; signing is reviewed on the human_only-gated "
-        "POST /api/v1/signwell/send instead",
-    ),
+    "signwell": _cap("api_key", "[test:]<api_key>"),
 }
 
 

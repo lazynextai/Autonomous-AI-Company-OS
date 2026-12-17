@@ -103,6 +103,8 @@ def test_configured_is_derived_not_stored():
 
 # --- 2. dry run ------------------------------------------------------------
 CREDS = {
+    "signwell": "test:synthetic-signwell-key",
+    "nostr": "1" * 64 + "|wss://relay.invalid/private-secret",
     "x": "fake-x-bearer-token",
     "linkedin": "fake-linkedin-token-1234:987654",
     "meta": "fake-meta-token:act_id",
@@ -151,6 +153,8 @@ CREDS = {
 }
 
 PAYLOAD = {
+    "template_id": "tpl_fixture",
+    "signer_email": "recipient@example.invalid",
     "text": "A short preview payload",
     "to": "recipient@example.com",
     "subject": "Subject line",
@@ -209,7 +213,10 @@ async def test_dry_run_renders_every_supported_connector_without_network(fake_cr
         assert report["dry_run"] is True, cid
         assert report["gate"] == "skipped_dry_run", cid
         assert len(report["calls"]) >= 1, f"{cid}: rendered no request"
-        assert report["warnings"] == [], f"{cid}: {report['warnings']}"
+        if cid in {"signwell", "postiz", "nostr"}:
+            assert len(report["warnings"]) == 1
+        else:
+            assert report["warnings"] == [], f"{cid}: {report['warnings']}"
     # the sink must not leak past the call
     assert connectors._DRY_SINK.get() is None
 
@@ -263,14 +270,11 @@ async def test_no_credential_survives_into_a_preview(fake_creds):
 
 
 @pytest.mark.anyio
-async def test_unsupported_and_unconnected_report_honestly(fake_creds):
-    for cid, row in cc.CONNECTOR_CAPABILITIES.items():
-        if row["supports_dry_run"]:
-            continue
-        report = await connectors.call_connector(cid, dict(PAYLOAD), dry_run=True)
-        assert report["supported"] is False, cid
-        assert report["calls"] == [], cid
-        assert report["error"], cid
+async def test_bad_preview_flag_does_not_dispatch(fake_creds, monkeypatch):
+    _assert_no_httpx_network(monkeypatch)
+    for value in (0, 1, None, "false", "true"):
+        result = await connectors.call_connector("x", dict(PAYLOAD), dry_run=value)
+        assert result == {"ok": False, "error": "dry_run must be a boolean"}
 
 
 @pytest.mark.anyio
@@ -356,19 +360,29 @@ async def test_brevo_preview_renders_the_real_smtp_request(fake_creds, monkeypat
     assert body["subject"] == "Subject line"
 
 
-def test_the_four_previously_refusing_connectors_each_carry_a_real_verdict():
-    # brevo: capture implemented in both runtimes.
-    assert cc.CONNECTOR_CAPABILITIES["brevo"]["supports_dry_run"] is True
-    assert "dry_run_note" not in cc.CONNECTOR_CAPABILITIES["brevo"]
-    # The rest: honest 501s, each naming the exact call it cannot render.
-    needles = {
-        "signwell": "routing stub",
-        "nostr": "WebSockets",
-    }
-    for cid, needle in needles.items():
-        row = cc.CONNECTOR_CAPABILITIES[cid]
-        assert row["supports_dry_run"] is False, cid
-        assert needle in row["dry_run_note"], cid
-        # Not the generic line this task replaced.
-        assert row["dry_run_note"] != f"'{cid}' has no dry-run preview", cid
-        assert len(row["dry_run_note"]) > 60, cid
+def test_all_connectors_have_offline_preview_support():
+    assert len(SUPPORTED) == len(cc.CONNECTOR_CAPABILITIES) == 45
+
+
+@pytest.mark.anyio
+async def test_isolated_event_template_and_wildcard_previews(fake_creds, monkeypatch):
+    _assert_no_httpx_network(monkeypatch)
+    monkeypatch.setitem(fake_creds, "postiz", "fake-postiz-key|*|https://postiz.invalid/api")
+    for cid in ("signwell", "postiz", "nostr"):
+        result = await connectors.call_connector(cid, dict(PAYLOAD), dry_run=True)
+        assert result["preview_ok"] is True
+        assert result["warnings"]
+        assert not re.search(r"private-secret|synthetic-signwell-key|fake-postiz-key|1{64}", json.dumps(result))
+        calls = result["calls"]
+        if cid == "nostr":
+            assert [c["method"] for c in calls] == ["EVENT"]
+            kind, event = json.loads(calls[0]["body"])
+            assert kind == "EVENT" and event["sig"] == "«unsigned»" and event["content"] == PAYLOAD["text"]
+        else:
+            assert [c["method"] for c in calls] == ["GET", "POST"]
+            body = json.loads(calls[-1]["body"])
+            if cid == "postiz":
+                assert body["posts"][0]["integration"]["id"] == "dry-run-integration"
+            else:
+                assert body["test_mode"] is True
+                assert body["recipients"][0]["email"] == PAYLOAD["signer_email"]
