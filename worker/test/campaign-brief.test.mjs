@@ -83,6 +83,9 @@ const THE_BRIEF = {
 };
 
 const CAMP = {
+  status: "draft",
+  sent_count: 0,
+  sent_at: null,
   id: 9,
   name: "outreach-shipped-stack-2026-11-03",
   subject: "A note about your accessibility stack",

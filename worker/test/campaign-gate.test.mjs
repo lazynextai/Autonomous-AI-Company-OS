@@ -11,6 +11,7 @@
 // to "ungated" without failing here, and the "a block never sends" contract is
 // asserted against real code rather than a stub.
 import test from "node:test";
+import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -73,6 +74,9 @@ const services = () =>
 
 const SEND = "/api/v1/marketing/campaigns/9/send";
 const CAMP = {
+  status: "draft",
+  sent_count: 0,
+  sent_at: null,
   id: 9,
   name: "outreach-shipped-stack-2026-11-03",
   subject: "A note about your accessibility stack",
@@ -83,10 +87,10 @@ const CAMP = {
 
 // Every statement the send handler can reach, routed by table. `pkg` is what
 // the gate's approval lookup returns: null = no approved package, else a row.
-const sendEnv = ({ kv = {}, contacts = [{ email: "a@example.com" }], pkg = null } = {}) => {
+const sendEnv = ({ camp = CAMP, kv = {}, contacts = [{ email: "a@example.com" }], pkg = null } = {}) => {
   const db = fakeDb([
     { match: /PRAGMA table_info/, handle: () => ({ results: [{ name: "consent_basis" }] }) },
-    { match: /FROM email_campaigns WHERE id/, handle: () => CAMP },
+    { match: /FROM email_campaigns WHERE id/, handle: () => camp },
     { match: /FROM decision_packages/, handle: () => pkg },
     { match: /FROM email_contacts/, handle: () => ({ results: contacts }) },
     { match: /FROM crm_leads/, handle: () => ({ results: contacts }) },
@@ -137,6 +141,64 @@ const writeTo = (db, needle) => db.calls.filter((c) => c.kind === "run" && c.sql
 const readOf = (db, needle) => db.calls.filter((c) => c.kind !== "run" && c.sql.includes(needle));
 
 // --- the gate is consulted ------------------------------------------------
+test("a stale approval never replays a sent, interrupted or ambiguous campaign", async () => {
+  for (const fields of [
+    { status: "sent" }, { status: "sending" }, { status: "unknown" },
+    { sent_at: "2026-01-01" }, { sent_count: 1 }, { sent_count: null },
+  ]) {
+    const envBody = sendEnv({
+      kv: { "config:decision_enforce": "approval" }, pkg: { id: 7 }, camp: { ...CAMP, ...fields },
+    });
+    const { res, sends, db } = await runSend(envBody, {});
+    assert.equal(res.status, 409);
+    assert.equal(sends.length, 0);
+    assert.equal(readOf(db, "FROM email_contacts").length, 0);
+    assert.equal(writeTo(db, "UPDATE email_campaigns").length, 0);
+  }
+});
+
+test("two simultaneous readers of one draft can only reach the sender once", async (t) => {
+  const storage = new DatabaseSync(":memory:");
+  t.after(() => storage.close());
+  storage.exec(`
+    CREATE TABLE email_campaigns(id INTEGER PRIMARY KEY, status TEXT, sent_count INTEGER, sent_at TEXT, updated_at TEXT);
+    INSERT INTO email_campaigns VALUES (9, 'draft', 0, NULL, NULL);
+  `);
+  const { env, db } = sendEnv();
+  // Always return the same stale draft from reads. Only the shipped UPDATE
+  // running against real SQLite can prevent the second request from sending.
+  db.handlers.push({
+    match: /UPDATE email_campaigns SET/,
+    handle: (sql, params) => ({ success: true, meta: storage.prepare(sql).run(...params) }),
+  });
+  const handler = services();
+  const ctx = fakeCtx();
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  t.after(() => { globalThis.fetch = realFetch; });
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response('{"messageId":"simulation"}', { status: 201 });
+  };
+  const run = () => handler.handleServices(post({}), env, ctx, SEND);
+  const responses = await Promise.all([run(), run()]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await run()).status, 409, "another stale read after completion");
+  await ctx.flush();
+  assert.equal(calls, 1);
+  assert.equal(storage.prepare("SELECT count(*) AS n FROM email_campaigns WHERE status='sent' AND sent_count=1 AND sent_at IS NOT NULL").get().n, 1);
+});
+
+test("missing proof of an exclusive claim blocks provider access", async () => {
+  for (const result of [{ success: false }, { success: true }, { success: true, meta: { changes: 2 } }]) {
+    const input = sendEnv();
+    input.db.handlers.push({ match: /UPDATE email_campaigns SET/, handle: () => result });
+    const { res, sends } = await runSend(input, {});
+    assert.equal(res.status, 409);
+    assert.equal(sends.length, 0);
+  }
+});
+
 test("scope off: a campaign send proceeds and actually sends", async () => {
   const envBody = sendEnv();
   const { res, body, sends } = await runSend(envBody, {});
@@ -164,7 +226,7 @@ test("approval scope, no approved package: blocked 503 and the sender is NEVER c
 
   // And nothing was mutated on the way to the block.
   assert.equal(
-    db.calls.some((c) => c.kind === "run" && (c.params ?? []).includes("sending")),
+    db.calls.some((c) => c.kind === "run" && c.sql.includes("UPDATE email_campaigns")),
     false,
     "a blocked campaign is never flipped to status='sending'",
   );
@@ -282,7 +344,7 @@ test("the gate call sits inside the send handler, before status and before the l
 
   const loopAt = handler.indexOf("for (const c of contacts");
   const sendAt = handler.indexOf("await brevoSend(");
-  const statusAt = handler.indexOf('{ status: "sending" }');
+  const statusAt = handler.indexOf("UPDATE email_campaigns SET status='sending'");
   assert.ok(loopAt > 0 && sendAt > 0 && statusAt > 0, "send-handler anchors not found");
   assert.ok(gateAt < loopAt, "the gate must precede the contact loop");
   assert.ok(gateAt < sendAt, "the gate must precede every brevoSend");

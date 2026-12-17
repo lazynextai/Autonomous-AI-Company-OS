@@ -612,6 +612,18 @@ export async function providers({
           issued.at(-1).body.includes("unsubscribe"),
       );
     });
+    await test("A retry after a simulated campaign cannot send a second message", async () => {
+      const before = issued.length;
+      const replay = await req(
+        "POST",
+        "/api/v1/marketing/campaigns/{id}/send",
+        {},
+        { route: "/api/v1/marketing/campaigns/1/send", code: 409 },
+      );
+      verify(replay.error.includes("already started") && issued.length === before);
+      const row = await db.prepare("SELECT status, sent_count FROM email_campaigns WHERE id=1").first();
+      verify(row.status === "sent" && row.sent_count === 1);
+    });
     await test("Connector authorization and callback use matching test state with no provider connection", async () => {
       await store.put("conn:x:app", "mock-client");
       const start = new URL(
