@@ -64,7 +64,9 @@ export class Destination {
   #owner;
   constructor(folderId, transport = fetch) {
     this.#folder = id(folderId);
-    this.#fetch = transport;
+    // Workers' native fetch rejects a Destination instance as its receiver.
+    // Call the supplied transport as a function, never as an object method.
+    this.#fetch = (url, init) => transport(url, init);
   }
   async connect(auth) {
     check(
