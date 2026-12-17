@@ -12,6 +12,8 @@ from core.messaging.schemas import ReportMessage, TaskMessage
 class MarketingAgent(BaseAgent):
     """Marketing agent."""
 
+    text_only_task_results = True
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._last_experiment_at: float = 0.0

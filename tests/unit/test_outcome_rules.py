@@ -8,6 +8,9 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from agents.base_agent import BaseAgent, TaskResult
+from agents.growth.customer_success_agent import CustomerSuccessAgent
+from agents.growth.marketing_agent import MarketingAgent
+from agents.growth.sales_agent import SalesAgent
 from core.messaging.schemas import TaskMessage
 from core.operations.outcomes import outcome_kind, review_needed
 from core.operations.task_tracker import TaskTracker
@@ -107,6 +110,73 @@ async def test_hold_precedes_execution_writer_and_automatic_notifications():
     agent.task_tracker.mark_completed.assert_not_awaited()
     agent.task_tracker.defer_for_review.assert_awaited_once()
     assert "publication" in agent.task_tracker.defer_for_review.await_args.args[-1]
+
+
+def isolated_agent(kind, role):
+    return kind(
+        agent_id="local",
+        role=role,
+        company_brain=AsyncMock(),
+        agent_memory=AsyncMock(),
+        episodic_memory=AsyncMock(),
+        message_bus=AsyncMock(),
+        ollama_client=AsyncMock(),
+        task_tracker=AsyncMock(),
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("kind", "role", "description"), [
+    (MarketingAgent, "marketing", "Create a content calendar for next month"),
+    (SalesAgent, "sales", "Write a sales guide for the team"),
+    (CustomerSuccessAgent, "customer_success", "Build a customer onboarding guide"),
+])
+async def test_unwritable_tasks_go_to_review_before_generation(kind, role, description):
+    agent = isolated_agent(kind, role)
+    agent.execute_task = AsyncMock(side_effect=AssertionError("unreachable"))
+    agent.post_task_hook = AsyncMock()
+    task = TaskMessage(task_id="t2", from_agent="cto", description=description)
+    await agent.handle_task(task)
+    agent.execute_task.assert_not_awaited()
+    agent.post_task_hook.assert_not_awaited()
+    agent.message_bus.publish.assert_not_awaited()
+    agent.task_tracker.mark_in_progress.assert_not_awaited()
+    agent.task_tracker.mark_completed.assert_not_awaited()
+    agent.task_tracker.defer_for_review.assert_awaited_once()
+    assert "review_required:artifact" in agent.task_tracker.defer_for_review.await_args.args[-1]
+    assert agent.current_task is None
+
+
+@pytest.mark.asyncio
+async def test_publication_still_takes_priority_over_artifact_review():
+    agent = isolated_agent(MarketingAgent, "marketing")
+    task = TaskMessage(task_id="t3", from_agent="cto", description="Publish the new blog post")
+    await agent.handle_task(task)
+    agent.task_tracker.defer_for_review.assert_awaited_once()
+    assert "review_required:publication" in agent.task_tracker.defer_for_review.await_args.args[-1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("kind", "role", "description"), [
+    (MarketingAgent, "marketing", "Analyze product positioning"),
+    (SalesAgent, "sales", "Review sales objections"),
+    (CustomerSuccessAgent, "customer_success", "Investigate support trends"),
+    (Agent, "backend", "Create a content calendar for next month"),
+])
+async def test_analysis_and_write_capable_roles_keep_the_normal_path(kind, role, description):
+    agent = isolated_agent(kind, role)
+    task = TaskMessage(task_id="t4", from_agent="cto", description=description)
+    result = TaskResult(task_id="t4", success=True, output="Review complete.")
+    if kind is Agent:
+        result.artifacts = ["calendar.md"]
+    agent.execute_task = AsyncMock(return_value=result)
+    agent.agent_memory.get_pending_prompts.return_value = []
+    agent.post_task_hook = AsyncMock()
+    agent.on_success = AsyncMock()
+    await agent.handle_task(task)
+    agent.task_tracker.defer_for_review.assert_not_awaited()
+    agent.execute_task.assert_awaited_once()
+    agent.on_success.assert_awaited_once()
 
 
 @pytest.mark.asyncio
