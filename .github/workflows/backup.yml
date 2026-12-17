@@ -16,6 +16,11 @@ on:
         required: true
         type: boolean
         default: false
+      save_history:
+        description: Save a private history copy through the company storage provider.
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -23,6 +28,9 @@ permissions:
 jobs:
   export:
     if: github.ref == 'refs/heads/main' && github.repository == 'lazynextai/Autonomous-AI-Company-OS'
+    permissions:
+      contents: read
+      id-token: write
     environment:
       name: sealed-backups
       deployment: false
@@ -74,3 +82,10 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+      # The existing backup keeps its schedule and encrypted D1 artifact.
+      # The provider handles the additional destination in place. No Drive
+      # token, service dump or archive contents pass through this runner.
+      - name: Verify the private history destination
+        if: ${{ !cancelled() && (inputs.save_history || (github.event_name == 'schedule' && vars.HISTORY_DRIVE_ENABLED == 'true')) }}
+        timeout-minutes: 7
+        run: python3 -I ops/history-drive/request.py
