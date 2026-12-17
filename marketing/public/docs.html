@@ -35,64 +35,70 @@
 <div class="intro">
   <p class="eyebrow">How it works</p>
   <h1>A release decision <em>you can trace.</em></h1>
-  <p class="lead">The browser records what a visitor saw. A separate observer checks the test destination. Only the designated reviewer can accept the result.</p>
+  <p class="lead">A visitor fills in a form and sees “Thanks.” Did the right inbox get one copy? We check the screen and the inbox. The reviewer makes the call.</p>
   <div class="actions"><a class="more" href="#local">Local example</a><a class="more" href="#os">Company OS</a><a class="more" href="#connectors">Connectors</a><a class="more" href="#interfaces">APIs</a></div>
 </div>
 <div class="reading">
   <section>
     <h2>What counts as verified?</h2>
-    <p>The operator pins an approved preview version, form, allowed labels, button, expected confirmation, destination, reviewer and limits. The browser uses a fresh synthetic identity per width. The preview must identify its build and route the test through the handler under review.</p>
-    <p>At 390 and 1280 pixels, the keyboard must reach the named controls in order and produce a new confirmation. Each trace needs one matching receipt in the right test destination and none elsewhere. A person still has to sign off.</p>
-    <p>A missing or duplicate receipt can block release. An unavailable inbox, expired approval or ambiguous observation leaves the decision open. Reconcile before retrying. A new build needs new permission. If a late duplicate appears, reopen the ticket.</p>
+    <ol>
+      <li><strong>Set the scope.</strong> Get approval for one preview build. Name the form, allowed field labels, button, expected reply and test inbox. Set limits and name the reviewer. The preview must show its build ID and use the form handler under review.</li>
+      <li><strong>Try the form at two widths.</strong> Start with a fresh test identity at 390 pixels. Use a new one at 1280 pixels. At each width, use the keyboard to reach the controls in order. Check for a fresh confirmation on screen.</li>
+      <li><strong>Check the inbox.</strong> A separate check looks for each test ID. Each run needs one match in the right test inbox and none in any other inbox in scope.</li>
+      <li><strong>Ask the named reviewer to sign off.</strong> A missing receipt or a second copy can block the release. If a late copy turns up, reopen the ticket.</li>
+    </ol>
+    <p>What if the inbox is down, the result is unclear or approval has run out? Leave the decision open. Check what went through before you try again. Get fresh approval for each new build.</p>
     <p><a href="/sample">Review a failed signup and its retest</a> or <a href="/benchmark">compare decision rules</a>.</p>
   </section>
   <section id="local">
     <h2>Run the example locally</h2>
-    <p>Use a checkout containing the delivery package, Node 24, Python 3.11 or 3.12 and Make. In the repository root, use a clean shell without production credentials. Installation downloads dependencies.</p>
+    <p>Use a copy of the project with the delivery package. You need Node 24, Python 3.11 or 3.12 and Make. Start in the project root. Use a clean shell with no live keys. Setup downloads the tools below.</p>
     <pre tabindex="0" role="region" aria-label="Local setup commands"><code>python3 -m venv .venv
 .venv/bin/python -m pip install 'playwright&gt;=1.48,&lt;2'
 .venv/bin/python -m playwright install chromium
 npm ci --prefix worker
 make demo</code></pre>
-    <p>The demo switches two inactive company profiles, then uses disposable local services to reproduce a dropped submission and a successful retest. The reviewer is simulated. The demo needs no provider keys or customer access.</p>
-    <p>Run <code>make release-demo</code> to repeat two release reviews across three forms. One form goes missing from the test inbox on the first build. The local folder contains the decision, handovers and an unsent tracker reply.</p>
-    <p>See the <a href="https://github.com/lazynextai/Autonomous-AI-Company-OS">project repository</a>. Check your revision for <code>docs/delivery/README.md</code> and <code>verification/</code> first. The pilot requires separate, permissioned infrastructure and a customer-controlled preview and inbox.</p>
+    <p>The demo switches between two inactive company profiles. It runs a local test with a missing signup. Then it shows the fix. The demo simulates a reviewer. The test services run briefly on your machine. It needs no keys or client access.</p>
+    <p>Run <code>make release-demo</code> for two release reviews across three forms. On the first build, one form never reaches the test inbox. The local folder holds the decision, handover notes and a draft reply for the ticket. The draft stays unsent.</p>
+    <p>Check your copy of the <a href="https://github.com/lazynextai/Autonomous-AI-Company-OS">project</a> for <code>docs/delivery/README.md</code> and <code>verification/</code>. A pilot needs its own approved setup. The client controls the preview and test inbox.</p>
   </section>
   <section id="os">
     <h2>How the company OS fits</h2>
-    <p>The operating system coordinates work. The release check uses defined tests and separate credentials. A generated answer, task status or merge cannot establish delivery. The pilot uses no model to make the acceptance decision.</p>
+    <p>The OS tracks work. A release check has its own tests and keys. An AI reply, a closed task or a merge cannot prove that a form reached the inbox. No model signs off on a pilot.</p>
     <details><summary>Which roles exist?</summary>
-      <p>The full local runner defines 13 roles. They cover QA, knowledge, CEO, CTO, backend, frontend, code review, DevOps, marketing, sales, customer success, HR and finance. This is the development roster. No agent seats or payroll savings are included in a pilot.</p>
+      <p>The full local runner has 13 roles. Two roles cover CEO and CTO work. Technical roles cover QA, knowledge, backend, frontend, code review and DevOps. The rest cover marketing, sales, customer success, HR and finance. The pilot does not include agent seats or promise payroll savings.</p>
     </details>
     <details><summary>What runs in the cloud?</summary>
-      <p>The main project uses Cloudflare Workers for API and scheduled tasks, D1 for structured state, KV and Vectorize for storage, and a container for code checks. Scheduled work and the local runner have separate availability. Local work pauses when the host sleeps.</p>
-      <p><code>make dev</code> launches a configured runner and can cause external actions. An operator has to review infrastructure, migrations, access, costs, integrations and approval settings before use. Start with <code>make demo</code>.</p>
+      <p>Cloudflare Workers run the API and timed tasks. D1, KV and Vectorize store data. A container runs code checks. When the host sleeps, local work pauses. Cloud tasks run on their own schedule.</p>
+      <p>Start with <code>make demo</code>. The <code>make dev</code> command starts the full runner. It can act on live services. First review the hosting setup, data changes, access, costs, linked accounts and approval rules.</p>
     </details>
     <details><summary>Who controls access?</summary>
-      <p>The dashboard is owner-operated. A login alone does not authorize operational data or changes. In the pilot, the agency approves scope, writes, deployment and the final decision. A supervisor stops on unexpected side effects. No production form submission, publishing, spending or sending is part of the review.</p>
+      <p>The owner runs the dashboard. A login alone grants no right to view work data or make changes. In the pilot, the agency approves the scope, writes, deployment and final decision. A supervisor stops the test if it has side effects. The review sends no live forms or messages. It makes no purchases or public posts.</p>
     </details>
   </section>
   <section id="connectors">
     <h2>What can a connector prove?</h2>
-    <p>The company OS lists 45 integration identifiers. The pilot uses a separate test inbox. No provider integration is included in the offer.</p>
+    <p>The OS lists 45 connectors. The pilot uses a separate test inbox. Connections to these services fall outside the pilot.</p>
     <details><summary>Read checks implemented for 40 connectors</summary>
-    <ul><li><code>ayrshare</code> · Linked accounts</li><li><code>beehiiv</code> · Publication identifier</li><li><code>bluesky</code> · Public profile only</li><li><code>brevo</code> · Account details</li><li><code>buffer</code> · Organization access</li><li><code>devto</code> · Account profile</li><li><code>discord</code> · Webhook identifier</li><li><code>facebook</code> · Page identifier</li><li><code>ghost</code> · Integration access to post metadata</li><li><code>github</code> · Account profile</li><li><code>gitlab</code> · Account profile</li><li><code>gmb</code> · Direct location identifier</li><li><code>hashnode</code> · Developer API account</li><li><code>instagram</code> · Business profile identifier</li><li><code>lemmy</code> · Public profile only</li><li><code>letmepost</code> · Configured accounts</li><li><code>line</code> · Bot identity</li><li><code>linkedin</code> · Member identity with OpenID Connect</li><li><code>listmonk</code> · Configured mailing list</li><li><code>mastodon</code> · Account identity on supported instances</li><li><code>matrix</code> · Account identity on Matrix.org</li><li><code>mattermost</code> · Service availability only</li><li><code>meta</code> · Ad account identifier</li><li><code>pinterest</code> · Board identifier</li><li><code>postiz</code> · Configured integrations</li><li><code>signwell</code> · Account identity</li><li><code>slack</code> · Bot identity</li><li><code>snapchat</code> · Public Profile with approved access</li><li><code>telegram</code> · Bot identity</li><li><code>threads</code> · Profile identifier</li><li><code>tiktok</code> · User identity with basic permission</li><li><code>tumblr</code> · Account and blog membership</li><li><code>twilio</code> · Active account</li><li><code>viber</code> · Bot account information</li><li><code>vk</code> · Account identity</li><li><code>whatsapp</code> · Phone number identifier</li><li><code>wordpress</code> · Current author on the company installation</li><li><code>x</code> · Account identity via OAuth 1 or OAuth 2</li><li><code>youtube</code> · Channel with read permission</li><li><code>zulip</code> · Bot identity</li></ul>
-    <p>Availability depends on the account type, permissions, configured host and credential format. The owner dashboard separates authenticated reads from public profiles and service availability. A read cannot prove that a message, purchase or record reached a destination.</p></details>
+    <ul><li><code>ayrshare</code> · Linked accounts.</li><li><code>beehiiv</code> · Publication identifier.</li><li><code>bluesky</code> · Public profile only.</li><li><code>brevo</code> · Account details.</li><li><code>buffer</code> · Organization access.</li><li><code>devto</code> · Account profile.</li><li><code>discord</code> · Webhook identifier.</li><li><code>facebook</code> · Page identifier.</li><li><code>ghost</code> · Integration access to post metadata.</li><li><code>github</code> · Account profile.</li><li><code>gitlab</code> · Account profile.</li><li><code>gmb</code> · Direct location identifier.</li><li><code>hashnode</code> · Developer API account.</li><li><code>instagram</code> · Business profile identifier.</li><li><code>lemmy</code> · Public profile only.</li><li><code>letmepost</code> · Configured accounts.</li><li><code>line</code> · Bot identity.</li><li><code>linkedin</code> · Member identity with OpenID Connect.</li><li><code>listmonk</code> · Configured mailing list.</li><li><code>mastodon</code> · Account identity on supported instances.</li><li><code>matrix</code> · Account identity on Matrix.org.</li><li><code>mattermost</code> · Service availability only.</li><li><code>meta</code> · Ad account identifier.</li><li><code>pinterest</code> · Board identifier.</li><li><code>postiz</code> · Configured integrations.</li><li><code>signwell</code> · Account identity.</li><li><code>slack</code> · Bot identity.</li><li><code>snapchat</code> · Public Profile with approved access.</li><li><code>telegram</code> · Bot identity.</li><li><code>threads</code> · Profile identifier.</li><li><code>tiktok</code> · User identity with basic permission.</li><li><code>tumblr</code> · Account and blog membership.</li><li><code>twilio</code> · Active account.</li><li><code>viber</code> · Bot account information.</li><li><code>vk</code> · Account identity.</li><li><code>whatsapp</code> · Phone number identifier.</li><li><code>wordpress</code> · Current author on the company installation.</li><li><code>x</code> · Account identity via OAuth 1 or OAuth 2.</li><li><code>youtube</code> · Channel with read permission.</li><li><code>zulip</code> · Bot identity.</li></ul>
+    <p>What you can read depends on the account, host, keys and access rights. The owner dashboard shows when a service accepts your key. A public profile or a page that loads tells you less. No read check proves where a message, purchase or record went.</p></details>
     <details><summary>5 connectors without a read check here</summary>
     <p><code>medium</code> · <code>nostr</code> · <code>reddit</code> · <code>teams</code> · <code>webhook</code></p>
-    <p>Connection state and delivery remain unknown in this catalogue. These identifiers cannot establish account access or consent.</p></details>
-    <p><a href="/connectors.json">Download the connector catalogue</a>. Public status is unknown for every installation. Operational data stays private.</p>
+    <p>This list gives no proof of account access, consent or delivery.</p></details>
+    <p><a href="/connectors.json">Download the connector catalogue</a>. It lists what the code can check. Each account’s status stays private.</p>
   </section>
   <section id="interfaces">
     <h2>APIs and tools</h2>
-    <p><a href="/sample.json">Download the synthetic result</a>. It includes the blocker, retest and an example of an unknown outcome. Private pilot records are separate from the public tools.</p>
+    <p><a href="/sample.json">Download a test result</a>. See why the first run failed and the retest passed. It also shows when to leave the call open. Private pilot records stay out of the public tools.</p>
     <h3>Accessibility Checker</h3>
     <p><a href="https://checker.lazynext.com/openapi.json">REST schema</a> · <a href="https://checker.lazynext.com/rules">Rule catalog</a> · <a href="https://checker.lazynext.com/.well-known/agent.json">Agent card</a> · <a href="https://checker.lazynext.com/llms.txt">Tool notes</a></p>
-    <p>REST, MCP at <code>/mcp</code> and A2A at <code>/a2a</code> share the free allowance of three URL scans per IP per UTC day. Automated results require human review. Use authorized, non-sensitive public material only.</p>
+    <p>You get three free URL scans per IP per UTC day. REST, MCP at <code>/mcp</code> and A2A at <code>/a2a</code> share this limit. Only scan public pages you have permission to test. Keep private data out. Have a person review the results.</p>
     <h3>AI Slop Checker</h3>
-    <p><a href="https://slop.lazynext.com/">Local checker</a> · <a href="https://slop.lazynext.com/openapi.json">HTTP schema</a> · <a href="https://www.npmjs.com/package/@lazynext/ai-slop-checker">npm package</a></p>
+    <p><a href="https://slop.lazynext.com/">Web checker</a> · <a href="https://slop.lazynext.com/openapi.json">HTTP schema</a> · <a href="https://www.npmjs.com/package/@lazynext/ai-slop-checker">npm package</a></p>
+    <p>On <code>slop.lazynext.com</code>, use <code>POST /scan-project</code> with a JSON body. Give each file a relative name and its text. The hosted API takes up to 25 files, 32 KiB per file and 128 KiB in total. Keep secrets out. To scan a folder on disk, run the tool on your own machine.</p>
+    <pre tabindex="0" role="region" aria-label="Example project request body"><code>{"files":[{"name":"intro.md","text":"Try the form."}]}</code></pre>
     <h3>Company platform</h3>
-    <p>The <a href="https://ai-company.lazynext.com/api/v1/openapi.json">company API reference</a> lists public, scoped and operator endpoints. Each deployment needs its own approval and credentials. An endpoint appearing in the catalog does not grant access.</p>
+    <p>The <a href="https://ai-company.lazynext.com/api/v1/openapi.json">company API reference</a> lists public routes, routes with a set scope and routes for the operator. A listing grants no access. Each deployment needs its own keys and approval.</p>
   </section>
 </div>
 </main>

@@ -127,6 +127,16 @@ def check(images: Path | None = None):
                         assert "different test list" in detail.inner_text()
                         if images and width in [390,1440]:
                             page.locator(".routing").screenshot(path=images / f"receipt-{width}.png")
+                elif path == "docs":
+                    panels = page.locator("#connectors details")
+                    assert panels.count() == 2
+                    for panel in panels.all():
+                        panel.locator("summary").focus()
+                        page.keyboard.press("Enter")
+                        assert panel.evaluate("el => el.open")
+                    assert page.locator("#connectors details code:visible").count() == 45
+                    if page.evaluate("document.documentElement.scrollWidth>window.innerWidth+1"):
+                        failures.append((width, path, "open connector list overflow"))
                 elif path == "pilot":
                     assert "0 of 4" in page.locator("#fit").inner_text()
                     boxes = page.get_by_role("checkbox")

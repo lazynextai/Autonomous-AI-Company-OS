@@ -81,6 +81,29 @@ test('opaque status and commits cannot be presented as verified uptime or deploy
   assert.match(status,/redirect:'error'/);
 });
 
+test("the published example works with the hosted project scanner and matches its limits", async () => {
+  const {inlineProject, filesSchema} = await import("../../ai-slop-checker/api/inline-project.js");
+  const doc = get("docs.html");
+  assert.ok(doc.includes("<code>POST /scan-project</code>"));
+  assert.ok(doc.includes(`up to ${filesSchema.maxItems} files`));
+  const {items: {properties: {text}}} = filesSchema;
+  assert.ok(doc.includes(`${text.maxLength / 1024} KiB per file`));
+  assert.ok(doc.includes("128 KiB in total"));
+  const files = Array.from({length: 4}, (_, index) => ({
+    name: `part-${index}.md`, text: "word".padEnd(text.maxLength, " "),
+  }));
+  assert.equal(inlineProject({files}).files.length, files.length);
+  assert.throws(() => inlineProject({files: [...files, {name: "more.md", text: "x"}]}),
+    {status: 413});
+  const example = doc.match(/aria-label="Example project request body"><code>([^<]+)<\/code>/);
+  assert.ok(example);
+  const body = JSON.parse(example[1]);
+  const result = inlineProject(body);
+  assert.equal(result.files.length, 1);
+  assert.equal(result.files[0].file, body.files[0].name);
+  assert.ok(result.files[0].report);
+});
+
 test("connector catalogue distinguishes available read checks from actual proof", () => {
   const data=JSON.parse(get("connectors.json"));
   assert.deepEqual(data,connectorCatalogue());
