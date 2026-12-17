@@ -103,6 +103,10 @@ worker-deploy:
 db-backup:
 	@bash scripts/db_backup.sh
 
+.PHONY: storage-check
+storage-check:
+	@$(PY) scripts/check_storage_privacy.py
+
 dev:
 	PYTHONPATH=. $(PY) scripts/run_agents.py
 

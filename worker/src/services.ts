@@ -3090,13 +3090,14 @@ async function callConnector(
       // first line/sentence so a bare {text} dispatch passes validation.
       const title = (text.split(/\r?\n|\.\s+/)[0] || text).slice(0, 120) || text.slice(0, 80);
       const titleful = new Set(["wordpress", "devto", "hashnode", "medium", "ghost", "blogger", "dribbble", "skool"]);
-      // Providers whose DTO demands >=1 image (dribbble shots, instagram,
-      // pinterest pins) — a bare-text fan-out would 400 the whole batch, so
-      // they get a Lazynext brand OG uploaded to Postiz media once
-      // (postiz.lazynext.com/api/public/v1/upload). Dribbble additionally
-      // enforces 400x300 or 800x600 px — this is the 800x600 render.
+      // This is a public site asset. Its stable UUID identifies the canonical
+      // asset URL independently of a particular storage provider.
       const mediaful = new Set(["dribbble", "instagram", "pinterest"]);
-      const brandMedia = [{ id: "83e5ad01-23be-4fa7-8d44-7f97f57a7df4", path: "https://pub-85d2f516d25842e99608c7f8b194ba38.r2.dev/f4dHvL66ZV.png" }];
+      const brandMedia = [{
+        id: "c3a2118d-db76-5e5e-bb24-5042a7123c48",
+        path: "https://lazynext.com/lazynext-card.png",
+        alt: "Lazynext logo and website address, lazynext.com",
+      }];
       return connPost(`${base}/public/v1/posts`, {
         method: "POST",
         headers: { authorization: key, "content-type": "application/json" },
@@ -3603,24 +3604,32 @@ export async function dispatchScheduledPosts(env: Env): Promise<{ posted: number
 // when publishing an image_url post, so the route sits in front of the
 // bearer gate in index.ts like /oauth and /widget.js.
 export async function handleMediaServe(req: Request, env: Env, path: string): Promise<Response> {
-  const m = path.match(/^\/media\/([0-9a-f-]{36})$/);
+  const m = path.match(/^\/media\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/);
   if (!m || (req.method !== "GET" && req.method !== "HEAD"))
     return json({ error: "not found" }, 404);
   const metaRaw = await env.EPHEMERAL.get(`media:${m[1]}:meta`);
-  let bytes: ArrayBuffer | null = null;
-  const obj = await env.MEDIA?.get(`media/${m[1]}`);
-  if (obj) bytes = await obj.arrayBuffer();
-  if (!bytes || !bytes.byteLength)
-    bytes = await env.EPHEMERAL.get(`media:${m[1]}`, "arrayBuffer");
-  if (!metaRaw || !bytes || !bytes.byteLength) return json({ error: "not found" }, 404);
-  let meta: { name?: string; type?: string } = {};
+  if (!metaRaw) return json({ error: "not found" }, 404);
+  let meta: { name?: string; type?: string; size?: number; store?: string };
   try {
-    meta = JSON.parse(metaRaw) as { name?: string; type?: string };
-  } catch {}
+    meta = JSON.parse(metaRaw);
+  } catch {
+    return json({ error: "not found" }, 404);
+  }
+  // The upload metadata determines eligibility and backend. Never promote
+  // an orphaned blob or silently serve a different copy from another store.
+  if (!meta?.type || (!MEDIA_TYPES_IMG.has(meta.type) && !MEDIA_TYPES_VIDEO.has(meta.type))
+      || (meta.store !== undefined && meta.store !== "kv" && meta.store !== "r2"))
+    return json({ error: "not found" }, 404);
+  const obj = meta.store === "kv" ? null : await env.MEDIA?.get(`media/${m[1]}`);
+  const bytes = obj ? await obj.arrayBuffer()
+    : meta.store === "r2" ? null : await env.EPHEMERAL.get(`media:${m[1]}`, "arrayBuffer");
+  if (!bytes?.byteLength || (meta.size !== undefined && meta.size !== bytes.byteLength))
+    return json({ error: "not found" }, 404);
   const safeName = String(meta.name ?? "media").replace(/[^\w. -]/g, "_").slice(0, 120);
-  return new Response(bytes, {
+  return new Response(req.method === "HEAD" ? null : bytes, {
     headers: {
-      "content-type": meta.type ?? "application/octet-stream",
+      "content-type": meta.type,
+      "x-content-type-options": "nosniff",
       "content-length": String(bytes.byteLength),
       "content-disposition": `inline; filename="${safeName}"`,
       "cache-control": "public, max-age=31536000, immutable",
