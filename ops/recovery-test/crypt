@@ -79,6 +79,10 @@ sleep 1
 for file in /tmp/objects/*; do
   [[ $(head -c 6 "$file") == RCLONE && $file != *latest* && $file != *pg-* ]]
 done
+# The metadata-only history check distinguishes the rolling name from dated
+# names by the encrypted lengths. Detect a crypt format change in the drill.
+[[ $(find /tmp/objects -type f | grep -Ec '/[0-9a-v]{26}$') == 1 ]]
+[[ $(find /tmp/objects -type f | grep -Ec '/[0-9a-v]{52}$') -ge 2 ]]
 ctl stop -m fast
 mv "$base/pg" "$base/original"
 mkdir "$base/pg"
