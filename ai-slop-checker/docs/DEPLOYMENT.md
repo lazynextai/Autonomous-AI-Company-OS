@@ -9,7 +9,7 @@ Two surfaces exist:
 | Surface | Entry | Use |
 |---|---|---|
 | Local/container API | `node api/server.js` | primary; full surface incl. `POST /scan-project` (local filesystem), URL scans |
-| Cloudflare Worker | `api/worker-module.mjs` (ESM wrapper over `api/worker.js`) | edge mirror; same HTTP contract, no local filesystem (`/scan-project` → 400) |
+| Cloudflare Worker | `api/worker-module.mjs` (ESM wrapper over `api/worker.js`) | `/scan-project` and `/judge` accept supplied files. Local paths are disabled. |
 
 ## 1. Docker (container API)
 
@@ -54,7 +54,7 @@ wrapper, because workerd only registers event handlers from a module
 worker's `export default { fetch }` and a pure-CJS `module.exports` bundle
 is rejected at deploy with code 10021 (`§0.1`). The Worker mirrors the
 full route set: `/`, `/health`, `/rules`, `/scan` (with `rules_url`),
-`/scan-project` (400 — no filesystem), `/mcp`, `/a2a`, `/a2a/tasks/:id`,
+`/scan-project` (supplied files), `/judge`, `/render-scan`, `/mcp`, `/a2a`, `/a2a/tasks/:id`,
 `/.well-known/agent.json`, `/widget.js`, `/openapi.json`, `/llms.txt`,
 `/robots.txt`, `/sitemap.xml`.
 
@@ -93,7 +93,8 @@ editing the file (`§0.6`). If you ever add a secret-bearing feature, use
 - `POST /scan {"text":"We must leverage this."}` → 200, `w-leverage` in matches
 - `POST /mcp` initialize → 200 JSON-RPC handshake
 - `GET /.well-known/agent.json` → 200 agent card
-- `POST /scan-project` → **400 on the Worker** (expected), 200 on the container
+- Send `{"files":[{"name":"copy.md","text":"A sample paragraph."}]}` to `POST /scan-project`. Confirm a 200 response and one file scanned. A `dir` request must still return 400 on the Worker.
+- Send the same input through `POST /judge` and the MCP tools `scan_project` and `judge`. Check that each report covers one file.
 - `GET /robots.txt` and `GET /sitemap.xml` → 200 (asset-backed discovery files;
   the sitemap is declared in `robots.txt`)
 

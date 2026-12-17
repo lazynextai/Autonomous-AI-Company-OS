@@ -283,3 +283,24 @@ test("ruleManifest and serviceDescriptor are self-consistent", () => {
   assert.equal(manifest.count, corpus.patterns.length);
   assert.equal(manifest.categories.length, corpus.categories.length);
 });
+test("local Node serves the same file project over REST and MCP without a directory walk", async () => {
+  const data = { files: [{ name: "intro.md", text: "We seamlessly unlock new opportunities." }], profile: "strict" };
+  const {status, body} = await post("/scan-project", data);
+  assert.equal(status, 200);
+  assert.equal(body.summary.filesScanned, 1);
+  assert.equal(body.summary.profile, "strict");
+  assert.equal(body.root, "inline");
+  const rpc = await post("/mcp", {jsonrpc:"2.0", id:42, method:"tools/call",
+    params:{name:"scan_project", arguments:data}});
+  assert.deepEqual(rpc.body.result.structuredContent,body);
+  assert.equal((await post("/scan-project",{ ...data, dir:"." })).status,400);
+  assert.equal((await post("/scan-project",{ files:[{name:"x.md",text:"é".repeat(500001)}] })).status,413);
+});
+
+test("local judge accepts supplied files and rejects mixed inputs", async () => {
+  const data = { files: [{ name: "copy.md", text: "The receipt arrived." }] };
+  const {status, body} = await post("/judge", data);
+  assert.equal(status, 200);
+  assert.deepEqual(body.input,{type:"project",dir:"inline",filesScanned:1});
+  assert.equal((await post("/judge",{...data, project:"."})).status,400);
+});
