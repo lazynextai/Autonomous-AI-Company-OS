@@ -485,6 +485,17 @@ function judgeReport(input, options = {}) {
     inputDesc = { type: "project", dir: project, filesScanned: raw.summary.filesScanned };
   }
 
+  return reviewScan(raw, inputDesc, mode, { text, html });
+}
+
+// The server calls this with a report it computed from supplied files.
+// The public API never accepts a client-provided verdict or scan report.
+function judgeScannedProject(raw, mode) {
+  return reviewScan(raw, { type: "project", dir: "inline", filesScanned: raw.summary.filesScanned },
+    resolveJudgeMode(mode));
+}
+
+function reviewScan(raw, inputDesc, mode, source = {}) {
   const scan = scanView(raw);
   const matches = scan.matches;
   const copyTells = matches.filter(isCopyMatch).length;
@@ -528,7 +539,7 @@ function judgeReport(input, options = {}) {
     }
   }
 
-  const softTells = scoreInput({ text, html });
+  const softTells = scoreInput(source);
 
   const summary = {
     verdict,
@@ -648,6 +659,7 @@ function formatJudge(r) {
 
 module.exports = {
   judgeReport,
+  judgeScannedProject,
   formatJudge,
   formatJudgeLines,
   resolveJudgeMode,

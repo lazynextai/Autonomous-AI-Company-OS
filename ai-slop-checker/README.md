@@ -267,8 +267,8 @@ const hiEsMerged = loadRules("data/rules.hi.js,data/rules.es.js"); // Hindi + Sp
 | `/health` | GET | none | liveness probe |
 | `/rules` | GET | none | full pattern corpus manifest (279 rules, list-rules style) |
 | `/scan` | POST | `{text}` · `{html}` · `{url}` · `{rules_url?}` · `{profile?}` | scan report; `{rewrite:true}` for text adds safe rewrites; `rules_url` (http(s) JSON, 10s timeout) deep-merges external rules; `profile` (`"default"|"strict"|"lenient"`) selects the severity threshold |
-| `/judge` | POST | `{text}` · `{html}` · `{project}` | judgement checklist: 5-question review (with machine signals), craft-floor gate, refusal scaffolds, machine `PASS`\|`REVIEW`\|`REFUSE` verdict (`project` = local directory path; not on Workers) |
-| `/scan-project` | POST | `{dir}` · `{topFiles?}` · `{profile?}` | scan a directory tree; pooled report (needs a local filesystem) |
+| `/judge` | POST | `{text}` · `{html}` · `{files}` · `{project}` | judgement checklist: 5-question review (with machine signals), craft-floor gate, refusal scaffolds, machine `PASS`\|`REVIEW`\|`REFUSE` verdict (`project` = local directory path; not on Workers) |
+| `/scan-project` | POST | `{files, topFiles?, profile?}` | Scores supplied files. A local Node server also accepts `dir` in place of `files`. |
 | `/render-scan` | POST | `{snapshot}` · `{url}` · `{profile?}` | rendered-tier r-* checks over a computed snapshot (pure, no browser); `{url}` collects first and needs the optional playwright collector (501 when absent) |
 | `/mcp` | POST | JSON-RPC 2.0 | MCP: `initialize`/`ping`/`tools/list`/`tools/call`, with tools `list_rules`, `scan_text`, `scan_html`, `scan_project`, `scan_render`, `rewrite_text`, `judge`; GET is 405 (no SSE) |
 | `/a2a` | POST | JSON-RPC 2.0 | lightweight A2A: `message/send`, `tasks/send`, `tasks/get`; task id == request id |
@@ -277,6 +277,35 @@ const hiEsMerged = loadRules("data/rules.hi.js,data/rules.es.js"); // Hindi + Sp
 | `/widget.js` | GET | none | embeddable shadow-DOM widget (runs the engine in-browser) |
 | `/openapi.json` | GET | none | OpenAPI 3.1 contract for every route |
 | `/llms.txt` | GET | none | LLM discovery file |
+
+### Review supplied files
+
+Send a JSON object to `POST /scan-project` or pass the same object as
+the arguments of the `scan_project` MCP tool.
+
+```json
+{
+  "files": [
+    { "name": "intro.md", "text": "The preview records one receipt for each width." },
+    { "name": "pages/signup.html", "text": "<h1>Join the preview</h1>" }
+  ],
+  "profile": "strict",
+  "topFiles": 5
+}
+```
+
+To review the same project, supply the `files` array and an optional `mode` to
+`POST /judge` or the `judge` MCP tool. The server calculates findings from the
+supplied text before reviewing them.
+
+Use unique relative labels and the full text of each file. The hosted
+endpoint analyzes up to 25 files with a maximum of 32 KiB per file and
+128 KiB combined, measured as UTF-8. It never opens a supplied path or
+fetches a file URL. The report can contain matched excerpts. Remove secrets
+and private customer information before submitting files.
+
+Use the local Node server with `{"dir":"./src"}` to review a directory
+without uploading it.
 
 `{url}` scans fetch the target with a 10-second timeout (AbortSignal) and a
 branded User-Agent; unreachable/unsupported targets return a clear `502`.

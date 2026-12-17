@@ -23,6 +23,7 @@ const path = require("node:path");
 const { URL } = require("node:url");
 
 const { scanText, scanHtml, extractText } = require("../src/scanner.js");
+const { inlineProject, inlineJudge, projectFailure } = require("./inline-project.js");
 const { scanProject } = require("../src/project-scanner.js");
 const { rewriteText } = require("../src/rewriter.js");
 const { loadRules } = require("../src/rules-loader.js");
@@ -54,15 +55,21 @@ function notFound(res) {
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
-    let data = "";
+    const chunks = [];
+    let size = 0;
     req.on("data", (chunk) => {
-      data += chunk;
-      if (data.length > MAX_BODY_BYTES) {
+      if (size > MAX_BODY_BYTES) return;
+      size += chunk.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        chunks.length = 0;
         reject(new Error("body too large (limit 1MB)"));
-        req.destroy();
+        return;
       }
+      chunks.push(chunk);
     });
-    req.on("end", () => resolve(data));
+    req.on("end", () => {
+      if (size <= MAX_BODY_BYTES) resolve(Buffer.concat(chunks).toString("utf8"));
+    });
     req.on("error", reject);
   });
 }
@@ -163,20 +170,22 @@ function serviceDescriptor() {
         body: {
           text: "plain text to judge",
           html: "HTML document to judge",
+          files: "supplied files with relative names and text",
           project: "directory path to judge (local filesystem)",
           mode: 'optional review stance: "audit" | "critique" | "craft-floor" | "polish" | "harden" | "distill"',
         },
-        note: "exactly one of text | html | project. Returns the 5-question review, craft-floor gate, refusal scaffolds, and a machine-computed PASS | REVIEW | REFUSE verdict. mode re-orders the checklist and re-weights objections; the detection is identical in every stance.",
+        note: "exactly one of text | html | files | project. Returns the 5-question review, craft-floor gate, refusal scaffolds, and a machine-computed PASS | REVIEW | REFUSE verdict. mode re-orders the checklist and re-weights objections; the detection is identical in every stance.",
       },
       projectScan: {
         method: "POST",
         path: "/scan-project",
         body: {
-          dir: "path to a directory tree (prose/markup/styles/code) to scan",
+          files: [{ name: "README.md", text: "Example copy." }],
+          dir: "local directory instead of supplied files",
           topFiles: "optional integer: how many top files to report (default 10)",
           profile: 'optional severity profile: "default" | "strict" | "lenient"',
         },
-        note: "local filesystem access; not available on the Cloudflare Workers entry",
+        note: "Provide either files or a local dir. Directory access is only available on Node.",
       },
       renderScan: {
         method: "POST",
@@ -347,7 +356,15 @@ async function handleJudge(req, res) {
     return json(res, 400, { error: "invalid JSON body" });
   }
 
-  const { text, html, project, mode } = body;
+  if (body && Object.hasOwn(body, "files")) {
+    try {
+      return json(res, 200, inlineJudge(body));
+    } catch (err) {
+      const failure = projectFailure(err);
+      return json(res, failure.status, { error: failure.error });
+    }
+  }
+  const { text, html, project, mode } = body ?? {};
   const kinds = [text !== undefined, html !== undefined, project !== undefined].filter(Boolean).length;
   if (kinds === 0) {
     return json(res, 400, { error: "provide one of: text, html, project" });
@@ -390,7 +407,15 @@ async function handleScanProject(req, res) {
   } catch {
     return json(res, 400, { error: "invalid JSON body" });
   }
-  const { dir, topFiles, profile } = body;
+  if (body && typeof body === "object" && Object.hasOwn(body, "files")) {
+    try {
+      return json(res, 200, inlineProject(body));
+    } catch (err) {
+      const failure = projectFailure(err);
+      return json(res, failure.status, { error: failure.error });
+    }
+  }
+  const { dir, topFiles, profile } = body ?? {};
   if (typeof dir !== "string" || dir.length === 0) {
     return json(res, 400, { error: "provide a directory path in 'dir'" });
   }
@@ -492,6 +517,8 @@ function enginesForServer() {
     version,
     scanText,
     scanHtml,
+    inlineProject,
+    inlineJudge,
     scanProject: (dir, opts) => scanProject(dir, opts),
     rewriteText,
     ruleManifest,
@@ -637,7 +664,7 @@ if (require.main === module) {
     console.log(`  GET  /rules                  pattern corpus manifest`);
     console.log(`  POST /scan                   { text | html | url | rules_url }`);
     console.log(`  POST /judge                  { text | html | project } (judgement checklist)`);
-    console.log(`  POST /scan-project           { dir, topFiles } (local filesystem)`);
+    console.log(`  POST /scan-project           { files | dir, topFiles }`);
     console.log(`  POST /render-scan           { snapshot | url } (rendered-tier checks; url needs playwright)`);
     console.log(`  POST /mcp                    JSON-RPC 2.0 (initialize/tools/list/tools/call)`);
     console.log(`  POST /a2a                    JSON-RPC 2.0 (message/send, tasks/send, tasks/get)`);

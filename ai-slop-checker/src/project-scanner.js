@@ -28,9 +28,8 @@
 const { nodeFs, nodePath } = require("./node-bridge.js");
 
 // Node-only modules — see src/node-bridge.js: null on the Workers edge, the
-// real node:fs / node:path under Node. project-scanner is a
-// local-filesystem feature (POST /scan-project and project judge both
-// short-circuit on the Worker), so on the edge these are never exercised.
+// real node:fs / node:path under Node. Only the Node entry can walk a
+// directory. Inline projects use the same scoring without touching fs or path.
 const fs = nodeFs();
 const path = nodePath();
 
@@ -141,7 +140,10 @@ function scanFile(file, engine, profile) {
     return { file: file.rel, kind: file.kind, error: err.message };
   }
   if (isBinary(buf)) return { file: file.rel, kind: file.kind, skipped: "binary" };
-  const raw = buf.toString("utf8");
+  return scanSource(file, buf.toString("utf8"), engine, profile);
+}
+
+function scanSource(file, raw, engine, profile) {
   const scanOpts = profile !== undefined ? { profile } : undefined;
 
   try {
@@ -173,17 +175,26 @@ function scanProject(rootDir, opts = {}) {
   const engine = opts.engine || BUILTIN_ENGINE;
   const profile = opts.profile !== undefined && opts.profile !== null ? opts.profile : undefined;
   const files = walk(root, maxFiles);
-  const scanned = [];
+  return projectReport(files.map(file => scanFile(file, engine, profile)), root, engine, opts);
+}
 
-  for (const file of files) {
-    const out = scanFile(file, engine, profile);
+// Input validation belongs at the API boundary. Here a name is only a label.
+// No paths are resolved and no supplied content is executed.
+function scanProjectFiles(items, opts = {}) {
+  const entries = items.map(item =>
+    scanSource({ rel: item.name, kind: item.kind }, item.text, BUILTIN_ENGINE, opts.profile));
+  return projectReport(entries, "inline", BUILTIN_ENGINE, opts);
+}
+
+function projectReport(scanned, root, engine, opts) {
+  const profile = opts.profile;
+  for (const out of scanned) {
     if (out.report) {
       out.score = out.report.score;
       out.points = out.report.totalPoints;
       out.matches = out.report.matches.length;
       out.verdict = out.report.verdict;
     }
-    scanned.push(out);
   }
 
   // Aggregate: pool every pattern hit's points the same way the single-file
@@ -291,4 +302,4 @@ function scanProject(rootDir, opts = {}) {
   };
 }
 
-module.exports = { scanProject, kindFor, walk, SKIP_DIRS };
+module.exports = { scanProject, scanProjectFiles, kindFor, walk, SKIP_DIRS };

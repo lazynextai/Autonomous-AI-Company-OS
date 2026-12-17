@@ -3,7 +3,7 @@
  * Workers-entry tests: api/worker.js must mirror the same HTTP contract as
  * the Node server for the routes that work on the edge (/scan with
  * rules_url, MCP, A2A replay, agent card, widget, openapi, llms), and
- * return the documented 400 for /scan-project. Uses the Workers Request/
+ * reject directory paths for /scan-project. Uses the Workers Request/
  * Response API directly — no network.
  */
 

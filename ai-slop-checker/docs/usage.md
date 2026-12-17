@@ -93,8 +93,8 @@ web checker; otherwise it returns the JSON service descriptor.
 | `/scan` | POST | `{…, rules_url}` | Deep-merge an http(s) JSON rules file before scanning (JSON only) |
 | `/scan` | POST | `{text, rewrite:true}` | Adds `rewrite: {text, changed, changes[]}` to the report |
 | `/scan` | POST | `{…, profile}` | `"default"`\|`"strict"`\|`"lenient"` severity profile |
-| `/judge` | POST | `{text}` · `{html}` · `{project}` | Judge checklist: 5-question review (with machine signals), craft-floor gate, refusal scaffolds, machine `PASS`\|`REVIEW`\|`REFUSE` verdict (`project` = local directory path; not on Workers) |
-| `/scan-project` | POST | `{dir, topFiles?, profile?}` | Pooled project report `{engine, version, root, files[], summary, topFiles[], categories[]}` |
+| `/judge` | POST | `{text}` · `{html}` · `{files}` · `{project}` | Judge checklist: 5-question review (with machine signals), craft-floor gate, refusal scaffolds, machine `PASS`\|`REVIEW`\|`REFUSE` verdict (`project` = local directory path; not on Workers) |
+| `/scan-project` | POST | `{files, topFiles?, profile?}` | Pooled project report `{engine, version, root, files[], summary, topFiles[], categories[]}` |
 | `/render-scan` | POST | `{snapshot}` · `{url}` | Rendered-tier r-* checks over a computed snapshot (pure) or a collected URL (needs playwright) |
 | `/mcp` | POST | JSON-RPC 2.0 | MCP: `initialize`, `ping`, `tools/list`, `tools/call` (tools below); GET is 405 (no SSE) |
 | `/a2a` | POST | JSON-RPC 2.0 | A2A: `message/send`, `tasks/send`, `tasks/get`; task id == request id |
@@ -179,6 +179,17 @@ node api/cli.js --judge --mode harden --file demo/slop.txt
 
 ### Project report shape (POST /scan-project)
 
+Send `{"files":[{"name":"intro.md","text":"We received one test record."}]}`
+to the REST endpoint or the `scan_project` MCP tool. Names label the files.
+The hosted scanner processes the supplied contents in memory and refuses
+directory paths, remote file URLs, duplicate labels and generated folders.
+The limits are 25 files, 32 KiB per file and 128 KiB total in UTF-8.
+Results can include matching excerpts. Exclude secrets from submissions.
+
+Use the same `files` array with `/judge` or MCP `judge` to review the pooled
+findings. The local Node server also accepts `dir` for `/scan-project` and
+`project` for `/judge`.
+
 ```js
 {
   engine: "lazynext-ai-slop-checker",
@@ -228,10 +239,10 @@ Methods: `initialize` (protocol `2025-03-26`), `ping`, `tools/list`,
 | `list_rules` | none | Full corpus (categories + every rule with id/severity/kind/match/fix) |
 | `scan_text` | `{text, rewrite?, profile?}` | Text scan report |
 | `scan_html` | `{html, profile?}` | HTML scan report (text + design tells) |
-| `scan_project` | `{dir, topFiles?, profile?}` | Pooled project report (needs a local filesystem) |
+| `scan_project` | `{files, topFiles?, profile?}` | Pooled project report. Only the local server also accepts `dir`. |
 | `scan_render` | `{snapshot}` · `{url, profile?}` | Rendered-tier report (pure over a snapshot; URL needs the optional collector) |
 | `rewrite_text` | `{text}` | Conservative safe rewrites `{text, changed, changes[]}` |
-| `judge` | `{text}` · `{html}` · `{dir}` · `{mode?}` | Judge checklist (5-question review + machine signals, craft-floor gate, refusal scaffolds, `PASS`\|`REVIEW`\|`REFUSE` verdict; `dir` needs local filesystem access; `mode` = a review stance) |
+| `judge` | `{text}` · `{html}` · `{files}` · `{dir}` · `{mode?}` | Judge checklist (5-question review + machine signals, craft-floor gate, refusal scaffolds, `PASS`\|`REVIEW`\|`REFUSE` verdict; `dir` needs local filesystem access; `mode` = a review stance) |
 
 ```sh
 curl -s -X POST localhost:8787/mcp -H 'content-type: application/json' \

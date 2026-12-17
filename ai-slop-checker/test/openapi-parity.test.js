@@ -79,8 +79,7 @@ test("worker.js covers the same surface (minus local-only routes)", () => {
   for (const p of ["/health", "/rules", "/scan", "/mcp", "/a2a", "/.well-known/agent.json", "/widget.js"]) {
     assert.ok(workerLiterals.has(p), `worker.js must also handle ${p}`);
   }
-  // scan-project on Workers returns a 400 (local filesystem only) — the
-  // route still exists with a clear message.
+  // The edge accepts supplied files while directory walks stay local.
   assert.ok(workerSrc.includes('pathname === "/scan-project"'));
 });
 

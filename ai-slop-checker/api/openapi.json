@@ -103,7 +103,7 @@
     "/judge": {
       "post": {
         "summary": "Run the judgement checklist over text, HTML, or a directory",
-        "description": "Provide exactly one of text | html | project. Returns the deterministic judge report: the 5-question review (purpose/audience/decision/variety/defaults) with machine-flagged signals, the craft-floor gate (contrast/alignment/text-hierarchy/spacing/no-fake-data/no-decorative-effects) mapped from scanner evidence with human-checkbox items for the non-machineable parts, refusal scaffolds, and a machine-computed PASS | REVIEW | REFUSE verdict computed ONLY from machine-verifiable parts. `mode` selects a named review stance: it re-orders the checklist (which section leads, and the order inside each), re-weights machine objections, and sets the weighted-objection threshold for REVIEW — the underlying detection, the scan score and the machine floor flags are identical in every stance. An unknown mode falls back to the default stance and the report records `mode.fallback: true`. project (directory) requires local filesystem access — not available on the Workers entry.",
+        "description": "Provide exactly one of text, html, files or a local Node project path. Returns the deterministic judge report: the 5-question review (purpose/audience/decision/variety/defaults) with machine-flagged signals, the craft-floor gate (contrast/alignment/text-hierarchy/spacing/no-fake-data/no-decorative-effects) mapped from scanner evidence with human-checkbox items for the non-machineable parts, refusal scaffolds, and a machine-computed PASS | REVIEW | REFUSE verdict computed ONLY from machine-verifiable parts. `mode` selects a named review stance: it re-orders the checklist (which section leads, and the order inside each), re-weights machine objections, and sets the weighted-objection threshold for REVIEW — the underlying detection, the scan score and the machine floor flags are identical in every stance. An unknown mode falls back to the default stance and the report records `mode.fallback: true`. project (directory) requires local filesystem access — not available on the Workers entry.",
         "requestBody": {
           "required": true,
           "content": {
@@ -113,6 +113,7 @@
                 "properties": {
                   "text": { "type": "string", "description": "plain text to judge" },
                   "html": { "type": "string", "description": "HTML document to judge" },
+                  "files": { "$ref": "#/components/schemas/InlineFiles" },
                   "project": { "type": "string", "description": "directory path to judge (local filesystem only)" },
                   "mode": {
                     "type": "string",
@@ -123,6 +124,7 @@
                 "oneOf": [
                   { "required": ["text"] },
                   { "required": ["html"] },
+                  { "required": ["files"] },
                   { "required": ["project"] }
                 ]
               }
@@ -131,6 +133,7 @@
         },
         "responses": {
           "200": { "description": "Judge report", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JudgeReport" } } } },
+          "429": { "description": "Project scan rate limit reached. Retry after the current window." },
           "400": { "$ref": "#/components/responses/BadRequest" },
           "413": { "description": "Request body over the 1MB limit", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         }
@@ -138,17 +141,19 @@
     },
     "/scan-project": {
       "post": {
-        "summary": "Scan a local directory tree (prose/markup/styles/code)",
-        "description": "Local filesystem access only — walks the tree, infers each file's lens, and returns a pooled report with per-file entries, top offending files, and a category breakdown.",
+        "summary": "Scan supplied text files or a local Node directory",
+        "description": "Supply files with relative labels and text. The hosted Worker accepts files only. Directory paths work on the local Node server. The scanner returns a pooled report, per-file results and a category breakdown. Exclude secrets.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["dir"],
+                "oneOf": [{ "required": ["files"] }, { "required": ["dir"] }],
+                "additionalProperties": false,
                 "properties": {
-                  "dir": { "type": "string", "description": "path to a directory" },
+                  "files": { "$ref": "#/components/schemas/InlineFiles" },
+                  "dir": { "type": "string", "description": "Local Node server only. Path to a directory." },
                   "topFiles": { "type": "integer", "minimum": 1, "maximum": 25, "description": "how many top files to report (default 10)" },
                   "profile": { "type": "string", "enum": ["default", "strict", "lenient"], "description": "severity profile (default | strict | lenient)" }
                 }
@@ -158,8 +163,9 @@
         },
         "responses": {
           "200": { "description": "Pooled project report", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProjectReport" } } } },
+          "429": { "description": "Project scan rate limit reached. Retry after the current window." },
           "400": { "$ref": "#/components/responses/BadRequest" },
-          "413": { "description": "Request body over the 1MB limit", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+          "413": { "description": "Project file count, UTF-8 byte size, request size or report size exceeds a limit", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
         }
       }
     },
@@ -614,6 +620,17 @@
           }
         }
       },
+      "InlineFiles": {
+        "type": "array", "minItems": 1, "maxItems": 25,
+        "description": "Up to 32 KiB per file and 128 KiB total in UTF-8. Use unique relative names. Do not submit secrets.",
+        "items": {
+          "type": "object", "required": ["name", "text"], "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 200, "example": "pages/index.html" },
+            "text": { "type": "string", "minLength": 1, "maxLength": 32768 }
+          }
+        }
+      },
       "ProjectReport": {
         "type": "object",
         "required": ["engine", "version", "root", "files", "summary", "topFiles", "categories"],
@@ -650,7 +667,7 @@
               "totalPoints": { "type": "integer" },
               "score": { "type": "integer" },
               "verdict": { "type": "string" },
-              "profile": { "type": "string", "enum": ["strict", "lenient"], "description": "present when a profile recomputed the project" }
+              "profile": { "type": "string", "enum": ["default", "strict", "lenient"], "description": "present when a profile recomputed the project" }
             }
           },
           "topFiles": {

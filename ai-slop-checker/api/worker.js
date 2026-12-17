@@ -22,8 +22,8 @@
  *   GET  /health           liveness
  *   GET  /rules            corpus manifest
  *   POST /scan             { text | html | url | rules_url }
- *   POST /judge            { text | html } (project root: local filesystem only -> 400)
- *   POST /scan-project     -> 400 (local filesystem only)
+ *   POST /judge            { text | html | files } (project root: local filesystem only -> 400)
+ *   POST /scan-project     { files: [{ name, text }], profile?, topFiles? }
  *   POST /mcp              JSON-RPC 2.0 (initialize/ping/tools/list/tools/call)
  *   POST /a2a              JSON-RPC 2.0 (message/send, tasks/send, tasks/get)
  *   GET  /a2a/tasks/:id    replay a task result (Durable Object room when
@@ -39,6 +39,7 @@
  *                          (curated GET/HEAD passthrough to env.ASSETS)
  */
 
+const { inlineProject, inlineJudge, projectFailure } = require("./inline-project.js");
 const { scanText, scanHtml, extractText } = require("../src/scanner.js");
 const { rewriteText } = require("../src/rewriter.js");
 const { loadRules } = require("../src/rules-loader.js");
@@ -93,8 +94,12 @@ function serviceDescriptor() {
       health: { method: "GET", path: "/health" },
       rules: { method: "GET", path: "/rules" },
       scan: { method: "POST", path: "/scan", body: { text: "string", html: "string", url: "http(s) URL", rewrite: "boolean (text only)", rules_url: "http(s) URL to a JSON custom-rules file", profile: '"default" | "strict" | "lenient"' } },
-      judge: { method: "POST", path: "/judge", body: { text: "string", html: "string", project: "directory path (local filesystem only — not available on Workers)" }, note: "exactly one of text | html | project; 5-question review + craft-floor gate + refusal scaffolds + machine PASS | REVIEW | REFUSE verdict" },
-      projectScan: { method: "POST", path: "/scan-project", note: "local filesystem only — not available on Workers; use the local Node server" },
+      judge: { method: "POST", path: "/judge", body: { text: "string", html: "string", files: "supplied files with relative names and text" }, note: "exactly one of text | html | files; 5-question review + craft-floor gate + refusal scaffolds + machine PASS | REVIEW | REFUSE verdict" },
+      projectScan: {
+        method: "POST", path: "/scan-project",
+        body: { files: [{ name: "README.md", text: "Example copy." }], topFiles: 10, profile: "default" },
+        note: "Up to 25 text files, 32 KiB per file, 128 KiB total. Omit secrets. Directory paths are local-only.",
+      },
       renderScan: { method: "POST", path: "/render-scan", body: { snapshot: "computed snapshot object ({elements:[...]}) — pure checks, no browser needed", url: "http(s) URL to collect + check (needs the optional playwright collector)", profile: '"default" | "strict" | "lenient"' }, note: "exactly one of snapshot|url; snapshot runs anywhere, url needs the local collector" },
       mcp: { method: "POST", path: "/mcp", note: "JSON-RPC 2.0 (initialize/ping/tools/list/tools/call); GET is 405 (no SSE)" },
       a2a: { method: "POST", path: "/a2a", note: "JSON-RPC 2.0 (message/send, tasks/send, tasks/get); GET /a2a/tasks/:id replays" },
@@ -345,14 +350,64 @@ async function fetchRemote(urlString, opts = {}) {
   throw new Error("url redirected too many times");
 }
 
-/**
- * Engines object for the JSON-RPC handlers. On Workers, scan_project is
- * unavailable (no local filesystem) and returns a clear tool error; the
- * tool still exists so clients get a clean message instead of a 404.
- */
-function enginesForWorker() {
+// Stop reading at the wire limit, including when a request is streamed
+// without a Content-Length. The project validator separately caps UTF-8 text.
+async function boundedInput(req) {
+  if (Number(req.headers.get("content-length")) > MAX_BODY_BYTES) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let size = 0, raw = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return raw + decoder.decode();
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      raw += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function projectRequest(req, input, score) {
+  if (scanRateLimited(requestClientIp(req))) {
+    return json({ error: "too many scan requests" }, 429, { "Retry-After": "60" });
+  }
+  try {
+    return json(score(input));
+  } catch (err) {
+    const failure = projectFailure(err);
+    return json({ error: failure.error }, failure.status);
+  }
+}
+
+async function handleInlineProject(req) {
+  let input;
+  try {
+    const raw = await boundedInput(req);
+    if (raw === null) return json({ error: "body too large (limit 1 MB)" }, 413);
+    input = JSON.parse(raw);
+  } catch {
+    return json({ error: "invalid JSON body" }, 400);
+  }
+  return projectRequest(req, input, inlineProject);
+}
+
+// The edge entry accepts supplied files and never exposes Node directory walking.
+function enginesForWorker(req) {
+  const limited = score => input => {
+    if (scanRateLimited(requestClientIp(req))) throw new Error("too many scan requests");
+    return score(input);
+  };
   return {
     version,
+    inlineProject: limited(inlineProject),
+    inlineJudge: limited(inlineJudge),
     scanText,
     scanHtml,
     rewriteText,
@@ -478,17 +533,18 @@ async function handleScan(req) {
 async function handleJudge(req) {
   let body = {};
   try {
-    const raw = await req.text();
-    if (raw.length > MAX_BODY_BYTES) return json({ error: "body too large (limit 1MB)" }, 413);
+    const raw = await boundedInput(req);
+    if (raw === null) return json({ error: "body too large (limit 1 MB)" }, 413);
     if (raw) body = JSON.parse(raw);
   } catch {
     return json({ error: "invalid JSON body" }, 400);
   }
 
-  const { text, html, project, mode } = body;
+  if (body && Object.hasOwn(body, "files")) return projectRequest(req, body, inlineJudge);
+  const { text, html, project, mode } = body ?? {};
   const kinds = [text !== undefined, html !== undefined, project !== undefined].filter(Boolean).length;
-  if (kinds === 0) return json({ error: "provide one of: text, html, project" }, 400);
-  if (kinds > 1) return json({ error: "provide exactly one of: text, html, project" }, 400);
+  if (kinds === 0) return json({ error: "provide one of: text, html, files" }, 400);
+  if (kinds > 1) return json({ error: "provide exactly one of: text, html, files" }, 400);
   if (text !== undefined && typeof text !== "string") return json({ error: "text must be a string" }, 400);
   if (html !== undefined && typeof html !== "string") return json({ error: "html must be a string" }, 400);
   if (project !== undefined && (typeof project !== "string" || project.length === 0)) {
@@ -567,7 +623,7 @@ module.exports = {
     if (req.method === "POST" && pathname === "/scan") return handleScan(req);
     if (req.method === "POST" && pathname === "/judge") return handleJudge(req);
     if (req.method === "POST" && pathname === "/scan-project") {
-      return json({ error: "project scan needs local filesystem access — run the local Node server (node api/server.js) instead" }, 400);
+      return handleInlineProject(req);
     }
     if (req.method === "POST" && pathname === "/render-scan") return handleRenderScan(req, env, ctx);
 
@@ -577,9 +633,9 @@ module.exports = {
         return new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "POST required — this endpoint does not offer SSE" } }), { status: 405, headers: { "Content-Type": "application/json", Allow: "POST" } });
       }
       try {
-        const raw = await req.text();
-        if (raw.length > MAX_BODY_BYTES) return json({ error: "body too large (limit 1MB)" }, 413);
-        const out = await agentSurfaces.handleMcpBody(raw, enginesForWorker());
+        const raw = await boundedInput(req);
+        if (raw === null) return json({ error: "body too large (limit 1 MB)" }, 413);
+        const out = await agentSurfaces.handleMcpBody(raw, enginesForWorker(req));
         if (out.body === null) return new Response(null, { status: 202 });
         return json(out.body, out.status);
       } catch (err) {
@@ -593,7 +649,7 @@ module.exports = {
       try {
         const raw = await req.text();
         if (raw.length > MAX_BODY_BYTES) return json({ error: "body too large (limit 1MB)" }, 413);
-        const out = await agentSurfaces.handleA2aBody(raw, enginesForWorker());
+        const out = await agentSurfaces.handleA2aBody(raw, enginesForWorker(req));
         if (out.body === null) return new Response(null, { status: 202 });
         return json(out.body, out.status);
       } catch (err) {

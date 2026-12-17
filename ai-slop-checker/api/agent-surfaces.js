@@ -25,10 +25,11 @@
  *
  * The JSON-RPC logic is engine-agnostic: callers (api/server.js and
  * api/worker.js) inject an `engines` object with the exact handlers they
- * can actually run, so the local server can offer scan_project while the
- * Workers entry returns a clear error for it. Zero dependencies.
+ * can actually run. Both entries can score supplied project files.
+ * Only the Node server offers a local directory walk.
  */
 
+const { filesSchema } = require("./inline-project.js");
 const PROTOCOL_VERSION = "2025-03-26";
 
 const MCP_TOOLS = [
@@ -68,15 +69,16 @@ const MCP_TOOLS = [
   {
     name: "scan_project",
     description:
-      "Scan a local directory tree (prose/markup/styles/code lenses) and return a pooled report: score, top offending files, category breakdown. Local filesystem access only.",
+      "Scan supplied project files for writing and design patterns. Only the local Node server can use dir instead of files.",
     inputSchema: {
       type: "object",
       properties: {
-        dir: { type: "string", description: "path to a directory" },
-        topFiles: { type: "integer", description: "how many top files to report (default 10)" },
+        files: filesSchema,
+        dir: { type: "string", description: "local directory path (Node only)" },
+        topFiles: { type: "integer", minimum: 1, maximum: 25, description: "how many top files to report (default 10)" },
         profile: { type: "string", enum: ["default", "strict", "lenient"], description: "severity profile (default | strict | lenient)" },
       },
-      required: ["dir"],
+      oneOf: [{ required: ["dir"] }, { required: ["files"] }],
     },
   },
   {
@@ -105,12 +107,13 @@ const MCP_TOOLS = [
   {
     name: "judge",
     description:
-      "Run the judgement checklist (--judge) over text, HTML, or a directory: the 5-question review (purpose/audience/decision/variety/defaults) with machine-flagged signals per question, a craft-floor gate (contrast/alignment/text-hierarchy/spacing/no-fake-data/no-decorative-effects) mapped from scanner evidence with human-checkbox items for the non-machineable parts, refusal scaffolds, and a machine-computed PASS | REVIEW | REFUSE verdict computed ONLY from machine-verifiable parts. `mode` picks a named review stance (audit | critique | craft-floor | polish | harden | distill); a stance re-orders the checklist and re-weights objections, never the detection. Same input always gives the same verdict.",
+      "Run the judgement checklist (--judge) over text, HTML, supplied files or a local directory: the 5-question review (purpose/audience/decision/variety/defaults) with machine-flagged signals per question, a craft-floor gate (contrast/alignment/text-hierarchy/spacing/no-fake-data/no-decorative-effects) mapped from scanner evidence with human-checkbox items for the non-machineable parts, refusal scaffolds, and a machine-computed PASS | REVIEW | REFUSE verdict computed ONLY from machine-verifiable parts. `mode` picks a named review stance (audit | critique | craft-floor | polish | harden | distill); a stance re-orders the checklist and re-weights objections, never the detection. Same input always gives the same verdict.",
     inputSchema: {
       type: "object",
       properties: {
         text: { type: "string", description: "plain text to judge" },
         html: { type: "string", description: "HTML document to judge" },
+        files: filesSchema,
         dir: { type: "string", description: "directory path to judge — local filesystem access only" },
         mode: {
           type: "string",
@@ -118,7 +121,7 @@ const MCP_TOOLS = [
           description: "review stance (optional; unknown values fall back to the default stance and the report says so)",
         },
       },
-      oneOf: [{ required: ["text"] }, { required: ["html"] }, { required: ["dir"] }],
+      oneOf: [{ required: ["text"] }, { required: ["html"] }, { required: ["files"] }, { required: ["dir"] }],
     },
   },
 ];
@@ -137,7 +140,7 @@ const AGENT_CARD = {
   skills: [
     { id: "scan_text", name: "Scan text", description: "Detect AI-slop writing tells in plain text and get a deterministic score with fixes.", tags: ["slop", "prose", "editor"] },
     { id: "scan_html", name: "Scan HTML", description: "Detect AI-slop writing and visual design tells in HTML markup.", tags: ["slop", "design", "html"] },
-    { id: "scan_project", name: "Scan project", description: "Scan a whole directory tree for slop in prose, markup, styles, and code.", tags: ["slop", "project", "codebase"] },
+    { id: "scan_project", name: "Scan project", description: "Scan supplied prose, markup, styles and code. The Node server also accepts a local directory.", tags: ["slop", "project", "codebase"] },
     { id: "scan_render", name: "Scan rendered snapshot", description: "Run the rendered-tier design checks (r-*) over a computed snapshot — pure functions, no browser.", tags: ["slop", "design", "render", "a11y"] },
     { id: "rewrite_text", name: "Rewrite text", description: "Apply conservative safe rewrites to a text flagged by the scanner.", tags: ["rewrite", "edit"] },
     { id: "judge", name: "Judge", description: "Run the judgement checklist: 5-question review with machine signals, craft-floor gate, refusal scaffolds, machine PASS|REVIEW|REFUSE verdict.", tags: ["judge", "review", "design"] },
@@ -431,8 +434,21 @@ async function handleMcpMessage(msg, engines) {
       };
     case "ping":
       return { status: 200, body: rpcOk(msg.id, {}) };
-    case "tools/list":
-      return { status: 200, body: rpcOk(msg.id, { tools: MCP_TOOLS }) };
+    case "tools/list": {
+      const tools = engines.scanProject ? MCP_TOOLS : MCP_TOOLS.map(tool => {
+        if (tool.name === "judge") {
+          const { text, html, files, mode } = tool.inputSchema.properties;
+          return { ...tool, inputSchema: { type: "object", additionalProperties: false,
+            properties: { text, html, files, mode },
+            oneOf: [{ required: ["text"] }, { required: ["html"] }, { required: ["files"] }] } };
+        }
+        if (tool.name !== "scan_project") return tool;
+        const { files, topFiles, profile } = tool.inputSchema.properties;
+        return { ...tool, inputSchema: { type: "object", required: ["files"], additionalProperties: false,
+          properties: { files, topFiles, profile } } };
+      });
+      return { status: 200, body: rpcOk(msg.id, { tools }) };
+    }
     case "tools/call": {
       const { name, arguments: args } = msg.params ?? {};
       if (typeof msg.params !== "object" || !msg.params || !name) {
@@ -468,6 +484,10 @@ async function callTool(name, args, engines) {
       return engines.scanHtml(args.html, args.profile !== undefined ? { profile: args.profile } : undefined);
     }
     case "scan_project": {
+      if (Object.hasOwn(args, "files")) {
+        if (!engines.inlineProject) throw new Error("supplied files are unavailable on this entry");
+        return engines.inlineProject(args);
+      }
       if (typeof args.dir !== "string" || args.dir.length === 0) throw new Error("dir must be a non-empty path");
       if (!engines.scanProject) throw new Error("project scan needs local filesystem access — not available on this entry");
       return engines.scanProject(args.dir, {
@@ -488,6 +508,10 @@ async function callTool(name, args, engines) {
       return engines.rewriteText(args.text);
     }
     case "judge": {
+      if (Object.hasOwn(args, "files")) {
+        if (!engines.inlineJudge) throw new Error("supplied files are unavailable on this entry");
+        return engines.inlineJudge(args);
+      }
       if (!engines.judge) throw new Error("judge is not available on this entry");
       const input =
         args.dir !== undefined
