@@ -1,27 +1,27 @@
 <div class="intro">
   <p class="eyebrow">Engineering notes · Synthetic tests</p>
   <h1>When does a check <em>miss a broken form?</em></h1>
-  <p class="lead">A keyboard path and a visible confirmation alone would have passed {{count-confirmationMisses}} of {{count-broken}} deliberately broken forms. Checking the test destination exposed those misses.</p>
+  <p class="lead">We broke {{count-broken}} forms on purpose. In {{count-confirmationMisses}} cases, the keyboard still worked and the page said the form went through. A check of the test inbox caught those misses.</p>
 </div>
 <section class="section" aria-labelledby="table">
   <h2 id="table">Six rules on the same examples</h2>
-  <p class="measure">We used {{count-cases}} synthetic cases. Of those, {{count-working}} worked, {{count-broken}} were broken, {{count-unresolved}} were unresolved and {{count-excluded}} fell outside scope. We repeated the suite three times. Each run produced the same counts. This table shows one run.</p>
+  <p class="measure">We built {{count-cases}} test cases. Of these, {{count-working}} worked and {{count-broken}} failed. We could not tell in {{count-unresolved}} cases. Another {{count-excluded}} fell outside the test scope. We ran each test three times. The counts stayed the same. This table shows one run.</p>
   <div class="tablebox" tabindex="0" role="region" aria-label="Scrollable comparison by decision rule">
     <table>
-      <caption>Lower is better for incorrect decisions. Unknown can be the right result.</caption>
+      <caption>Look for fewer wrong calls. Sometimes “unknown” is the right answer.</caption>
       <thead><tr><th scope="col">Rule</th><th scope="col">Broken passed<br>out of {{count-broken}}</th><th scope="col">Working blocked<br>out of {{count-working}}</th><th scope="col">Unknown<br>out of {{count-cases}}</th><th scope="col">Unsupported passes<br>out of {{count-unsupported}}</th></tr></thead>
       <tbody>{{comparison}}</tbody>
     </table>
   </div>
-  <p class="measure">Unsupported passes are approvals on unresolved or out-of-scope examples. A maintained checklist combining browser behavior, axe and receipts tied the release check here. We have no evidence of an advantage over that checklist on these cases.</p>
+  <p class="measure">An unsupported pass means a rule gave the go-ahead with no clear answer or for a case outside its scope. A checklist of browser steps, axe results and inbox receipts tied the release check here. These tests show no gain over that checklist.</p>
   <div class="tiles">
-    <div class="tile"><h3>What we measured</h3><p>These are decision rules on shared observations. The markup score compares a static copy with a working control. The axe rule checks for reported violations on static copies at both widths. Neither tool claims to prove delivery.</p></div>
-    <div class="tile"><h3>What is missing</h3><p>We designed the examples and knew the answers. No external clients, independent human review, production systems, previously unseen sites or time savings are represented. Repeats do not increase the number of distinct examples.</p></div>
+    <div class="tile"><h3>What we measured</h3><p>All six rules draw on the same tests. The markup score compares a static copy with a working form. The axe rule looks for faults on static copies at both widths. Neither tool claims to prove delivery.</p></div>
+    <div class="tile"><h3>What is missing</h3><p>We wrote the tests and knew the answers. No client or outside reviewer took part. We used no live systems or new sites. We did not measure time saved. Running a case again adds no new cases.</p></div>
   </div>
   <h3>What the first runner missed</h3>
-  <p class="measure">An earlier version passed a form whose controls were transparent. We added 11 examples, including a page covered by a loading panel and a working form below the fold. The runner looks for visible controls after keyboard focus moves and checks that a native submission opened the confirmation page. If an overlay prevents a clear reading, the decision stays open. These checks cannot determine how every person will experience a page.</p>
+  <p class="measure">An early test passed a form with see-through controls. We added 11 cases. One page has a loading panel over it. Another has a working form below the fold. The test now checks that each control is visible when it gets keyboard focus. It also checks that the form itself opened the confirmation page. If a panel gets in the way and we cannot tell, the call stays open. The tests cannot tell us how the page works for every user.</p>
   <h3>Reproduce the comparison</h3>
-  <p class="measure">Use the <a href="/docs#local">local setup</a> with the matching Accessibility Checker checkout under <code>products/accessibility-checker</code>. The published snapshot used Chromium 159.0.8154.59, axe-core 4.14.1 and companion revision <code>b3f1343</code>. The JSON includes the full revision and local timing for all {{count-attempts}} attempts. Those times include an observation delay and exclude startup and the static checks. Keep the cases separate from any evaluation on new client sites.</p>
+  <p class="measure">Use the <a href="/docs#local">local setup</a> with the matching Accessibility Checker checkout under <code>products/accessibility-checker</code>. The published snapshot used Chromium 159.0.8154.59, axe-core 4.14.1 and companion revision <code>b3f1343</code>. The JSON lists the full revision and local times for all {{count-attempts}} attempts. Times include the wait for a result. They exclude startup and static checks. Keep these cases apart from tests on new client sites.</p>
   <pre tabindex="0" role="region" aria-label="Benchmark command"><code>mkdir -p .delivery
 .venv/bin/python -m verification.benchmark --checker products/accessibility-checker --repeat 3 --output .delivery/comparison.json --public-snapshot .delivery/summary.json</code></pre>
   <div class="actions"><a class="more" href="/benchmark.json">Inspect the observations</a><a class="more" href="/sample">Read the example ticket</a></div>

@@ -107,13 +107,13 @@ function connectorRows() {
   const {connectors}=connectorCatalogue();
   const read=connectors.filter(c=>c.read_check);
   const other=connectors.filter(c=>!c.read_check);
-  return `<p>The company OS lists ${connectors.length} integration identifiers. The pilot uses a separate test inbox. No provider integration is included in the offer.</p>
+  return `<p>The OS lists ${connectors.length} connectors. The pilot uses a separate test inbox. Connections to these services fall outside the pilot.</p>
     <details><summary>Read checks implemented for ${read.length} connectors</summary>
-    <ul>${read.map(c=>`<li><code>${c.id}</code> · ${c.read_check}</li>`).join('')}</ul>
-    <p>Availability depends on the account type, permissions, configured host and credential format. The owner dashboard separates authenticated reads from public profiles and service availability. A read cannot prove that a message, purchase or record reached a destination.</p></details>
+    <ul>${read.map(c=>`<li><code>${c.id}</code> · ${c.read_check}.</li>`).join('')}</ul>
+    <p>What you can read depends on the account, host, keys and access rights. The owner dashboard shows when a service accepts your key. A public profile or a page that loads tells you less. No read check proves where a message, purchase or record went.</p></details>
     <details><summary>${other.length} connectors without a read check here</summary>
     <p>${other.map(c=>'<code>'+c.id+'</code>').join(' · ')}</p>
-    <p>Connection state and delivery remain unknown in this catalogue. These identifiers cannot establish account access or consent.</p></details>`;
+    <p>This list gives no proof of account access, consent or delivery.</p></details>`;
 }
 
 const pages = {

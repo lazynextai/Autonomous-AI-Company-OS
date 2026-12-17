@@ -59,13 +59,14 @@ body,.name,.desc{overflow-wrap:anywhere}.svc{flex-wrap:wrap;gap:.5rem}a:focus-vi
 <header>
   <div class="badge" id="overall" role="status"><span class="dot" aria-hidden="true"></span> <span id="overall-text">Live status needs JavaScript</span></div>
   <h1>Lazynext Status</h1>
-  <p class="sub">See which public pages and APIs responded. Each result covers only the address shown.</p>
-  <p class="agentready">Timeouts, redirects and unreadable responses stay unconfirmed. Local runners, private pilots and individual actions are outside these checks.</p>
+  <p class="sub">See which pages and APIs answered. Each check covers only the address shown.</p>
+  <p class="agentready">A page can load even if a task fails. We check the dashboard login page, for example. We do not sign in. We skip local tools, private pilots and the actions you take.</p>
 </header>
 
 <section>
   <h2>Live checks</h2>
-  <p class="note">Your browser checks the APIs and this site. Lazynext checks four public pages from the server and shares those results for up to 45 seconds. The dashboard check covers only the login page. This page does not keep a 90-day history, so it does not draw an uptime chart.</p>
+  <p class="note">Your browser checks the APIs and this site. Our server checks four public pages. We reuse those results for up to 45 seconds. This page does not keep a 90-day history.</p>
+  <p class="note">An HTTP 200 means the page or API answered the check. An error, such as HTTP 503, means it could not serve the request. A check stays unconfirmed if it times out, sends us to a new address or gives a reply we cannot read. Try again in a minute.</p>
   <p class="note" id="checked-at">No readings yet.</p>
   <h2>Services</h2>
   <div id="services">
@@ -80,7 +81,7 @@ body,.name,.desc{overflow-wrap:anywhere}.svc{flex-wrap:wrap;gap:.5rem}a:focus-vi
     <div class="svc"><div><div class="name">Design (Penpot)</div><div class="desc">penpot.lazynext.com</div></div><span class="pill" data-server data-check="https://penpot.lazynext.com/">needs JavaScript</span></div>
   </div>
   <h2>Recent changes</h2>
-  <p class="note" id="history-note">Recent commits appear here when JavaScript can reach GitHub. Nothing is listed until that request succeeds.</p>
+  <p class="note" id="history-note">This list needs a reply from GitHub. If the request fails, the list stays blank.</p>
   <div id="history"></div>
 </section>
 
