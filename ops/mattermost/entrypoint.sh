@@ -9,7 +9,7 @@ chown -R postgres:postgres /data/pg /data/files /var/run/postgresql /run/postgre
 
 # Boot beacon: timestamped markers into R2 at each phase.
 beacon() {
-  [ -z "${R2_ACCESS_KEY_ID:-}" ] && return 0
+  [[ -n ${R2_ACCESS_KEY_ID:-} && -n ${R2_BUCKET:-} ]] || return 0
   echo "$1" > /tmp/beacon.txt
   RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare \
   RCLONE_CONFIG_R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
@@ -17,7 +17,7 @@ beacon() {
   RCLONE_CONFIG_R2_ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" \
   RCLONE_CONFIG_R2_REGION=auto RCLONE_CONFIG_R2_ACL=private \
   rclone --contimeout 10s --timeout 20s --retries 1 \
-    copyto /tmp/beacon.txt "r2:${R2_BUCKET:-lazynext-media}/mm-boot/$(hostname)-$1.txt" 2>/dev/null || true
+    copyto /tmp/beacon.txt "r2:${R2_BUCKET}/mm-boot/$(hostname)-$1.txt" 2>/dev/null || true
 }
 beacon start
 if wget -qO- --timeout=5 http://127.0.0.1:9000/__health 2>/dev/null | grep -q ok; then
@@ -30,30 +30,46 @@ fi
 export PGPASS="${POSTGRES_LOCAL_PASSWORD:-mm-local-pw}"
 
 # --- Postgres bootstrap: restore the R2 snapshot if PGDATA is empty ---
+NEW_CLUSTER=0
 if [ ! -s /data/pg/PG_VERSION ]; then
   beacon restore-attempt
-  /opt/r2-restore.sh || true
+  /opt/r2-restore.sh || { beacon restore-failed; exit 1; }
+  if [ -s /data/pg/PG_VERSION ]; then beacon restore-verified; fi
 fi
 PGOPTS='-c listen_addresses=127.0.0.1 -c dynamic_shared_memory_type=mmap'
 if [ ! -s /data/pg/PG_VERSION ]; then
   beacon initdb-start
-  su-exec postgres initdb -D /data/pg -U postgres -A trust > /tmp/initdb.log 2>&1 || beacon initdb-fail
+  NEW_CLUSTER=1
+  su-exec postgres initdb -D /data/pg -U postgres -A trust > /tmp/initdb.log 2>&1 || { beacon initdb-fail; exit 1; }
 fi
 beacon pgctl-start
-rm -f /data/pg/postmaster.pid /data/pg/postmaster.opts
 su-exec postgres timeout 120 pg_ctl -D /data/pg -o "$PGOPTS" -l /data/pg/pg.log -w -t 90 start > /tmp/pgctl.log 2>&1 || {
   cp /tmp/pgctl.log /data/logs/pgctl.log 2>/dev/null
-  cp /data/pg/pg.log /data/logs/pg.log 2>/dev/null
+  cp /data/pg/pg.log /data/logs/pg.log 2>/dev/null || true
   beacon pg-fail
+  exit 1
 }
 beacon pgctl-done
 if psql -h 127.0.0.1 -U postgres -c "SELECT 1" >/dev/null 2>&1; then
-  psql -h 127.0.0.1 -U postgres -c "ALTER USER postgres PASSWORD '$PGPASS'" || true
-  psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE mattermost" || true
+  # The password comes from the current environment, never a command argument.
+  psql -X -w -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+\getenv current_password PGPASS
+ALTER USER postgres PASSWORD :'current_password';
+SQL
+  if [ "$NEW_CLUSTER" = 1 ]; then
+    createdb -w -h 127.0.0.1 -U postgres mattermost
+  else
+    psql -X -w -h 127.0.0.1 -U postgres -d mattermost -v ON_ERROR_STOP=1 -c 'SELECT 1' >/dev/null ||
+      { beacon db-unavailable; exit 1; }
+  fi
   beacon pg-ready
 else
   beacon pg-not-ready
+  exit 1
 fi
+
+# A restored team already has its own access and integrations.
+export NEW_CLUSTER
 
 beacon supervisord-exec
 

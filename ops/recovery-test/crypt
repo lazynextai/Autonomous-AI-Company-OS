@@ -1,0 +1,111 @@
+#!/bin/bash
+# Real rclone crypt, backed only by disposable local storage in a container
+# with no network. No application executable is started.
+set -euo pipefail
+umask 077
+[[ -f /.dockerenv && -x /test-rclone && ! -e /data/pg && ! -e /data2/pg ]] || exit 2
+cd /tmp
+db=$1
+export R2_BUCKET=test R2_ACCESS_KEY_ID=fake R2_SECRET_ACCESS_KEY=fake R2_ACCOUNT_ID=fake
+export PGPASS='synthetic' RCLONE_CONFIG=/dev/null
+export R2_ARCHIVE_PASSWORD=$(/test-rclone obscure - < <(printf '%064d' 42))
+export RECOVERY_ANCHOR_SHA256=$(printf 1 | sha256sum | cut -d' ' -f1)
+export RCLONE_CONFIG_VAULT_TYPE=crypt RCLONE_CONFIG_VAULT_REMOTE=/tmp/objects
+export RCLONE_CONFIG_VAULT_PASSWORD="$R2_ARCHIVE_PASSWORD"
+mkdir -p /tmp/objects /tmp/tools /run/postgresql
+touch /tmp/recovery-test /tmp/crypt-exercise
+cp /test/remote /tmp/tools/rclone
+chmod 755 /tmp/tools/rclone
+export PATH="/tmp/tools:$PATH"
+case "$db" in
+  postiz)
+    base=/data2
+    owner=(runuser -u postgres --)
+    ddl='CREATE TABLE "Organization" (id int); INSERT INTO "Organization" VALUES (1);
+         CREATE TABLE "Integration" (id int);
+         CREATE TABLE "Post" (state text, "deletedAt" timestamp);'
+    ;;
+  listmonk)
+    base=/data
+    owner=(su-exec postgres)
+    ddl='CREATE TABLE users (id int); INSERT INTO users VALUES (1);
+         CREATE TABLE lists (uuid text); INSERT INTO lists VALUES (1);
+         CREATE TABLE campaigns (status text);'
+    ;;
+  mattermost)
+    base=/data
+    owner=(su-exec postgres)
+    ddl='CREATE TABLE users (id int); INSERT INTO users VALUES (1);
+         CREATE TABLE teams (id int); INSERT INTO teams VALUES (1);'
+    mkdir -p "$base/files"
+    echo 'synthetic private attachment' >"$base/files/message.txt"
+    ;;
+  *) exit 2 ;;
+esac
+
+mkdir -p "$base/pg"
+chmod 755 "$base" /run/postgresql
+chown postgres:postgres /run/postgresql "$base/pg"
+ctl() { "${owner[@]}" pg_ctl -D "$base/pg" -w "$@" >/dev/null; }
+sql() { psql -X -h 127.0.0.1 -U postgres -d "$db" -At -v ON_ERROR_STOP=1 "$@"; }
+blocked() {
+  if "$@" >/tmp/failure 2>&1; then echo "Expected rejection" >&2; exit 1; fi
+  if grep -qE 'private (attachment|row)' /tmp/failure; then exit 1; fi
+  [[ ! -f $base/pg/PG_VERSION ]] || exit 1
+}
+
+"${owner[@]}" initdb -D "$base/pg" -U postgres -A trust >/dev/null
+ctl start -l "$base/pg/test.log"
+createdb -h 127.0.0.1 -U postgres "$db"
+if [[ $db == postiz ]]; then
+  for name in temporal temporal_visibility; do createdb -h 127.0.0.1 -U postgres "$name"; done
+fi
+sql -c "$ddl CREATE TABLE sample (body text); INSERT INTO sample VALUES ('private row');" >/dev/null
+
+# The first immutable candidate is available for review but cannot authorize
+# itself as the baseline. Seed that baseline only in this synthetic account.
+if /opt/backup.sh >/tmp/initial 2>&1; then exit 1; fi
+grep -Eq 'baseline missing|baseline lookup failed' /tmp/initial
+candidate=$(/test-rclone lsf vault: | grep '^pg-')
+[[ -n $candidate && $candidate != *$'\n'* ]]
+suffix=sql.gz
+if [[ $db == mattermost ]]; then suffix=tar.gz; fi
+latest="vault:latest.$suffix"
+/test-rclone copyto "vault:$candidate" "$latest"
+sleep 1
+/opt/backup.sh
+# Check ciphertext headers and opaque object names in direct local storage.
+[[ $(find /tmp/objects -type f | wc -l) -ge 3 ]]
+for file in /tmp/objects/*; do
+  [[ $(head -c 6 "$file") == RCLONE && $file != *latest* && $file != *pg-* ]]
+done
+ctl stop -m fast
+mv "$base/pg" "$base/original"
+mkdir "$base/pg"
+if [[ $db == mattermost ]]; then
+  blocked /opt/r2-restore.sh
+  grep -q 'existing file store' /tmp/failure
+  mv "$base/files" "$base/original-files"
+  mkdir "$base/files"
+fi
+R2_ARCHIVE_PASSWORD=$(/test-rclone obscure - < <(printf '%064d' 43)) blocked /opt/r2-restore.sh
+RECOVERY_ANCHOR_SHA256=$(printf 2 | sha256sum | cut -d' ' -f1) blocked /opt/r2-restore.sh
+grep -q 'account continuity check failed' /tmp/failure
+[[ -z $(ls -A "$base/pg") ]]
+# Corrupt ciphertext without going through the decryption layer.
+cp -a /tmp/objects /tmp/intact
+for file in /tmp/objects/*; do printf 'bad data' >> "$file"; done
+blocked /opt/r2-restore.sh
+mv /tmp/objects /tmp/damaged
+mv /tmp/intact /tmp/objects
+/opt/r2-restore.sh
+ctl start -l "$base/pg/test.log"
+[[ $(sql -c "SELECT count(*) FROM sample WHERE body='private row'") == 1 ]]
+if [[ $db == mattermost ]]; then
+  cmp "$base/files/message.txt" "$base/original-files/message.txt"
+  NEW_CLUSTER=0 bash /opt/seed-mattermost.sh
+  [[ ! -f /data/webhook_url.txt ]]
+fi
+ctl stop -m fast
+[[ -z $(find "$base" -mindepth 1 -maxdepth 1 -type d -name '.archive.*') ]]
+echo "$db: encrypted backup, rejection of wrong keys, identity checks and isolated recovery passed"

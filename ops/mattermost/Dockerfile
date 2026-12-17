@@ -27,7 +27,7 @@ RUN curl -fsSL https://releases.mattermost.com/10.11.4/mattermost-team-10.11.4-l
 
 COPY nginx.conf /etc/nginx/http.d/default.conf
 COPY supervisord.conf /etc/supervisord.conf
-COPY entrypoint.sh backup.sh r2-restore.sh run-mattermost.sh seed-mattermost.sh /opt/
-RUN chmod 755 /opt/entrypoint.sh /opt/backup.sh /opt/r2-restore.sh /opt/run-mattermost.sh /opt/seed-mattermost.sh
+COPY entrypoint.sh backup.sh r2-restore.sh pg-archive.sh run-mattermost.sh seed-mattermost.sh /opt/
+RUN chmod 755 /opt/entrypoint.sh /opt/backup.sh /opt/r2-restore.sh /opt/pg-archive.sh /opt/run-mattermost.sh /opt/seed-mattermost.sh
 
 ENTRYPOINT ["/opt/entrypoint.sh"]

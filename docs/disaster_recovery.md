@@ -8,12 +8,12 @@
 | D1 remote restore drill | Decrypted copy in an isolated environment, chunked import and bound parameters for oversized rows | Manual drill | The September 2026 drill predates encryption. Repeat after each schema migration. |
 | KV `EPHEMERAL` | Not exported | Ephemeral by design — leads, trials, licenses, `conn:*` credentials. Loss = re-onboard connectors + licenses resync via `reconcileBilling()` against Dodo. | `conn:*` requires re-entry; see below. |
 | Vectorize `company-knowledge` | Not exported | Rebuildable — re-ingest `knowledge_base/` + `docs/research/`. | — |
-| Container Postgres + R2 | `pg_dumpall` to dated R2 objects | Every 15 min while running | Check the `*-backup/` objects separately from the `*-boot/` status markers |
+| Container Postgres + R2 | Dated snapshots, encrypted by provisioned service images | Every 15 min while running | Verify the actual deployed image, archive format and last readable recovery point separately from status markers |
 | Worker code / dashboard / product site | Git (this repo + `Lazynext-AI/accessibility-checker`) | Continuous | — |
 
 ## Stateful releases
 
-Use the [offline Postiz and Listmonk recovery test](../ops/recovery-test/README.md) before rebuilding either service.
+Use the [offline service recovery tests](../ops/recovery-test/README.md) before rebuilding Postiz, Listmonk or Mattermost.
 
 A new container can start with a fresh disk. A successful HTTP response
 does not verify the owner, integrations or delivery history. Before replacing
