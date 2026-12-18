@@ -29,7 +29,8 @@ export async function requestHourlyHistory(
   let response: Response;
   try {
     response = await fetch(historyDispatchURL, {
-      method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
+      // Workers supports manual redirects. Only 200 and 204 pass below.
+      method: "POST", redirect: "manual", signal: AbortSignal.timeout(12000),
       headers: {
         "Authorization": "Bearer " + token, "User-Agent": "Lazynext-History",
         "Accept": "application/vnd.github+json", "Content-Type": "application/json",

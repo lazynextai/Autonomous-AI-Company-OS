@@ -56,7 +56,7 @@ test("the existing ten-minute clock only requests one protected history run per 
   for (const { url, init } of calls) {
     assert.equal(url, "https://api.github.com/repos/lazynextai/Autonomous-AI-Company-OS/actions/workflows/backup.yml/dispatches");
     assert.equal(init.method, "POST");
-    assert.equal(init.redirect, "error");
+    assert.equal(init.redirect, "manual");
     assert.equal(init.headers.Authorization, "Bearer " + example);
     assert.deepEqual(JSON.parse(init.body), {
       ref: "main",
