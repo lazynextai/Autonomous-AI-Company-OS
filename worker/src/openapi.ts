@@ -25,6 +25,7 @@ export const OPENAPI_SPEC = {
       bearerAuth: { type: "http", scheme: "bearer", description: "lzk_ API key" },
       apiKey: { type: "apiKey", in: "header", name: "X-API-Key" },
       internalAuth: { type: "http", scheme: "bearer", description: "Operator token (env.API_TOKEN) — not an lzk_ key" },
+      backupReceipt: { type: "apiKey", in: "header", name: "Authorization", description: "Short-lived signature from the enrolled backup checker" },
       deliveryOperator: { type: "http", scheme: "bearer", description: "Scoped pilot operator" },
       deliveryReviewer: { type: "http", scheme: "bearer", description: "Designated reviewer only" },
       deliveryBrowser: { type: "http", scheme: "bearer", description: "Isolated browser runner" },
@@ -973,6 +974,11 @@ export const OPENAPI_SPEC = {
         parameters: [{ name: "limit", in: "query", schema: { type: "integer", default: 20 } }],
         responses: { "200": { description: "Reviews" } },
       },
+    },
+    "/internal/backup-receipt": {
+      post: { summary: "Record a signed offline verification result", "x-internal": true, security: [{ backupReceipt: [] }],
+        responses: { "204": { description: "Accepted" }, "404": { description: "Unavailable" },
+          "409": { description: "Superseded" }, "503": { description: "Try again on the next check" } } },
     },
     "/health": {
       get: {
