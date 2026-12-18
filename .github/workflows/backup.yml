@@ -1,4 +1,5 @@
 name: D1 backup
+run-name: ${{ inputs.hourly_history && 'Hourly history backup' || 'D1 backup' }}
 
 # The export key stays with the company. Only ciphertext leaves the runner.
 on:
@@ -21,6 +22,11 @@ on:
       save_history:
         description: Save a private history copy through the company storage provider.
         required: true
+        type: boolean
+        default: false
+      hourly_history:
+        description: Company clock only. Use the protected history setting and skip all database steps.
+        required: false
         type: boolean
         default: false
 
@@ -51,6 +57,8 @@ jobs:
         env:
           EXPORT_DATABASE: ${{ inputs.export_database }}
           BACKUP_SCHEDULE: ${{ github.event.schedule }}
+          HOURLY_HISTORY: ${{ inputs.hourly_history }}
+          VERIFY_ACCESS: ${{ inputs.verify_access }}
         run: |
           set -euo pipefail
           case "$GITHUB_EVENT_NAME" in
@@ -62,7 +70,14 @@ jobs:
               esac
               ;;
             workflow_dispatch)
-              if [[ "$EXPORT_DATABASE" == true ]]; then mode=live; else mode=sample; fi
+              if [[ "$HOURLY_HISTORY" == true ]]; then
+                [[ "$EXPORT_DATABASE" != true && "$VERIFY_ACCESS" != true ]] || exit 1
+                mode=skip
+              elif [[ "$EXPORT_DATABASE" == true ]]; then
+                mode=live
+              else
+                mode=sample
+              fi
               ;;
             *) exit 1 ;;
           esac
@@ -71,7 +86,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Confirm database metadata
-        if: steps.plan.outputs.database == 'live' || inputs.verify_access
+        if: steps.plan.outputs.database == 'live' || (inputs.verify_access && !inputs.hourly_history)
         env:
           D1_SNAPSHOT_TOKEN: ${{ secrets.D1_SNAPSHOT_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -112,10 +127,16 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
-      # Only the hourly schedule or an explicit manual request saves history.
+      # A delayed legacy run must not save a second copy after the switch.
+      # Both timing sources respect the same protected environment switch.
       # The provider handles the additional destination in place. No Drive
       # token, service dump or archive contents pass through this runner.
       - name: Verify the private history destination
-        if: ${{ !cancelled() && (inputs.save_history || (github.event_name == 'schedule' && github.event.schedule == '37 * * * *' && vars.HISTORY_DRIVE_ENABLED == 'true')) }}
+        if: >-
+          ${{ !cancelled() && (
+            (inputs.save_history && !inputs.hourly_history) ||
+            (steps.plan.outputs.database == 'skip' && vars.HISTORY_DRIVE_ENABLED == 'true' &&
+             (inputs.hourly_history || vars.HISTORY_CLOCK_SOURCE != 'company'))
+          ) }}
         timeout-minutes: 7
         run: python3 -I ops/history-drive/request.py

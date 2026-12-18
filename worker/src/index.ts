@@ -7,6 +7,7 @@
  */
 
 import { deferExternalOutcome, hasUnfilledSlot } from "./task-outcomes";
+import { requestHourlyHistory } from "./history-clock";
 import { Env, json, cors, preflight, listAll, isRead, headEmpty } from "./gateway";
 import { expireDelivery, handleDelivery } from "./delivery/service";
 import { handlePublicApi } from "./public_api";
@@ -725,6 +726,7 @@ export default {
     // Dead-man heartbeat — external checks can read cron:last_tick to prove
     // the trigger itself is still firing (sweeps/tasks ride this tick).
     ctx.waitUntil(env.EPHEMERAL.put("cron:last_tick", String(Date.now())).catch(() => {}));
+    ctx.waitUntil(requestHourlyHistory(_event, env.EPHEMERAL, () => githubCred(env)).catch(() => {}));
     ctx.waitUntil(agentTick(env, ctx).then(() => undefined).catch(() => {}));
     ctx.waitUntil(runDailyMaintenance(env).then(() => undefined).catch(() => {}));
     // Proofs are bound to the installed credential. Finish rotation before

@@ -1,8 +1,14 @@
 # Encrypted company history
 
-The existing backup job requests a new encrypted history archive in the restricted Google Drive folder at minute 37 of every UTC hour, seven minutes past each hour in India. The separate D1 export stays at 03:00 UTC on Sundays (08:30 in India). The job uses the schedule that triggered the run, so delays across Sunday or midnight cannot turn an hourly run into a database export. Hourly runs skip the database credentials, export tools and GitHub artifact entirely. The protected environment is unchanged. This provider has no timer.
+The existing backup job saves encrypted history in a restricted Google Drive folder. The company clock requests it at minute 30 of each UTC hour, the start of each hour in India. The separate D1 export stays at 03:00 UTC on Sundays (08:30 in India). The job uses the trigger and explicit inputs, so a delayed hourly run cannot turn into a database export. Hourly runs skip the database credentials, export tools and GitHub artifact entirely.
 
-The scheduled start time is a target. [GitHub can delay or drop scheduled runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) and can disable inactive public repositories' schedules. Check the latest successful history step and the file in Drive when judging how recent the backup is. A green Sunday database run alone does not confirm a history copy.
+The existing platform tick runs every ten minutes. When the company clock is enabled, only the minute 30 tick can request `backup.yml` on `main`. It passes `hourly_history` with all other options off. There is no new public endpoint, Drive credential or timer. The archive provider still accepts only the protected main-branch job. Its identity and access checks are unchanged.
+
+The scheduled time is a target. [GitHub can delay or drop scheduled runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule). Check the latest successful history step and the file in Drive when judging how recent the backup is. A green Sunday database run or a dispatch receipt alone does not confirm a history copy.
+
+### Switching the time source
+
+The platform switch `flag:hourly_history_clock` defaults to off. Before turning it on, verify a history-only request in the protected environment. Set the environment variable `HISTORY_CLOCK_SOURCE` to `company` to silence the earlier minute 37 GitHub timer, then set the platform switch to `on`. Check `history:clock:last` and the corresponding GitHub run. The private clock status contains only a UTC hour, a short status and an optional run number. Never save a token or provider response in it. If GitHub declines the request, turn the platform switch off and restore the previous time source. The existing protected `HISTORY_DRIVE_ENABLED` switch pauses automatic delivery from either source.
 
 For an immediate check, select `save_history` when starting the job on the main branch. A manual run encrypts a known database sample unless `export_database` is explicitly selected, including on Sundays. Confirm that the history step ran and that a new, complete file appeared in the private folder.
 
@@ -36,6 +42,7 @@ npm ci --prefix worker --ignore-scripts
 npm ci --prefix ops/history-drive --ignore-scripts
 npm test --prefix ops/history-drive
 node --test ops/history-drive/test/workerd.integration.mjs
+node --test worker/test/history-clock.test.mjs
 python -m pytest tests/unit/test_history_destination.py tests/unit/test_d1_backup.py tests/unit/test_backup_history.py
 ```
 
