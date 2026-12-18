@@ -1,8 +1,8 @@
 // Use the existing ten-minute company tick to request the existing protected
 // backup. The clock has no access to the archive, the Drive grant or the key.
-const endpoint = "https://api.github.com/repos/lazynextai/Autonomous-AI-Company-OS/actions/workflows/backup.yml/dispatches";
-const enabled = "flag:hourly_history_clock";
-const last = "history:clock:last";
+const historyDispatchURL = "https://api.github.com/repos/lazynextai/Autonomous-AI-Company-OS/actions/workflows/backup.yml/dispatches";
+const historyClockFlag = "flag:hourly_history_clock";
+const historyClockReceipt = "history:clock:last";
 
 export async function requestHourlyHistory(
   event: { scheduledTime: number; cron: string },
@@ -15,12 +15,12 @@ export async function requestHourlyHistory(
   // cannot replay a previous hour or substitute a different workflow.
   if (event.cron !== "*/10 * * * *" || !Number.isSafeInteger(at) ||
       at > now + 60_000 || now - at >= 600_000 || new Date(at).getUTCMinutes() !== 30) return;
-  if (await kv.get(enabled) !== "on") return;
+  if (await kv.get(historyClockFlag) !== "on") return;
   const slot = new Date(at).toISOString().slice(0, 13);
   const key = "history:clock:requested:" + slot;
   if (await kv.get(key)) return;
   const note = (state: string, run?: number) =>
-    kv.put(last, JSON.stringify({ slot, state, run }), { expirationTtl: 172800 });
+    kv.put(historyClockReceipt, JSON.stringify({ slot, state, run }), { expirationTtl: 172800 });
   const token = await github();
   if (!token || !/^[A-Za-z0-9_.-]{16,512}$/.test(token)) return note("unavailable");
 
@@ -28,7 +28,7 @@ export async function requestHourlyHistory(
   await kv.put(key, "1", { expirationTtl: 7200 });
   let response: Response;
   try {
-    response = await fetch(endpoint, {
+    response = await fetch(historyDispatchURL, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
       headers: {
         "Authorization": "Bearer " + token, "User-Agent": "Lazynext-History",
