@@ -38,15 +38,17 @@ def test_history_runs_hourly_and_the_database_stays_weekly_in_one_protected_job(
     assert set(triggers) == {"schedule", "workflow_dispatch"}
     assert triggers["schedule"] == [{"cron": HISTORY_SCHEDULE}, {"cron": DATABASE_SCHEDULE}]
     assert triggers["workflow_dispatch"]["inputs"]["save_history"]["default"] is False
+    clock = triggers["workflow_dispatch"]["inputs"]["hourly_history"]
+    assert clock["type"] == "boolean" and clock["required"] is False and clock["default"] is False
     assert list(workflow["jobs"]) == ["export"]
     job = workflow["jobs"]["export"]
     assert job["environment"] == {"name": "sealed-backups", "deployment": False}
     assert job["permissions"] == {"id-token": "write", "contents": "read"}
     last = job["steps"][-1]
-    assert last["if"] == (
-        "${{ !cancelled() && (inputs.save_history || "
-        f"(github.event_name == 'schedule' && github.event.schedule == '{HISTORY_SCHEDULE}' "
-        "&& vars.HISTORY_DRIVE_ENABLED == 'true')) }}"
+    assert " ".join(last["if"].split()) == (
+        "${{ !cancelled() && ( (inputs.save_history && !inputs.hourly_history) || "
+        "(steps.plan.outputs.database == 'skip' && vars.HISTORY_DRIVE_ENABLED == 'true' && "
+        "(inputs.hourly_history || vars.HISTORY_CLOCK_SOURCE != 'company')) ) }}"
     )
     assert last["run"] == "python3 -I ops/history-drive/request.py"
     assert "env" not in last
@@ -83,6 +85,8 @@ def test_database_plan_uses_trigger_not_start_time_and_requires_explicit_manual_
     assert plan["env"] == {
         "EXPORT_DATABASE": "${{ inputs.export_database }}",
         "BACKUP_SCHEDULE": "${{ github.event.schedule }}",
+        "HOURLY_HISTORY": "${{ inputs.hourly_history }}",
+        "VERIFY_ACCESS": "${{ inputs.verify_access }}",
     }
     # The job may wait in the queue across a day boundary. Run it without a clock.
     output = tmp_path / "outputs"
@@ -92,6 +96,7 @@ def test_database_plan_uses_trigger_not_start_time_and_requires_explicit_manual_
         env={
             "GITHUB_EVENT_NAME": event, "EXPORT_DATABASE": export,
             "GITHUB_OUTPUT": str(output), "BACKUP_SCHEDULE": schedule,
+            "HOURLY_HISTORY": "", "VERIFY_ACCESS": "",
             "PATH": str(tmp_path),
         },
         capture_output=True, timeout=10,
@@ -100,6 +105,27 @@ def test_database_plan_uses_trigger_not_start_time_and_requires_explicit_manual_
         assert run.returncode != 0 and not output.exists()
     else:
         assert run.returncode == 0 and output.read_text() == f"database={expected}\n"
+
+
+@pytest.mark.parametrize(("export", "verify", "allowed"), [
+    ("false", "false", True), ("", "", True), ("true", "false", False),
+    ("false", "true", False), ("true", "true", False),
+])
+def test_company_clock_cannot_request_a_database_operation(tmp_path, export, verify, allowed):
+    plan = yaml.safe_load(WORKFLOW.read_text())["jobs"]["export"]["steps"][0]
+    output = tmp_path / "result"
+    result = subprocess.run(
+        ["/bin/bash", "-e", "-o", "pipefail", "-c", plan["run"]],
+        env={
+            "GITHUB_EVENT_NAME": "workflow_dispatch", "HOURLY_HISTORY": "true",
+            "EXPORT_DATABASE": export, "VERIFY_ACCESS": verify,
+            "BACKUP_SCHEDULE": "", "GITHUB_OUTPUT": str(output), "PATH": str(tmp_path),
+        }, capture_output=True, timeout=10,
+    )
+    if allowed:
+        assert result.returncode == 0 and output.read_text() == "database=skip\n"
+    else:
+        assert result.returncode != 0 and not output.exists()
 
 
 def test_hourly_history_runs_skip_database_secrets_setup_and_artifacts():
@@ -113,7 +139,7 @@ def test_hourly_history_runs_skip_database_secrets_setup_and_artifacts():
     permitted = "steps.plan.outputs.database == 'live' || steps.plan.outputs.database == 'sample'"
     assert len(tools) == 3 and all(step["if"] == permitted for step in tools)
     assert by_name["Confirm database metadata"]["if"] == (
-        "steps.plan.outputs.database == 'live' || inputs.verify_access"
+        "steps.plan.outputs.database == 'live' || (inputs.verify_access && !inputs.hourly_history)"
     )
     assert by_name["Encrypt a known sample"]["if"] == "steps.plan.outputs.database == 'sample'"
     assert by_name["Export and encrypt"]["if"] == "steps.plan.outputs.database == 'live'"
@@ -121,7 +147,7 @@ def test_hourly_history_runs_skip_database_secrets_setup_and_artifacts():
     assert [step["name"] for step in steps if "secrets." in str(step)] == [
         "Confirm database metadata", "Export and encrypt"
     ]
-    assert "steps.plan" not in by_name["Verify the private history destination"]["if"]
+    assert "inputs.save_history && !inputs.hourly_history" in by_name["Verify the private history destination"]["if"]
 
 
 def test_bearers_only_go_to_their_intended_hosts(monkeypatch, storage, capsys):
