@@ -3,9 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { deliver } from "../index.mjs";
 import { generateHybridIdentity, identityToRecipient } from "age-encryption";
 import { sha } from "../src/safety.mjs";
-import { google, untar, tick } from "./fakes.mjs";
+import { google, setup, untar, tick } from "./fakes.mjs";
 import { Decrypter } from "age-encryption";
 import { fileURLToPath } from "node:url";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -110,4 +112,60 @@ test("Cloudflare Worker runs full encryption, source reads and resumable deliver
   assert.match(files["History.txt"].toString("utf8"), /workerd draft/);
   assert.doesNotMatch(files["History.txt"].toString("utf8"), /not eligible/);
   assert.equal(JSON.parse(files["Records.json"]).entries.length, 7);
+});
+
+test("the enrolled reader can check a sealed file through workerd, without a real network", async () => {
+  const endpoint = "https://lazynext-history-drive.dry-hall-6a50.workers.dev/v1/offline";
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const pin = Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url").toString("hex");
+  const { env } = await setup();
+  const batch = "run-987654-1";
+  const now = new Date();
+  const drive = google({ file: { createdTime: now.toISOString() } });
+  await deliver(env, batch, tick, drive.fetch);
+  const { outputFiles } = await build({
+    entryPoints: [join(root, "index.mjs")], bundle: true, platform: "neutral", write: false,
+    conditions: ["worker", "browser"], mainFields: ["module", "main"], format: "esm", external: ["node:*"],
+  });
+  const dir = await mkdtemp(join(tmpdir(), "history-device-test-"));
+  const mf = new Miniflare({
+    ...convertV4MiniflareOptions({
+      modules: true, script: outputFiles[0].text, host: "127.0.0.1", port: 0,
+      compatibilityDate: "2026-10-01", compatibilityFlags: ["nodejs_compat"],
+      log: new Log(LogLevel.ERROR),
+      bindings: {
+        OFFLINE_READER: pin + ":" + (Math.floor(now.getTime() / 1000) - 120),
+        HISTORY_CONNECTION: env.HISTORY_CONNECTION,
+      },
+      outboundService: async (req) => {
+        const target = new URL(req.url);
+        assert.ok(["www.googleapis.com", "oauth2.googleapis.com"].includes(target.hostname));
+        if (target.pathname === "/drive/v3/files") return Response.json({files: [drive.file]});
+        return drive.fetch(req.url, { method: req.method, headers: req.headers, redirect: "manual" });
+      },
+    }),
+    resourcePersistencePath: dir,
+  });
+  try {
+    async function read(target) {
+      const nonce = randomBytes(16).toString("hex");
+      const time = Math.floor(Date.now() / 1000);
+      const data = ["history-offline-v1", "POST", endpoint, time, nonce, target].join("\n");
+      const sig = sign(null, Buffer.from(data), privateKey).toString("hex");
+      const authorization = "Device " + [time, nonce, target, sig].join(".");
+      return mf.dispatchFetch(endpoint, {method: "POST", headers: {authorization}});
+    }
+    assert.equal((await mf.dispatchFetch(endpoint, {method:"POST"})).status, 404);
+    const result = await read(now.toISOString().slice(0, 10));
+    assert.equal(result.status, 200);
+    const { entries } = await result.json();
+    assert.equal(entries[0].batch, batch);
+    const file = await read(batch);
+    assert.equal(file.status, 200);
+    assert.equal(sha(new Uint8Array(await file.arrayBuffer())), entries[0].sha256);
+    assert.equal(drive.uploads, 1);
+  } finally {
+    await mf.dispose();
+    await rm(dir, { recursive: true, force: true });
+  }
 });

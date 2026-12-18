@@ -3,6 +3,7 @@ import { collect } from "./src/history.mjs";
 import { Destination } from "./src/drive.mjs";
 import { seal } from "./src/archive.mjs";
 import { check } from "./src/safety.mjs";
+import { offlineRequest } from "./src/offline.mjs";
 
 export async function deliver(env, batch, now, transport = fetch) {
   const config = JSON.parse(env.HISTORY_CONNECTION);
@@ -30,11 +31,12 @@ const reply = (status, message) =>
   });
 
 // Deliberately no scheduled(), queue, replay, mail or publishing handlers.
-// The existing sealed backup job can request a save. It cannot provide a
-// destination, a key, SQL or content, and receives no company data.
+// The sealed backup job can only request a save. The separate read path
+// requires the enrolled Mac's signature and only returns sealed history.
 export default {
   async fetch(request, env) {
     const { pathname, search } = new URL(request.url);
+    if (pathname === "/v1/offline") return offlineRequest(request, env);
     if (
       request.method !== "POST" ||
       pathname !== "/v1/save" ||
