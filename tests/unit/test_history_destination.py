@@ -18,6 +18,8 @@ WORKFLOW = ROOT / ".github/workflows/backup.yml"
 ENDPOINT = "lazynext-history-drive.dry-hall-6a50.workers.dev"
 ISSUER = "pipelines.example.actions.githubusercontent.com"
 AUTH_URL = f"https://{ISSUER}/idtoken?version=2&audience=ignore"
+HISTORY_SCHEDULE = "37 * * * *"
+DATABASE_SCHEDULE = "0 3 * * 0"
 
 
 @pytest.fixture
@@ -30,11 +32,11 @@ def storage(monkeypatch):
     return module
 
 
-def test_history_runs_daily_in_the_same_protected_job():
+def test_history_runs_hourly_and_the_database_stays_weekly_in_one_protected_job():
     workflow = yaml.safe_load(WORKFLOW.read_text())
     triggers = workflow.get("on", workflow.get(True))
     assert set(triggers) == {"schedule", "workflow_dispatch"}
-    assert triggers["schedule"] == [{"cron": "0 3 * * *"}]
+    assert triggers["schedule"] == [{"cron": HISTORY_SCHEDULE}, {"cron": DATABASE_SCHEDULE}]
     assert triggers["workflow_dispatch"]["inputs"]["save_history"]["default"] is False
     assert list(workflow["jobs"]) == ["export"]
     job = workflow["jobs"]["export"]
@@ -43,7 +45,8 @@ def test_history_runs_daily_in_the_same_protected_job():
     last = job["steps"][-1]
     assert last["if"] == (
         "${{ !cancelled() && (inputs.save_history || "
-        "(github.event_name == 'schedule' && vars.HISTORY_DRIVE_ENABLED == 'true')) }}"
+        f"(github.event_name == 'schedule' && github.event.schedule == '{HISTORY_SCHEDULE}' "
+        "&& vars.HISTORY_DRIVE_ENABLED == 'true')) }}"
     )
     assert last["run"] == "python3 -I ops/history-drive/request.py"
     assert "env" not in last
@@ -54,37 +57,42 @@ def test_history_runs_daily_in_the_same_protected_job():
     assert "scheduled(" not in re.sub(r"//[^\n]*", "", (STORAGE / "index.mjs").read_text())
 
 
-@pytest.mark.parametrize(("event", "weekday", "export", "expected"), [
-    *[("schedule", str(day), "", "skip") for day in range(1, 7)],
-    ("schedule", "7", "", "live"),
-    ("schedule", "1", "true", "skip"),
-    ("workflow_dispatch", "7", "false", "sample"),
-    ("workflow_dispatch", "7", "", "sample"),
-    ("workflow_dispatch", "2", "true", "live"),
-    ("workflow_dispatch", "2", "false", "sample"),
-    ("schedule", "0", "", None),
+@pytest.mark.parametrize(("event", "schedule", "export", "expected"), [
+    ("schedule", HISTORY_SCHEDULE, "", "skip"),
+    ("schedule", HISTORY_SCHEDULE, "true", "skip"),
+    ("schedule", DATABASE_SCHEDULE, "", "live"),
+    ("schedule", DATABASE_SCHEDULE, "false", "live"),
+    ("workflow_dispatch", "", "false", "sample"),
+    ("workflow_dispatch", "", "", "sample"),
+    ("workflow_dispatch", DATABASE_SCHEDULE, "false", "sample"),
+    ("workflow_dispatch", "", "true", "live"),
+    ("workflow_dispatch", "", "TRUE", "sample"),
+    ("schedule", "", "", None),
+    ("schedule", "0 3 * * *", "true", None),
+    ("schedule", "37 3 * * 0", "", None),
+    ("schedule", "* * * * *", "", None),
     ("schedule", "bad", "", None),
-    ("pull_request", "7", "true", None),
+    ("pull_request", DATABASE_SCHEDULE, "true", None),
 ])
-def test_database_plan_uses_the_utc_day_and_requires_explicit_manual_export(
-    tmp_path, event, weekday, export, expected
+def test_database_plan_uses_trigger_not_start_time_and_requires_explicit_manual_export(
+    tmp_path, event, schedule, export, expected
 ):
     job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["export"]
     plan = job["steps"][0]
     assert plan["id"] == "plan" and plan["shell"] == "bash"
-    assert plan["env"] == {"EXPORT_DATABASE": "${{ inputs.export_database }}"}
-    # Exercise the actual shell step with a fixed clock and no live credentials.
-    clock = tmp_path / "date"
-    clock.write_text('#!/bin/sh\n[ "$*" = "-u +%u" ] || exit 2\necho "$TEST_WEEKDAY"\n')
-    clock.chmod(0o700)
+    assert plan["env"] == {
+        "EXPORT_DATABASE": "${{ inputs.export_database }}",
+        "BACKUP_SCHEDULE": "${{ github.event.schedule }}",
+    }
+    # The job may wait in the queue across a day boundary. Run it without a clock.
     output = tmp_path / "outputs"
     run = subprocess.run(
         ["/bin/bash", "-e", "-o", "pipefail", "-c", plan["run"]],
         cwd=tmp_path,
         env={
             "GITHUB_EVENT_NAME": event, "EXPORT_DATABASE": export,
-            "GITHUB_OUTPUT": str(output), "TEST_WEEKDAY": weekday,
-            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "GITHUB_OUTPUT": str(output), "BACKUP_SCHEDULE": schedule,
+            "PATH": str(tmp_path),
         },
         capture_output=True, timeout=10,
     )
@@ -94,7 +102,7 @@ def test_database_plan_uses_the_utc_day_and_requires_explicit_manual_export(
         assert run.returncode == 0 and output.read_text() == f"database={expected}\n"
 
 
-def test_history_only_days_skip_database_secrets_setup_and_artifacts():
+def test_hourly_history_runs_skip_database_secrets_setup_and_artifacts():
     steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["export"]["steps"]
     by_name = {step.get("name"): step for step in steps}
     tools = [step for step in steps if (

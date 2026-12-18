@@ -1,6 +1,8 @@
 # Encrypted company history
 
-The existing backup job requests a new encrypted history archive in a restricted Google Drive folder every day at 03:00 UTC (08:30 India time). GitHub can start the job later. The same job exports the separate D1 database on Sundays only, using the runner's UTC day. Other scheduled runs skip the database credentials, export tools and GitHub artifact entirely. The protected environment is unchanged. This provider has no timer.
+The existing backup job requests a new encrypted history archive in the restricted Google Drive folder at minute 37 of every UTC hour, seven minutes past each hour in India. The separate D1 export stays at 03:00 UTC on Sundays (08:30 in India). The job uses the schedule that triggered the run, so delays across Sunday or midnight cannot turn an hourly run into a database export. Hourly runs skip the database credentials, export tools and GitHub artifact entirely. The protected environment is unchanged. This provider has no timer.
+
+The scheduled start time is a target. [GitHub can delay or drop scheduled runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) and can disable inactive public repositories' schedules. Check the latest successful history step and the file in Drive when judging how recent the backup is. A green Sunday database run alone does not confirm a history copy.
 
 For an immediate check, select `save_history` when starting the job on the main branch. A manual run encrypts a known database sample unless `export_database` is explicitly selected, including on Sundays. Confirm that the history step ran and that a new, complete file appeared in the private folder.
 
@@ -13,7 +15,7 @@ Each file is a new, cumulative snapshot of eligible work still present at captur
 - Listmonk campaign content and known company image and video uploads
 - Mattermost messages and referenced image and video attachments from open, unshared channels in the pinned company team, requiring current local membership
 
-A daily snapshot cannot preserve work that disappears between snapshots. It also cannot capture content stored only on an external social network or behind an unrelated link. An earlier file can still contain work later edited or deleted. The provider never prunes earlier files. Check available Drive space as the number of daily copies grows.
+An hourly snapshot cannot preserve work that disappears between snapshots or before the source services save it. It also cannot capture content stored only on an external social network or behind an unrelated link. An earlier file can still contain work later edited or deleted. The provider never prunes earlier files. Allow space for up to 24 scheduled copies per day, including repeated media in each copy.
 
 The archive is for reading and recovery. It contains `History.txt`, `Records.json` and any matching files in `Attachments/`. It does not contain mailing lists, private chats, credentials from account settings, contact records or delivery queues. Rich text is reduced to inert text, with links, addresses, template fields and likely secrets removed. This is a best-effort filter. Treat every archive and its contents as confidential. The archive has no send, publish or live restoration path.
 

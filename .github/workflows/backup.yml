@@ -3,7 +3,9 @@ name: D1 backup
 # The export key stays with the company. Only ciphertext leaves the runner.
 on:
   schedule:
-    - cron: "0 3 * * *" # Daily at 03:00 UTC (08:30 in India)
+    # Keep the two existing backups independent, even when GitHub starts a run late.
+    - cron: "37 * * * *" # Private Drive history at :07 each hour in India
+    - cron: "0 3 * * 0"  # D1 only on Sunday at 03:00 UTC (08:30 in India)
   workflow_dispatch:
     inputs:
       verify_access:
@@ -41,21 +43,21 @@ jobs:
       # SHA-256 of the single public age recipient without the trailing newline.
       D1_RECIPIENT_SHA256: cf57f90f02b81fe29c9b67a66dfe1a3c30822128e4dbd3336256e77f93f4b832
     steps:
-      # Drive runs daily. Keep the existing database export on Sundays and
-      # never let the day of the week turn a manual rehearsal into a live export.
+      # Use the schedule that triggered this run. A late hourly run must never
+      # receive database export credentials, even if it starts on Sunday.
       - name: Select the database backup mode
         id: plan
         shell: bash
         env:
           EXPORT_DATABASE: ${{ inputs.export_database }}
+          BACKUP_SCHEDULE: ${{ github.event.schedule }}
         run: |
           set -euo pipefail
           case "$GITHUB_EVENT_NAME" in
             schedule)
-              weekday=$(date -u +%u)
-              case "$weekday" in
-                7) mode=live ;;
-                [1-6]) mode=skip ;;
+              case "$BACKUP_SCHEDULE" in
+                "37 * * * *") mode=skip ;;
+                "0 3 * * 0") mode=live ;;
                 *) exit 1 ;;
               esac
               ;;
@@ -110,10 +112,10 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
-      # This step also runs on days with no database work.
+      # Only the hourly schedule or an explicit manual request saves history.
       # The provider handles the additional destination in place. No Drive
       # token, service dump or archive contents pass through this runner.
       - name: Verify the private history destination
-        if: ${{ !cancelled() && (inputs.save_history || (github.event_name == 'schedule' && vars.HISTORY_DRIVE_ENABLED == 'true')) }}
+        if: ${{ !cancelled() && (inputs.save_history || (github.event_name == 'schedule' && github.event.schedule == '37 * * * *' && vars.HISTORY_DRIVE_ENABLED == 'true')) }}
         timeout-minutes: 7
         run: python3 -I ops/history-drive/request.py
