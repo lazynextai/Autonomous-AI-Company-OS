@@ -8,6 +8,7 @@
 
 import { deferExternalOutcome, hasUnfilledSlot } from "./task-outcomes";
 import { requestHourlyHistory } from "./history-clock";
+import { checkBackupAlerts, receiveBackupCheck } from "./backup-alerts";
 import { Env, json, cors, preflight, listAll, isRead, headEmpty } from "./gateway";
 import { expireDelivery, handleDelivery } from "./delivery/service";
 import { handlePublicApi } from "./public_api";
@@ -656,6 +657,7 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
+    if (path === "/internal/backup-receipt") return receiveBackupCheck(req, env);
     if (path.startsWith("/delivery/")) return handleDelivery(req, env);
     try {
       // Public surface: API-key gateway (own auth) + CORS
@@ -727,6 +729,11 @@ export default {
     // the trigger itself is still firing (sweeps/tasks ride this tick).
     ctx.waitUntil(env.EPHEMERAL.put("cron:last_tick", String(Date.now())).catch(() => {}));
     ctx.waitUntil(requestHourlyHistory(_event, env.EPHEMERAL, () => githubCred(env)).catch(() => {}));
+    ctx.waitUntil(checkBackupAlerts(_event, env, () => githubCred(env), (subject, body) =>
+      brevoSend(env, "support@lazynext.com", subject, "<p>" + body + "</p>", undefined,
+        { "X-Priority": "1" }, "backup-alert",
+        (url, init) => fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(9000) }))
+    ).catch(() => {}));
     ctx.waitUntil(agentTick(env, ctx).then(() => undefined).catch(() => {}));
     ctx.waitUntil(runDailyMaintenance(env).then(() => undefined).catch(() => {}));
     // Proofs are bound to the installed credential. Finish rotation before
