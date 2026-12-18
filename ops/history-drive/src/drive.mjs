@@ -4,7 +4,7 @@ import { check, Stop, company, folder, chunks, bounded, decode } from "./safety.
 const api = "https://www.googleapis.com/drive/v3/";
 const startUpload = "https://www.googleapis.com/upload/drive/v3/files";
 const fileFields =
-  "id,name,mimeType,owners(emailAddress,permissionId),ownedByMe,shared,trashed,driveId,parents,sha256Checksum,size,appProperties";
+  "id,name,createdTime,mimeType,owners(emailAddress,permissionId),ownedByMe,shared,trashed,driveId,parents,sha256Checksum,size,appProperties";
 const onlyScope = "https://www.googleapis.com/auth/drive.file";
 const id = (v) => {
   check(/^[a-zA-Z0-9_-]{10,120}$/.test(v ?? ""), "drive_id");

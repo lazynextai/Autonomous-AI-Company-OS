@@ -27,11 +27,23 @@ The archive is for reading and recovery. It contains `History.txt`, `Records.jso
 
 ## Access and verification
 
-The entry point authenticates the current GitHub-hosted run with a signed, short-lived identity. It checks the issuer, audience, repository and owner IDs, workflow, branch, environment and run type. The caller cannot supply content, credentials, queries, an encryption key or a destination. Public responses contain no data or account details.
+The save entry point authenticates the current GitHub-hosted run with a signed, short-lived identity. It checks the issuer, audience, repository and owner IDs, workflow, branch, environment and run type. The caller cannot supply content, credentials, queries, an encryption key or a destination. Public responses contain no data or account details.
 
 Google access uses a company-only application and a dedicated `drive.file` grant. The provider confirms the company owner, folder identity, marker, sharing permissions and available space. It checks the folder again before the final upload chunk. It checks both the file and the folder after readback. Every successful copy has a matching byte count, SHA-256 digest and complete encrypted readback. Retrying the same run and attempt verifies the existing file. Each new run gets its own name.
 
 The service requires the existing public age recipient fingerprint. It never receives a private recovery key. Archive data streams into age before upload. The worker accepts only fresh service snapshots in the supported format, applies read-only D1 queries and reads exact source objects with version checks. It never executes database dump text. No raw content goes into GitHub artifacts, caches or job summaries.
+
+### Automatic offline checks on the enrolled Mac
+
+The existing Mac health check also starts a local verification pass. It keeps its original interval, arguments, outputs and exit status. The backup check has a separate, private status file. A successful cloud delivery and a successful offline recovery are recorded separately. Neither the recovery check nor its status report can send messages.
+
+The Mac signs a request for one UTC day of transfer metadata or one sealed run. The Worker checks an Ed25519 signature over the method, exact endpoint, time, nonce and target. A signed request expires after one minute and can only be reused for that same read within its time window. The server enrollment contains a public key and earliest permitted time. Unauthenticated requests fail before Google access. The device cannot select a Drive folder, set a URL, change sharing, upload, delete or use the save identity. The Worker checks private ownership, file type, completeness, length and digest and rechecks file and folder access before releasing the last block.
+
+The local network process has a separate signing key. Its sandbox denies access to the company recovery folder except for the approved program, pins and client files. The coordinator checks the digest and holds ciphertext in a temporary, unlinked file. The recovery process has no network or file writes. It checks the installed age executable, authenticates the entire stream, reads the text and records, and checks each attachment against its declared name, size and media type. Only aggregate results and transfer receipts persist. A wrong key, partial archive, failed authentication or missing attachment cannot produce a success.
+
+The Mac must be signed in. When asleep, off or disconnected it can fall behind. The next passes scan missed days in batches, check the newest file first and retry failed downloads. The report flags missing hours after a grace period, incomplete files, changed digests and sources more than an hour behind. Keep good copies while investigating a warning. An offline success proves the saved archive could be read, with no guarantee that an upstream application saved every edit.
+
+Keep the deployed Mac programs in a private directory outside any mutable checkout. The local installation retains the previous health job configuration for rollback. Keep the signing key and the company recovery key separate. Never put either key in the Worker or repository. Preserve the public `OFFLINE_READER` enrollment with `--keep-vars` on updates. To revoke access remove that setting and confirm the old device can no longer read backups. This leaves the protected GitHub save path in place.
 
 ## Operator checks
 
@@ -43,7 +55,7 @@ npm ci --prefix ops/history-drive --ignore-scripts
 npm test --prefix ops/history-drive
 node --test ops/history-drive/test/workerd.integration.mjs
 node --test worker/test/history-clock.test.mjs
-python -m pytest tests/unit/test_history_destination.py tests/unit/test_d1_backup.py tests/unit/test_backup_history.py
+python -m pytest tests/unit/test_history_destination.py tests/unit/test_d1_backup.py tests/unit/test_backup_history.py tests/unit/test_history_offline.py
 ```
 
 Tests use isolated fixtures, generated test keys and a simulated Drive. Recheck the live installation after any provider or source change.

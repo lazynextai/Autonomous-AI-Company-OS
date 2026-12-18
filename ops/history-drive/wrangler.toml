@@ -5,7 +5,8 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 preview_urls = false
 
-# No scheduled triggers. Only the signed company backup request is accepted.
+# No scheduled triggers. The Mac's read-only verification key is installed
+# separately. Use --keep-vars on upgrades to preserve its enrollment.
 [observability]
 enabled = false
 
