@@ -117,7 +117,7 @@ function connectorRows() {
 }
 
 const pages = {
-  index: ['Form release checks for web agencies', 'Check keyboard access and trace each approved test submission to the right destination. Explore a synthetic report or request a supervised pilot.'],
+  index: ['Form release checks for web agencies', 'See whether a repaired signup reaches the right test list. Two supervised reviews on a private preview, proposed at $450 for 30 days.'],
   sample: ['A newsletter release report', 'Compare a missing test receipt with a verified retest at two widths. Both show a confirmation. Synthetic demonstration.'],
   pilot: ['Request a supervised pilot', 'Plan two release reviews on a private preview. Check eligibility and prepare a request with no customer data or checkout.'],
   pricing: ['Pilot scope and pricing', 'Review the proposed one-time pilot fee, support boundaries and free tools. No recurring charges or paid self-service plans.'],
@@ -138,6 +138,9 @@ export function render(name) {
   const title = subject + ' | Lazynext';
   const body = source(canonical).replaceAll('{{report}}', source('report')).replaceAll('{{legal-title}}', subject)
     .replace('{{comparison}}', comparison).replace('{{connectors}}', connectorRows)
+    .replace('{{engineVersion}}', comparisonData.chromium)
+    .replace('{{axeVersion}}', comparisonData.one_run[0].axe['390'].version)
+    .replace('{{checkerRevision}}', comparisonData.checker_revision.slice(0,7))
     .replace(/\{\{count-([A-Za-z]+)\}\}/g, comparisonValue);
   const logo = '<a class="wordmark" href="/" aria-label="Lazynext home"><img src="/favicon.svg" alt="" width="34" height="34">Lazynext</a>';
   return `<!doctype html>

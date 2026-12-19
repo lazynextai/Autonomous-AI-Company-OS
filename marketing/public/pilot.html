@@ -35,20 +35,27 @@
 <div class="intro">
   <p class="eyebrow">Supervised pilot · 30 days</p>
   <h1>Bring one release <em>you had to recheck.</em></h1>
-  <p class="lead">How did you spot a broken signup? Who checked the fix? Leave out personal data, client names, links and keys.</p>
+  <p class="lead">This review is for agencies that maintain 20 to 100 sites, have at least ten similar forms and make weekly or monthly changes. Start with a recent repair your team had to repeat at its own cost.</p>
   <p><a href="/pricing">See the proposed $450 scope</a> or <a href="/sample">read a sample report</a>. It costs nothing to ask. A request gives us no access.</p>
 </div>
 <div class="section two">
   <section aria-labelledby="plan">
     <h2 id="plan">Check fit</h2>
-    <p>Tick each item you can arrange. The draft below shows how many you checked. Only you can send it.</p>
+    <p>What went wrong in the last 60 days? Who checked the fix and who can approve the fee? Consider the time spent on unpaid rework. Keep client names, links and private records out of your message.</p>
     <div id="planner" hidden>
+      <label for="need" class="choice-label">Which decision do you need to make?</label>
+      <select id="need">
+        <option value="review">Can we sign off a disputed repair?</option>
+        <option value="monitor">Is the form usually online?</option>
+        <option value="mail">Did a real email or sales lead arrive?</option>
+        <option value="enough">Our current check already answers this</option>
+      </select>
       <fieldset>
         <legend>What can you provide?</legend>
         <label><input type="checkbox" value="preview">A private preview with a build ID. The form asks only for an email address.</label>
-        <label><input type="checkbox" value="inbox">A test inbox kept apart from real contacts and live workflows.</label>
-        <label><input type="checkbox" value="approval">Written consent from the client. We agree when to test and when to delete the data.</label>
-        <label><input type="checkbox" value="review">A reviewer who can sign off and compare the test with how you work now.</label>
+        <label><input type="checkbox" value="inbox">An isolated test list with real contacts, messages and other actions switched off.</label>
+        <label><input type="checkbox" value="approval">Written client permission for this version, a time limit, a way to stop and a deletion plan.</label>
+        <label><input type="checkbox" value="review">An independent reviewer who can see the form and compare the evidence with the current process.</label>
       </fieldset>
       <div role="status" class="note" id="fit"></div>
     </div>
@@ -56,13 +63,34 @@
   </section>
   <section class="request" aria-labelledby="request">
     <h2 id="request">Request a supervised pilot</h2>
-    <p>First we agree on access, how we handle data, fees and limits. We decide how to stop the test before it starts.</p>
+    <p>One private preview, one test list and up to three email-only signup forms. Two reviews and a closing conversation. Rechecking a repair uses one review. No automatic renewal.</p>
     <label for="draft">Your email draft</label>
     <textarea id="draft" readonly rows="6" spellcheck="false">I would like to discuss a form release check. Please help me assess the preview, test destination and review requirements. No access or submissions are authorized.</textarea>
     <a id="email" class="button" href="mailto:support@lazynext.com?subject=Supervised%20pilot%20discussion">Open my email app <span aria-hidden="true">↗</span></a>
     <p>You can also send the draft to <a href="mailto:support@lazynext.com">support@lazynext.com</a>. You decide whether to send it. We use your request to discuss the pilot.</p>
   </section>
 </div>
+<section class="section two" aria-labelledby="value">
+  <div>
+    <p class="eyebrow">Private estimate · USD</p>
+    <h2 id="value">Is the review worth $450?</h2>
+    <p>Compare the same two reviews both ways. Count setup, meetings and checking the results in your team’s hours. Include any agreed resale fee or separately avoided cost only once. Leave guessed sales at zero.</p>
+    <p>At $60 per hour, the fee takes 7½ hours of savings to recover. If your own checklist is enough, keep using it.</p>
+    <p>Your numbers stay on this page and out of the draft.</p>
+  </div>
+  <div class="estimate" id="estimate" hidden>
+    <fieldset>
+      <legend>Try your own figures</legend>
+      <label>Hours using your current process<input type="number" id="usual" min="0" max="10000" step="0.01" value="10" required></label>
+      <label>Hours with this review<input type="number" id="newhours" min="0" max="10000" step="0.01" value="7" required></label>
+      <label>Value of an hour ($)<input type="number" id="rate" min="0" max="100000" step="0.01" value="60" required></label>
+      <label>Other documented benefit ($)<input type="number" id="benefit" min="0" max="10000000" step="0.01" value="0" required></label>
+    </fieldset>
+    <p id="savings" class="note" role="status" aria-atomic="true"></p>
+    <button id="reset-values" type="button">Restore example</button>
+  </div>
+  <noscript><p>Example · Reducing ten hours to seven saves $180 at $60 per hour. After a $450 fee, you would still be $270 short.</p></noscript>
+</section>
 <section class="section split" aria-labelledby="stop">
   <h2 id="stop">No isolated inbox?</h2><p>Ask us to check an approved HTML copy by keyboard. Remove private data first. Scripts stay off and we submit nothing. We need a safe test inbox to check delivery.</p>
 </section>

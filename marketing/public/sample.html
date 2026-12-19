@@ -35,7 +35,7 @@
 <div class="hero subhero">
   <div class="pitch">
     <p class="eyebrow">Sample report · WEB-41</p>
-    <h1>Two confirmations. <em>An empty inbox.</em></h1>
+    <h1>Two confirmations. <em>An empty test list.</em></h1>
     <p class="lead">The form said “Subscribed” on both screens. The test list stayed empty. We kept the ticket open.</p>
     <p>We used a local test page and a separate test inbox. The fix and the review are simulated.</p>
     <a class="more" href="/sample.json">Open the sample JSON <span aria-hidden="true">↗</span></a>
@@ -53,29 +53,30 @@
         <div class="path">
           <div class="station"><span class="symbol" aria-hidden="true">✓</span><div>Keyboard <small id="label">Email → Subscribe</small></div></div>
           <div class="station"><span class="symbol" aria-hidden="true">✓</span><div>Page confirmation <small>“Subscribed”</small></div></div>
-          <div class="station final"><span class="symbol" id="mark" aria-hidden="true">!</span><div>Test inbox <small id="counts">0 of 2 records received</small></div></div>
+          <div class="station final"><span class="symbol" id="mark" aria-hidden="true">!</span><div>Test list <small id="counts">0 of 2 records received</small></div></div>
         </div>
         <div class="verdict"><strong id="result">Blocked</strong><span id="reason">Check routing before another test.</span></div>
       </div>
       <div class="mono sizes">Chromium <span>390 px + 1280 px</span></div>
     </div>
   </div>
-  <figcaption>Two widths, one test per width. No client data, real lead or revenue. <a href="/sample#evidence">Compare both releases</a>.</figcaption>
+  <figcaption>Two test signups. No customer data or emails. <a href="/sample#evidence">Compare both releases</a>.</figcaption>
 </figure>
 </div>
 <section class="section" id="evidence" aria-labelledby="before">
   <h2 id="before">Before and after</h2>
-  <p class="measure">Can you find the field by its label and sign up with a keyboard? Look for a new reply on the page. Then check the list. For each screen size, one new record must arrive within a second.</p>
+  <p class="measure">Can you find the field by its label and sign up with a keyboard? Look for a new reply on the page. Then check the list. We looked for one matching record per submission after the one-second test wait. Real reviews use an agreed wait of at least five seconds.</p>
   <div class="tablebox" tabindex="0" role="region" aria-label="Scrollable evidence by release">
     <table><caption>Local Chromium preview · one-second test window</caption>
       <thead><tr><th scope="col">Observation</th><th scope="col">Build 101</th><th scope="col">Build 102</th></tr></thead>
       <tbody>
         <tr><th scope="row">Visible field label</th><td>Email</td><td>Work email</td></tr>
         <tr><th scope="row">Keyboard submit</th><td>Both widths</td><td>Both widths</td></tr>
-        <tr><th scope="row">Confirmation</th><td>Subscribed</td><td>Subscribed</td></tr>
+        <tr><th scope="row">Confirmation</th><td>Subscribed for 2.5 s</td><td>Subscribed for 2.5 s</td></tr>
+        <tr><th scope="row">Display only</th><td>340, 768 and 1440 px</td><td>340, 768 and 1440 px</td></tr>
         <tr><th scope="row">390 px receipt</th><td>0 matches</td><td>1 match</td></tr>
         <tr><th scope="row">1280 px receipt</th><td>0 matches</td><td>1 match</td></tr>
-        <tr><th scope="row">Verdict</th><td><strong>Blocked</strong></td><td><strong>Verified for this version</strong></td></tr>
+        <tr><th scope="row">Verdict</th><td><strong>Blocked</strong></td><td><strong>Ready for review</strong></td></tr>
         <tr><th scope="row">Review</th><td>Keep open</td><td>Simulated sign-off only</td></tr>
       </tbody>
     </table>
@@ -84,7 +85,8 @@
     <div class="tile"><h3>What changed</h3><p>We checked the first run, then fixed the test form so it saved each signup. Both field labels were in scope. We got fresh permission to test again.</p></div>
     <div class="tile"><h3>What remains unknown</h3><p>If the inbox is offline or the build changes, stop. Check the first run before you try again. A reviewer still has to decide whether to ship.</p></div>
   </div>
-  <p class="measure">We tested one task at two browser widths. We did not test live routing, spam filters, real devices, screen readers, other forms or later builds.</p>
+  <p class="measure">Example handover · The first version showed success twice. Neither record reached the test list. The repair saved one record per screen size. Live email delivery, follow-up, other browsers, real devices and screen readers remain untested.</p>
+  <p class="measure">In the example, the agency release lead decides after checking the visible text and reply. In a real review, we agree when to close access, check deletion and look for reopened issues 14 days after acceptance.</p>
   <div class="actions"><a class="button" href="/pilot">Request a supervised pilot</a><a class="more" href="/benchmark">Compare six decision rules</a></div>
 </section>
 <section class="section two routing" aria-labelledby="routing">

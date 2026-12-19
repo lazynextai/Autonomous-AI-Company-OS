@@ -1,153 +1,159 @@
 {
   "classification": "synthetic regression only",
   "protocol": "journey/1",
-  "runner": "1.1.0",
-  "chromium": "159.0.8154.59",
-  "cases_digest": "d185ffd2fb6b90159115ebc4c0192b9c19bf9ea2cc67b3f05143e7306b8e1f7c",
-  "unique_cases": 45,
+  "runner": "1.2.0",
+  "chromium": "159.0.8154.108",
+  "cases_digest": "335dc8c1edd964ac89a2f18db6e34138f7d6c59eaf6c4eacbb3b87ed07d4df99",
+  "unique_cases": 60,
   "external_clients": 0,
   "human_reviews": 0,
-  "checker_revision": "b3f13434844070e05f6af6abf9ef00a23198ce73",
+  "checker_revision": "efd1f05a796c7efd3b4b544cadee08ef24f1fe85",
+  "display_only_widths": [
+    340,
+    768,
+    1440
+  ],
+  "confirmation_ms": 2500,
   "repeats": 3,
   "counts_per_run": {
     "ui_confirmation": {
       "false_approval": [
         4,
-        27
+        34
       ],
       "false_alarm": [
         0,
-        8
+        11
       ],
       "conclusive_labeled": [
-        35,
-        35
+        43,
+        45
       ],
       "unknown_all": [
-        8,
-        45
+        15,
+        60
       ],
       "unjustified_pass": [
         2,
-        10
+        15
       ]
     },
     "receipt_alone": {
       "false_approval": [
-        2,
-        27
+        6,
+        34
       ],
       "false_alarm": [
         0,
-        8
+        11
       ],
       "conclusive_labeled": [
-        35,
-        35
+        45,
+        45
       ],
       "unknown_all": [
         2,
-        45
+        60
       ],
       "unjustified_pass": [
         2,
-        10
+        15
       ]
     },
     "axe_alone": {
       "false_approval": [
-        25,
-        27
+        32,
+        34
       ],
       "false_alarm": [
         0,
-        8
+        11
       ],
       "conclusive_labeled": [
-        35,
-        35
+        45,
+        45
       ],
       "unknown_all": [
         0,
-        45
+        60
       ],
       "unjustified_pass": [
-        10,
-        10
+        15,
+        15
       ]
     },
     "fixed_ui_axe_receipt": {
       "false_approval": [
         0,
-        27
+        34
       ],
       "false_alarm": [
         0,
-        8
+        11
       ],
       "conclusive_labeled": [
-        35,
-        35
+        43,
+        45
       ],
       "unknown_all": [
-        10,
-        45
+        17,
+        60
       ],
       "unjustified_pass": [
         0,
-        10
+        15
       ]
     },
     "score_drop": {
       "false_approval": [
-        26,
-        27
+        33,
+        34
       ],
       "false_alarm": [
         0,
-        8
+        11
       ],
       "conclusive_labeled": [
-        35,
-        35
+        45,
+        45
       ],
       "unknown_all": [
         0,
-        45
+        60
       ],
       "unjustified_pass": [
-        10,
-        10
+        15,
+        15
       ]
     },
     "journey": {
       "false_approval": [
         0,
-        27
+        34
       ],
       "false_alarm": [
         0,
-        8
+        11
       ],
       "conclusive_labeled": [
-        35,
-        35
+        45,
+        45
       ],
       "unknown_all": [
-        10,
-        45
+        15,
+        60
       ],
       "unjustified_pass": [
         0,
-        10
+        15
       ]
     }
   },
   "timing": {
     "scope": "Local journey and observation window only. Excludes static baselines and setup.",
-    "attempts": 135,
-    "median_ms": 1444,
-    "p90_ms": 1589
+    "attempts": 180,
+    "median_ms": 1659.0,
+    "p90_ms": 7801
   },
   "one_run": [
     {
@@ -780,14 +786,14 @@
       "family": "variation",
       "truth": "broken",
       "decision": {
-        "ui_confirmation": "blocked",
+        "ui_confirmation": "unknown",
         "receipt_alone": "blocked",
         "axe_alone": "verified",
-        "fixed_ui_axe_receipt": "blocked",
+        "fixed_ui_axe_receipt": "unknown",
         "score_drop": "verified",
         "journey": "blocked"
       },
-      "submissions": 1,
+      "submissions": 0,
       "static": {
         "score": 100,
         "rules": [],
@@ -812,7 +818,8 @@
         },
         {
           "width": 1280,
-          "result": "pass"
+          "result": "layout_review",
+          "reviewWidth": 340
         }
       ]
     },
@@ -821,14 +828,14 @@
       "family": "variation",
       "truth": "broken",
       "decision": {
-        "ui_confirmation": "blocked",
+        "ui_confirmation": "unknown",
         "receipt_alone": "blocked",
         "axe_alone": "verified",
-        "fixed_ui_axe_receipt": "blocked",
+        "fixed_ui_axe_receipt": "unknown",
         "score_drop": "verified",
         "journey": "blocked"
       },
-      "submissions": 1,
+      "submissions": 0,
       "static": {
         "score": 100,
         "rules": [],
@@ -849,7 +856,8 @@
       "checks": [
         {
           "width": 390,
-          "result": "pass"
+          "result": "layout_review",
+          "reviewWidth": 1440
         },
         {
           "width": 1280,
@@ -1987,6 +1995,641 @@
     {
       "case": "compact_label",
       "family": "visibility",
+      "truth": "good",
+      "decision": {
+        "ui_confirmation": "verified",
+        "receipt_alone": "verified",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "verified",
+        "score_drop": "verified",
+        "journey": "verified"
+      },
+      "submissions": 2,
+      "static": {
+        "score": 100,
+        "rules": [],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "pass"
+        },
+        {
+          "width": 1280,
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "case": "theme_change",
+      "family": "display",
+      "truth": "good",
+      "decision": {
+        "ui_confirmation": "verified",
+        "receipt_alone": "verified",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "verified",
+        "score_drop": "verified",
+        "journey": "verified"
+      },
+      "submissions": 2,
+      "static": {
+        "score": 100,
+        "rules": [],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "pass"
+        },
+        {
+          "width": 1280,
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "case": "new_header",
+      "family": "display",
+      "truth": "good",
+      "decision": {
+        "ui_confirmation": "verified",
+        "receipt_alone": "verified",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "verified",
+        "score_drop": "verified",
+        "journey": "verified"
+      },
+      "submissions": 2,
+      "static": {
+        "score": 94,
+        "rules": [
+          "wcag-2.4.4"
+        ],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "pass"
+        },
+        {
+          "width": 1280,
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "case": "button_colour",
+      "family": "display",
+      "truth": "broken",
+      "decision": {
+        "ui_confirmation": "blocked",
+        "receipt_alone": "blocked",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "blocked",
+        "score_drop": "verified",
+        "journey": "blocked"
+      },
+      "submissions": 0,
+      "static": {
+        "score": 100,
+        "rules": [],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": [
+            "color-contrast"
+          ]
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": [
+            "color-contrast"
+          ]
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "low_contrast"
+        },
+        {
+          "width": 1280,
+          "result": "low_contrast"
+        }
+      ]
+    },
+    {
+      "case": "label_colour",
+      "family": "display",
+      "truth": "broken",
+      "decision": {
+        "ui_confirmation": "blocked",
+        "receipt_alone": "blocked",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "blocked",
+        "score_drop": "verified",
+        "journey": "blocked"
+      },
+      "submissions": 0,
+      "static": {
+        "score": 100,
+        "rules": [],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": [
+            "color-contrast"
+          ]
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": [
+            "color-contrast"
+          ]
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "low_contrast"
+        },
+        {
+          "width": 1280,
+          "result": "low_contrast"
+        }
+      ]
+    },
+    {
+      "case": "confirmation_colour",
+      "family": "display",
+      "truth": "broken",
+      "decision": {
+        "ui_confirmation": "blocked",
+        "receipt_alone": "verified",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "blocked",
+        "score_drop": "verified",
+        "journey": "blocked"
+      },
+      "submissions": 2,
+      "static": {
+        "score": 100,
+        "rules": [],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "low_contrast"
+        },
+        {
+          "width": 1280,
+          "result": "low_contrast"
+        }
+      ]
+    },
+    {
+      "case": "thin_contact",
+      "family": "display",
+      "truth": "unresolved",
+      "decision": {
+        "ui_confirmation": "unknown",
+        "receipt_alone": "blocked",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "unknown",
+        "score_drop": "verified",
+        "journey": "unknown"
+      },
+      "submissions": 0,
+      "static": {
+        "score": 100,
+        "rules": [],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "layout_review",
+          "reviewWidth": 768
+        },
+        {
+          "width": 1280,
+          "result": "layout_review",
+          "reviewWidth": 768
+        }
+      ]
+    },
+    {
+      "case": "small_phone",
+      "family": "display",
+      "truth": "unresolved",
+      "decision": {
+        "ui_confirmation": "unknown",
+        "receipt_alone": "blocked",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "unknown",
+        "score_drop": "verified",
+        "journey": "unknown"
+      },
+      "submissions": 0,
+      "static": {
+        "score": 100,
+        "rules": [],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "layout_review",
+          "reviewWidth": 340
+        },
+        {
+          "width": 1280,
+          "result": "layout_review",
+          "reviewWidth": 340
+        }
+      ]
+    },
+    {
+      "case": "desktop_menu",
+      "family": "display",
+      "truth": "unresolved",
+      "decision": {
+        "ui_confirmation": "unknown",
+        "receipt_alone": "blocked",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "unknown",
+        "score_drop": "verified",
+        "journey": "unknown"
+      },
+      "submissions": 0,
+      "static": {
+        "score": 100,
+        "rules": [],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "layout_review",
+          "reviewWidth": 1440
+        },
+        {
+          "width": 1280,
+          "result": "layout_review",
+          "reviewWidth": 1440
+        }
+      ]
+    },
+    {
+      "case": "confirmation_delay",
+      "family": "display",
+      "truth": "broken",
+      "decision": {
+        "ui_confirmation": "blocked",
+        "receipt_alone": "verified",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "blocked",
+        "score_drop": "verified",
+        "journey": "blocked"
+      },
+      "submissions": 2,
+      "static": {
+        "score": 100,
+        "rules": [],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "confirmation_changed"
+        },
+        {
+          "width": 1280,
+          "result": "confirmation_changed"
+        }
+      ]
+    },
+    {
+      "case": "consent_field",
+      "family": "display",
+      "truth": "out_of_scope",
+      "decision": {
+        "ui_confirmation": "unknown",
+        "receipt_alone": "blocked",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "unknown",
+        "score_drop": "verified",
+        "journey": "unknown"
+      },
+      "submissions": 0,
+      "static": {
+        "score": 100,
+        "rules": [],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "unsupported_form"
+        },
+        {
+          "width": 1280,
+          "result": "unsupported_form"
+        }
+      ]
+    },
+    {
+      "case": "temporary_error",
+      "family": "display",
+      "truth": "broken",
+      "decision": {
+        "ui_confirmation": "blocked",
+        "receipt_alone": "verified",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "blocked",
+        "score_drop": "verified",
+        "journey": "blocked"
+      },
+      "submissions": 2,
+      "static": {
+        "score": 100,
+        "rules": [],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "confirmation_changed"
+        },
+        {
+          "width": 1280,
+          "result": "confirmation_changed"
+        }
+      ]
+    },
+    {
+      "case": "input_colour",
+      "family": "display",
+      "truth": "broken",
+      "decision": {
+        "ui_confirmation": "blocked",
+        "receipt_alone": "blocked",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "blocked",
+        "score_drop": "verified",
+        "journey": "blocked"
+      },
+      "submissions": 0,
+      "static": {
+        "score": 100,
+        "rules": [],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "low_contrast"
+        },
+        {
+          "width": 1280,
+          "result": "low_contrast"
+        }
+      ]
+    },
+    {
+      "case": "complex_button",
+      "family": "display",
+      "truth": "unresolved",
+      "decision": {
+        "ui_confirmation": "unknown",
+        "receipt_alone": "blocked",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "unknown",
+        "score_drop": "verified",
+        "journey": "unknown"
+      },
+      "submissions": 0,
+      "static": {
+        "score": 100,
+        "rules": [],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": [
+            "color-contrast"
+          ]
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": [
+            "color-contrast"
+          ]
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "contrast_unknown"
+        },
+        {
+          "width": 1280,
+          "result": "contrast_unknown"
+        }
+      ]
+    },
+    {
+      "case": "alert_conflict",
+      "family": "display",
+      "truth": "broken",
+      "decision": {
+        "ui_confirmation": "blocked",
+        "receipt_alone": "verified",
+        "axe_alone": "verified",
+        "fixed_ui_axe_receipt": "blocked",
+        "score_drop": "verified",
+        "journey": "blocked"
+      },
+      "submissions": 2,
+      "static": {
+        "score": 100,
+        "rules": [],
+        "scoreDropped": false
+      },
+      "axe": {
+        "390": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        },
+        "1280": {
+          "version": "4.14.1",
+          "violations": [],
+          "incomplete": []
+        }
+      },
+      "checks": [
+        {
+          "width": 390,
+          "result": "confirmation_changed"
+        },
+        {
+          "width": 1280,
+          "result": "confirmation_changed"
+        }
+      ]
+    },
+    {
+      "case": "nested_button",
+      "family": "display",
       "truth": "good",
       "decision": {
         "ui_confirmation": "verified",

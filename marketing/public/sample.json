@@ -5,8 +5,14 @@
   "environment": "loopback test inbox",
   "form": "Newsletter signup",
   "windowSeconds": 1,
-  "browser": "Chromium-159.0.8154.59",
-  "runner": "1.1.0",
+  "browser": "Chromium-159.0.8154.108",
+  "runner": "1.2.0",
+  "displayOnly": [
+    340,
+    768,
+    1440
+  ],
+  "confirmationMs": 2500,
   "original": {
     "release": "build-101",
     "result": "blocked",
