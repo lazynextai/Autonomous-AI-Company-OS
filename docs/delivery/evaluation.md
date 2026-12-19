@@ -114,3 +114,13 @@ A zero count cannot establish perfect reliability. If independent, representativ
 | Which checks justify their cost? | Under the same time, submission and spend limits, compare a fixed order with early stops and reviewed retries. Measure information gained per dollar, including abstentions. | Savings disappear on new stacks or arise from excluding hard cases. |
 
 Retain only separately permitted, de-identified findings with a defined deletion date. Keep per-customer records segregated. Publish methods, denominators, limitations, version references and consented results, including adverse outcomes. Never present an internal simulation as an independent benchmark, a user study, legal assurance or customer endorsement.
+
+## Local enquiry exercise
+
+Run `make enquiry-demo` in a private checkout. It creates a fresh folder under `.delivery`. A disposable database holds generated contacts, enquiry history, notices and a side-effect log. There is no connector, external account, model or message delivery. One observation is made after each logical tick. A match is possible only at the planned end of the window.
+
+The generated examples cover new and returning contacts, delayed records, two notices for the same event, a duplicate action, the wrong team, unrelated writes, missing identifiers, incomplete access and workflow interruptions. A paired trial changes only the approved location and checks the team chosen by each branch. The producer and reader are separate functions in the same process. This exercise cannot prove independence on a real system.
+
+For a blinded rehearsal, use only `Observations.json` and the blank `Independent-review.csv`. Keep the report, expected results and source away from reviewers. Record the first observable failure, time, cost and uncertainty. An observed point of failure does not establish cause. Use fresh approval for a new build. Use the field study to compare real independent methods. Test whether a moved, relabeled or duplicated control increases maintenance minutes before considering any automatic adaptation.
+
+The example count rule is deliberately simple. No customer advantage is implied. An external trial still requires new approval, a disconnected destination, messaging disabled and three buyers funding the same outcome.

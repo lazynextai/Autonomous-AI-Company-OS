@@ -1,4 +1,4 @@
-.PHONY: setup models dev dashboard test seed agents validate-env worker-resources worker-deploy worker-migrate slop-gate
+.PHONY: setup models dev dashboard test seed agents validate-env worker-resources worker-deploy worker-migrate slop-gate enquiry-demo
 
 PY := $(shell [ -x .venv/bin/python ] && echo .venv/bin/python || echo python3)
 
@@ -13,6 +13,9 @@ owner-demo:
 
 company-recovery:
 	node worker/scripts/company-recovery.mjs
+
+enquiry-demo:
+	PYTHONPATH=. $(PY) -m verification.experiment --out .delivery/enquiries-$$(date +%Y%m%d-%H%M%S)
 
 delivery-demo:
 	PYTHONPATH=. $(PY) -m verification demo
