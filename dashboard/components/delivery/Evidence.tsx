@@ -27,7 +27,9 @@ function Cue({ current: t }: { current: Detail }) {
   </div>;
 }
 
-export default function Evidence({ item, command, busy }: { item: Detail; command: Command; busy: boolean }) {
+export default function Evidence({ item, command, busy, practiceBuild }: {
+  item: Detail; command: Command; busy: boolean; practiceBuild?: string;
+}) {
   const { spec, run, firstFailure, repair, lastAccepted, review } = item.current;
   const spent = item.costs;
   return <div className="space-y-5 min-w-0 break-words">
@@ -95,7 +97,7 @@ export default function Evidence({ item, command, busy }: { item: Detail; comman
       {review && !review.accepted && <p>Reviewer follow-up · {review.reference} · {date(review.at)}</p>}
       <p>Recorded effort · {spent.humanMinutes} min · USD {(spent.directCents / 100).toFixed(2)} other direct costs across {spent.recordedRuns} of {item.attempts} runs</p>
     </section>}
-    <Controls current={item} command={command} busy={busy} />
+    <Controls current={item} command={command} busy={busy} practiceBuild={practiceBuild} />
     <details className="border-t border-border pt-4">
       <summary className="cursor-pointer text-sm font-semibold">History and evidence digest ({item.events.length})</summary>
       <ol className="mt-3 space-y-2 text-sm">

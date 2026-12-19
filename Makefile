@@ -64,12 +64,19 @@ delivery-ui-test:
 	npm run build --prefix dashboard
 	PYTHONPATH=. $(PY) scripts/check_delivery_dashboard.py
 
+.PHONY: workspace-test
+workspace-test:
+	cd worker && node --test test/workspace.test.mjs
+	PYTHONPATH=. $(PY) -m pytest -q tests/delivery/test_workspace_practice.py
+	PYTHONPATH=. $(PY) scripts/check_workspace.py --audit
+
 site-test:
 	cd marketing && node --test
 	node scripts/slop_gate.mjs
 	PYTHONPATH=. $(PY) scripts/check_delivery_site.py
 	PYTHONPATH=. $(PY) scripts/check_copy_offline.py
 	PYTHONPATH=. $(PY) scripts/check_company_widget.py
+	PYTHONPATH=. $(PY) scripts/check_workspace.py --audit
 
 study-test:
 	PYTHONPATH=. $(PY) -m pytest tests/delivery/test_study.py

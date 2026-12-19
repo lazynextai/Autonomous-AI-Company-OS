@@ -4,6 +4,10 @@ Lazynext helps a delivery team answer a specific question. After a change to a f
 
 The first workflow is a supervised preview pilot for web agencies. The existing company OS coordinates internal work. A separate evidence service observes an approved release and records the review. A passed test cannot stand in for client acceptance.
 
+## Run a private job
+
+Start in the [owner dashboard](https://dashboard.lazynext.com/workspace). Choose **Open workspace**, set up a company and start a request. Invited customers, workers and reviewers can [open their job](https://workspace.lazynext.com/) with a one-time code. The [workspace guide](docs/workspace/README.md) covers roles, on-demand AI, signup practice, corrections, handover and saving a private copy. The workspace never sends invitations, publishes changes or takes payments.
+
 ## Start with a disposable agency
 
 The [December founder decisions](docs/delivery/founder-decisions.md) map the research to working software, tests and the evidence still needed. After installing the demo dependencies, use `make founder-kit` to build and check a private, offline guide with a working example, a printable scope, the buyer calculator and an unstarted fieldbook. Use `make enquiry-demo` to rehearse routing changes with invented records. Neither command contacts prospects or creates a live customer connection.

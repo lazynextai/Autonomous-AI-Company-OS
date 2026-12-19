@@ -38,7 +38,9 @@ export default function LoginPage() {
     if (d.totp) {
       setTotpStep(true);
     } else if (r.ok) {
-      router.push("/");
+      // Only a fixed internal destination can follow owner sign-in.
+      const workspace = new URLSearchParams(window.location.search).get("next") === "workspace";
+      router.push(!email && workspace ? "/workspace" : "/");
       router.refresh();
     } else {
       setError(d.error ?? (email ? "Invalid credentials" : "Wrong passphrase"));

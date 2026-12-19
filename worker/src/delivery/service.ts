@@ -21,7 +21,7 @@ export interface DeliveryEnv {
 }
 
 const disabled = "No isolated delivery workspace is configured.";
-function config(env: DeliveryEnv) {
+export function config(env: DeliveryEnv) {
   const db = env.DELIVERY_DB;
   const origin = env.DELIVERY_PREVIEW_ORIGIN;
   const mode = env.DELIVERY_MODE;

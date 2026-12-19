@@ -15,6 +15,7 @@ import {
 
 const NAV = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
+  { href: "/workspace", label: "Client workspace", icon: Layers },
   { href: "/delivery", label: "Release checks", icon: ListChecks },
   { href: "/products", label: "Products", icon: Package },
   { href: "/notifications", label: "Notifications", icon: Bell },

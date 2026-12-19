@@ -1,0 +1,790 @@
+import {
+  h,
+  render,
+  roles,
+  icon,
+  confirm,
+  dialog,
+  button,
+  submit,
+  area,
+  hidden,
+  input,
+  time,
+  callout,
+} from "./ui.js";
+import { login, board, setup, shell, rows, intake, settings } from "./board.js";
+import { job, planItem } from "./jobs.js";
+
+const app = document.querySelector("#app");
+const modal = document.querySelector("#modal");
+const notice = document.querySelector("#status");
+const error = document.querySelector("#error");
+const state = { data: null, space: "", page: "board", filter: "all", tab: "job", job: null };
+let busy = false,
+  dirty = false,
+  expiry,
+  flashTimer;
+const by = (selector) => document.querySelector(selector);
+const list = (selector) => Array.from(document.querySelectorAll(selector));
+const role = () => state.data?.account.role;
+const jobPath = () => "/api/jobs/" + state.job.id;
+const homeUrl = (id) => (id ? "#" + id : location.pathname);
+const now = () => Date.now();
+
+class ServiceError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+async function api(path, data) {
+  const response = await fetch(path, {
+    method: data ? "POST" : "GET",
+    credentials: "same-origin",
+    redirect: "error",
+    cache: "no-store",
+    headers: data ? { "content-type": "application/json" } : {},
+    body: data ? JSON.stringify(data) : undefined,
+  });
+  if (!response.headers.get("content-type")?.includes("application/json")) throw Error("Unexpected response");
+  const json = await response.json();
+  if (!response.ok) {
+    if (json.used !== undefined && state.data?.ai) state.data.ai.used = json.used;
+    throw new ServiceError(json.error, response.status);
+  }
+  return json;
+}
+function pop(markup) {
+  render(modal, markup);
+  if (!modal.open) modal.showModal();
+  modal.scrollTop = 0;
+  const title = modal.querySelector("h2");
+  if (title) {
+    title.tabIndex = -1;
+    title.focus();
+  }
+}
+function clearPop() {
+  if (modal.open) modal.close();
+  modal.replaceChildren();
+}
+function tell(message) {
+  clearTimeout(flashTimer);
+  notice.textContent = message;
+  flashTimer = setTimeout(() => {
+    notice.textContent = "";
+  }, 6200);
+}
+function warn(message) {
+  const content = h`<p>${message}</p>${button("dismiss", "Dismiss", "close", "quiet")}`;
+  if (modal.open) {
+    let box = modal.querySelector('[role="alert"]');
+    if (!box) {
+      box = document.createElement("div");
+      box.setAttribute("role", "alert");
+      modal.prepend(box);
+    }
+    render(box, content);
+    modal.scrollTop = 0;
+  } else render(error, content);
+}
+function reset() {
+  clearTimeout(expiry);
+  clearPop();
+  error.replaceChildren();
+  notice.textContent = "";
+  Object.assign(state, { data: null, space: "", page: "board", filter: "all", tab: "job", job: null });
+  history.replaceState(null, "", homeUrl());
+  dirty = false;
+  render(app, login());
+  document.title = "Open a job · Lazynext";
+}
+function draw() {
+  clearPop();
+  dirty = false;
+  const views = {
+    board: () => board(state),
+    setup: () => setup(state.data.profiles, !state.data.spaces.length),
+    new: () => intake(state),
+    settings: () => settings(state),
+    job: () => job(state),
+  };
+  render(app, shell(state, views[state.page]()));
+  const head = by("h1");
+  document.title = "Private workspace · Lazynext";
+  head?.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+  history.replaceState(null, "", homeUrl(state.job?.id));
+}
+async function load(id, tab = "job", page = "board") {
+  const data = await api("/api/home");
+  const target = data.account.project || id;
+  let selected;
+  if (target && (data.account.project || data.jobs.some((j) => j.id === target))) {
+    selected = await api("/api/jobs/" + target);
+  }
+  state.data = data;
+  state.job = selected;
+  state.tab = tab;
+  state.space =
+    selected?.space || data.spaces?.find((c) => c.id === state.space)?.id || data.spaces?.[0]?.id || "";
+  state.page = selected ? "job" : !state.space ? "setup" : page;
+  clearTimeout(expiry);
+  expiry = setTimeout(
+    () => {
+      reset();
+      tell("Your session ended. Sign in again to continue.");
+    },
+    Math.max(0, data.account.expires - now()),
+  );
+  draw();
+}
+
+async function run(fn) {
+  if (busy) return;
+  busy = true;
+  error.replaceChildren();
+  modal.querySelector('[role="alert"]')?.remove();
+  app.setAttribute("aria-busy", "true");
+  modal.setAttribute("aria-busy", "true");
+  try {
+    await fn();
+  } catch (e) {
+    if (e.status === 401) reset();
+    if (!state.data && !by('[data-form="join"]')) reset();
+    warn(
+      e instanceof ServiceError
+        ? e.message
+        : "We couldn’t confirm the result. Check your connection and refresh before retrying.",
+    );
+  } finally {
+    app.removeAttribute("aria-busy");
+    modal.removeAttribute("aria-busy");
+    busy = false;
+  }
+}
+
+const captions = {
+  "new-check": [
+    "Replace this check",
+    "Why do you need a new check?",
+    "First revoke the old check and clear the test records. A new reference does not remove earlier evidence or approve another run.",
+  ],
+  clarify: [
+    "Ask for more details",
+    "What is missing?",
+    "The customer will see this question when they open the job.",
+  ],
+  approve: [
+    "Approve this version",
+    "What did you check?",
+    "Confirm you independently reviewed the work, the evidence and the limits.",
+  ],
+  return: ["Return for changes", "What needs to change?", "The team can edit the work and submit a new version."],
+  accept: [
+    "Accept handover",
+    "What did you accept?",
+    "This records your acceptance of the current handover. No payment is taken.",
+  ],
+  changes: [
+    "Request changes",
+    "What should the team change?",
+    "This withdraws the current handover and returns it to the team.",
+  ],
+  reopen: [
+    "Reopen work",
+    "Why are you reopening it?",
+    "This withdraws access to the current handover. A new review will be required.",
+  ],
+  cancel: [
+    "Stop job",
+    "Why are you stopping it?",
+    "All guest access will close immediately. You can keep a private copy or erase the job later.",
+  ],
+  redo: [
+    "Reopen task",
+    "What needs to be checked again?",
+    "Previous time and costs still count. Enter a fresh result after the work.",
+  ],
+};
+function decision(action, value) {
+  const [title, label, hint] = captions[action];
+  pop(
+    dialog(
+      title,
+      h`<form data-form="decision" class="stack">
+    ${hidden("action", action)}${hidden("index", value)}<p>${hint}</p>${area("note", label, "", action === "redo" ? 200 : 500, 6)}
+    ${action === "approve" && confirm("I reviewed this version separately from the people who prepared it.")}
+    ${action === "cancel" && confirm("Stop this job and close access for all guests.")}
+    ${submit(title, action === "cancel" ? "danger" : "primary")}</form>`,
+    ),
+  );
+}
+
+function ask(title, message, action, buttonText, value = "", danger = false) {
+  pop(
+    dialog(
+      title,
+      h`<p>${message}</p><div class="actions">${button(action, buttonText, "", danger ? "danger" : "primary", value)}
+    ${button("close", "Go back", "", "secondary")}</div>`,
+    ),
+  );
+}
+function discard() {
+  return !dirty || window.confirm("Leave this page and discard your unsaved edits?");
+}
+function codeDialog(pass, seat) {
+  pop(
+    dialog(
+      roles[seat] + " access",
+      h`<p>Only give this code to the intended ${roles[seat].toLowerCase()}. Anyone with it can open this job once. The code expires in 24 hours.</p>
+    <p>Open <strong>workspace.lazynext.com</strong> and paste the code to join.</p>
+    <label>One-time code<input readonly id="access-code" type="password" value="${pass}" autocomplete="off"></label>
+    <div class="actions">${button("copy", "Copy code", "copy", "primary")}${button("reveal", "Show code", "", "secondary")}</div>
+    <p class="hint" id="copied" role="status">It will disappear when you close this window. You can replace it at any time.</p>`,
+    ),
+  );
+}
+async function change(action, data = {}, tab = "job") {
+  const result = await api(jobPath(), { action, data, revision: state.job.revision });
+  clearPop();
+  dirty = false;
+  if (result.erased) {
+    await load();
+    tell("Job removed.");
+    return;
+  }
+  await load(result.id, tab);
+  if (result.pass) codeDialog(result.pass, data.role);
+  else
+    tell(
+      {
+        draft: "Draft saved.",
+        plan: "Plan approved. You can start work.",
+        task: "Task result saved.",
+        submit: "Version ready for the reviewer.",
+        share: "Handover shared in this job. No message sent.",
+        revoke: "Access removed.",
+        cancel: "Job stopped. Guest access removed.",
+        accept: "Handover accepted.",
+        request: "Request saved.",
+        return: "Work returned for changes.",
+      }[action] || "Job updated.",
+    );
+}
+
+async function download(type) {
+  const data = await api(jobPath() + "/" + type);
+  const object = data[type];
+  const checksum = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(object)));
+  const expected = Array.from(new Uint8Array(checksum), (v) => v.toString(16).padStart(2, "0")).join("");
+  if (expected !== data.checksum)
+    throw new ServiceError("We could not verify the download. Refresh and try again.");
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "lazynext-" + type + "-" + state.job.id + ".json";
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  clearPop();
+  tell("The record passed the file check. Keep the download private.");
+}
+
+function assistant(mode) {
+  const j = state.job,
+    draft = by('[data-form="draft"]');
+  const scope = by('[name="scope"]')?.value || j.scope;
+  const content = [j.brief.title, "Request: " + j.brief.request, "Success: " + j.brief.success, "Scope: " + scope];
+  if (mode === "gaps" && draft) content.push("Draft: " + draft.elements.text.value);
+  const value = content.join("\n\n");
+  const title = { plan: "Suggest tasks", draft: "Help me draft", gaps: "Look for gaps" }[mode];
+  const left = state.data.ai.maximum - state.data.ai.used;
+  pop(
+    dialog(
+      title,
+      h`<form data-form="assistant" class="stack">${hidden("mode", mode)}
+    <p>Only the text below goes to Cloudflare AI. Remove any sensitive details first. AI may make mistakes.</p>
+    ${area("prompt", "Text to send", value.slice(0, 3600), 3600, 12, 8)}
+    ${value.length > 3600 && callout("Text shortened", "Review the first 3,600 characters below before using AI.", "warn")}
+    ${
+      left > 0
+        ? h`${confirm("I approve sending this text to Cloudflare AI.")}
+      ${submit("Use one AI request", "primary", "spark")}<p class="hint">${left} requests left today across all companies. Failed attempts count too.</p>`
+        : callout(
+            "Daily limit reached",
+            "You can continue manually. The allowance resets at midnight UTC.",
+            "warn",
+          )
+    }
+    </form>`,
+    ),
+  );
+}
+async function suggest(data) {
+  const { answer, used, maximum } = await api(jobPath() + "/assist", {
+    mode: data.mode,
+    text: data.prompt,
+    confirm: data.confirmed === "on",
+    revision: state.job.revision,
+  });
+  state.data.ai.used = used;
+  list(".assistant .hint").forEach((el) => {
+    el.textContent = maximum - used + " of " + maximum + " AI requests left today";
+  });
+  pop(
+    dialog(
+      "Review the suggestion",
+      h`<p>This suggestion is private and unsaved. Check every fact before using it.</p>
+    ${area("answer", "Editable suggestion", answer, 4800, 1, 10)}
+    ${
+      data.mode === "plan"
+        ? h`<p class="hint">One task per line, up to ten. This replaces the proposed tasks in your unsaved plan.</p>
+      ${button("use-plan", "Replace proposed tasks", "check", "primary")}`
+        : data.mode === "draft"
+          ? button("use-draft", "Use as an unsaved draft", "sheet", "primary")
+          : h`<p class="hint">Compare these comments with your work. They cannot change your job or count as a review.</p>`
+    }`,
+    ),
+  );
+}
+
+function help() {
+  const owner = role() === "owner";
+  pop(
+    dialog(
+      "Using your workspace",
+      h`
+    ${
+      owner
+        ? h`<ol class="instructions">
+      <li>Choose <strong>New request</strong>. Describe the job or open a blank job for a customer.</li>
+      <li>Use <strong>Access</strong> inside a job to make a code. Give each code privately to a different person. No messages are sent.</li>
+      <li>Approve the plan. Record results, save a draft and submit it for review.</li>
+      <li>The reviewer approves a specific version or asks for changes. You then share it inside the job.</li>
+      <li>The customer accepts or returns it. Use <strong>History</strong> for a private copy. Reopen a job if the evidence changes.</li>
+    </ol>`
+        : h`<p>${
+            {
+              client: "You can submit a request, read the reviewed handover and accept or request changes.",
+              maker:
+                "Record your assigned tasks, save a draft with its evidence and submit it for separate review.",
+              reviewer:
+                "Compare the submitted version against the request and the evidence. Return any incomplete work.",
+            }[role()]
+          }</p>
+      <p>Ask the owner for another code if your session ends.</p>`
+    }
+    <p>Refresh to see other people’s changes. Save your draft before leaving the page. Keep downloaded copies private.</p>
+    <p>Signup form jobs use an invented example. No live site, customer inbox or subscription is changed.</p>
+    <p class="hint">Signed in as ${roles[role()]} until ${time(state.data.account.expires)}.</p>`,
+    ),
+  );
+}
+
+const money = (value) => Math.round(Number(value) * 100);
+function openDelete(company) {
+  const expected = company ? state.data.spaces.find((c) => c.id === state.space).name : state.job.id;
+  const title = company ? "Remove empty company" : "Erase stopped job";
+  pop(
+    dialog(
+      title,
+      h`<form data-form="${company ? "remove-company" : "erase"}" class="stack">
+    <p>This permanently removes the record in this workspace. Downloads and separate release checks are unaffected.</p>
+    <p>Type <code>${expected}</code> to confirm.</p>
+    ${input("confirm", "Confirmation", "", 110)}${submit(title, "danger")}</form>`,
+    ),
+  );
+}
+
+async function click(action, value, el) {
+  const j = state.job;
+  const leaving = [
+    "home",
+    "group",
+    "settings",
+    "create-company",
+    "new",
+    "job",
+    "refresh",
+    "tab",
+    "logout",
+    "blank",
+    "assign",
+    "accept",
+    "changes",
+    "share",
+    "approve",
+    "return",
+    "reopen",
+    "clarify",
+    "cancel",
+    "redo",
+    "replace",
+    "revoke",
+    "invite",
+    "erase",
+    "logout-all",
+    "new-check",
+  ];
+  if (leaving.includes(action) && !discard()) return;
+  if (Object.hasOwn(captions, action)) return decision(action, value);
+  switch (action) {
+    case "dismiss":
+      el.parentElement.replaceChildren();
+      break;
+    case "help":
+      help();
+      break;
+    case "close":
+      clearPop();
+      break;
+    case "nav": {
+      const opened = by("#side").classList.toggle("open");
+      el.setAttribute("aria-expanded", String(opened));
+      break;
+    }
+    case "refresh":
+      await load(j?.id, state.tab, ["settings", "new", "setup"].includes(state.page) ? state.page : "board");
+      tell("Up to date.");
+      break;
+    case "logout-all":
+      ask(
+        "End all owner sessions?",
+        "You will need the owner dashboard to return. Guest access stays as it is.",
+        "signout-all",
+        "Sign out everywhere",
+      );
+      break;
+    case "logout":
+      if (role() !== "owner") {
+        ask("Sign out now?", "You will need a new access code from the owner to return.", "signout", "Sign out");
+        break;
+      }
+      await api("/api/logout", {});
+      reset();
+      break;
+    case "signout":
+    case "signout-all":
+      await api(action === "signout" ? "/api/logout" : "/api/logout-all", {});
+      reset();
+      break;
+    case "home":
+    case "group":
+      state.filter = action === "home" ? "all" : value;
+      if (state.job) await load();
+      else {
+        state.page = "board";
+        draw();
+      }
+      break;
+    case "settings":
+    case "create-company":
+    case "new":
+      state.page = action === "create-company" ? "setup" : action;
+      state.job = null;
+      draw();
+      break;
+    case "job":
+      await load(value);
+      break;
+    case "tab":
+      await load(j.id, value);
+      break;
+    case "blank": {
+      const result = await api("/api/jobs", { space: state.space, request: null });
+      await load(result.id, "access");
+      tell("Blank job ready. Create a customer code.");
+      break;
+    }
+    case "remove-company":
+      openDelete(true);
+      break;
+    case "erase":
+      openDelete(false);
+      break;
+    case "invite":
+      await change("invite", { role: value }, "access");
+      break;
+    case "replace":
+      ask(
+        "Replace " + roles[value].toLowerCase() + " access?",
+        "Their previous code or session will stop working immediately.",
+        "invite",
+        "Replace code",
+        value,
+        true,
+      );
+      break;
+    case "revoke":
+      ask(
+        "Remove " + roles[value].toLowerCase() + " access?",
+        "Their code or session for this job will stop working immediately.",
+        "remove",
+        "Remove access",
+        value,
+        true,
+      );
+      break;
+    case "remove":
+      await change("revoke", { role: value }, "access");
+      break;
+    case "check-ref":
+      try {
+        await navigator.clipboard.writeText(j.ticket);
+        tell("Check reference copied.");
+      } catch {
+        warn("Copy the check reference manually.");
+      }
+      break;
+    case "copy":
+      try {
+        await navigator.clipboard.writeText(by("#access-code").value);
+        by("#copied").textContent = "Copied. Replace the clipboard contents after private transfer.";
+      } catch {
+        by("#copied").textContent = "Copy is unavailable here. Choose Show code and copy it manually.";
+      }
+      break;
+    case "reveal": {
+      const field = by("#access-code");
+      field.type = field.type === "password" ? "text" : "password";
+      el.textContent = field.type === "password" ? "Show code" : "Hide code";
+      break;
+    }
+    case "add-task": {
+      const node = by("#items");
+      if (node.children.length >= 10) throw new ServiceError("Use up to ten tasks.");
+      const temp = document.createElement("div");
+      render(temp, planItem(j));
+      node.append(temp.firstElementChild);
+      node.lastElementChild.querySelector("input").focus();
+      dirty = true;
+      break;
+    }
+    case "remove-task":
+      if (by("#items").children.length < 2) throw new ServiceError("Keep at least one task.");
+      el.closest("fieldset").remove();
+      by('[data-do="add-task"]').focus();
+      dirty = true;
+      break;
+    case "assign":
+      await change("assign", { index: Number(value), role: j.items[value].role === "maker" ? "owner" : "maker" });
+      break;
+    case "assistant":
+      assistant(value);
+      break;
+    case "use-plan": {
+      const labels = by('[name="answer"]')
+        .value.split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!labels.length || labels.length > 10 || labels.some((v) => v.length < 4 || v.length > 230))
+        throw new ServiceError("Use 1 to 10 lines, each between 4 and 230 characters.");
+      render(by("#items"), h`${labels.map((label) => planItem(j, { label }))}`);
+      dirty = true;
+      clearPop();
+      by('[name="label"]').focus();
+      break;
+    }
+    case "use-draft": {
+      const field = by('[name="text"]');
+      if (
+        field.value &&
+        !window.confirm("Replace the text in the editor? The saved draft will be kept until you save.")
+      )
+        return;
+      field.value = by('[name="answer"]').value;
+      dirty = true;
+      clearPop();
+      field.focus();
+      break;
+    }
+    case "share":
+      ask(
+        "Share the reviewed version?",
+        "The customer can read this handover in the job. No email will be sent.",
+        "confirm-share",
+        "Share handover",
+      );
+      break;
+    case "confirm-share":
+      await change("share");
+      break;
+    case "archive":
+      ask(
+        "Save a private owner copy?",
+        "The file contains internal work, costs, submitted versions and feedback. Save it in a protected location.",
+        "private-download",
+        "Save private file",
+      );
+      break;
+    case "private-download":
+      await download("archive");
+      break;
+    case "handover":
+      await download("handover");
+      break;
+    case "print": {
+      const check = await api(jobPath() + "/handover");
+      if (JSON.stringify(check.handover) !== JSON.stringify(j.handover))
+        throw new ServiceError("The handover changed. Refresh before printing.");
+      window.print();
+      break;
+    }
+  }
+}
+
+async function save(form) {
+  const type = form.dataset.form;
+  const data = Object.fromEntries(new FormData(form));
+  const j = state.job;
+  if (dirty && type === "submit")
+    throw new ServiceError("Save your draft and other edits before requesting a review.");
+  if (
+    dirty &&
+    list('#main form[data-changed="yes"]').some((other) => other !== form) &&
+    type !== "assistant" &&
+    !window.confirm("Saving this section discards unsaved edits in other sections. Continue?")
+  )
+    return;
+  switch (type) {
+    case "join":
+      await api("/api/join", { code: data.code.trim() });
+      form.reset();
+      await load();
+      break;
+    case "company": {
+      const c = await api("/api/spaces", data);
+      state.space = c.id;
+      state.filter = "all";
+      await load();
+      tell("Company created.");
+      break;
+    }
+    case "settings":
+    case "remove-company": {
+      const c = state.data.spaces.find((c) => c.id === state.space);
+      await api("/api/spaces/" + c.id, {
+        action: type === "settings" ? "edit" : "erase",
+        revision: c.revision,
+        ...data,
+      });
+      await load(undefined, "job", type === "settings" ? "settings" : "board");
+      tell(type === "settings" ? "Details saved." : "Empty company removed.");
+      break;
+    }
+    case "new": {
+      const reply = await api("/api/jobs", { space: state.space, request: data });
+      await load(reply.id);
+      tell("Request saved.");
+      break;
+    }
+    case "request":
+    case "draft":
+    case "release":
+    case "erase":
+      await change(type, data);
+      break;
+    case "plan": {
+      const items = list(".task-item").map((row) =>
+        Object.fromEntries(
+          ["label", "role", "specialty"].map((k) => [k, row.querySelector('[name="' + k + '"]').value]),
+        ),
+      );
+      await change("plan", {
+        scope: data.scope,
+        due: data.due,
+        maxCents: money(data.maxCents),
+        maxMinutes: Number(data.maxMinutes),
+        items,
+      });
+      break;
+    }
+    case "task":
+      await change("task", {
+        ...data,
+        index: Number(data.index),
+        minutes: Number(data.minutes),
+        cents: money(data.cents),
+      });
+      break;
+    case "limits":
+      await change("limits", { ...data, maxCents: money(data.maxCents), maxMinutes: Number(data.maxMinutes) });
+      break;
+    case "submit":
+      await change("submit");
+      break;
+    case "decision":
+      await change(
+        data.action,
+        data.action === "redo" ? { index: Number(data.index), reason: data.note } : { note: data.note },
+      );
+      break;
+    case "assistant":
+      await suggest(data);
+      break;
+  }
+}
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("button[data-do]");
+  if (el) void run(() => click(el.dataset.do, el.dataset.value, el));
+});
+document.addEventListener("submit", (e) => {
+  e.preventDefault();
+  void run(() => save(e.target));
+});
+document.addEventListener("input", (e) => {
+  const form = e.target.closest("form");
+  if (e.target.id === "search") render(by("#rows"), rows(state, e.target.value));
+  else if (form && form.closest("#main") && !["submit", "join"].includes(form.dataset.form)) {
+    dirty = true;
+    form.dataset.changed = "yes";
+  }
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id === "company") {
+    if (busy || !discard()) {
+      e.target.value = state.space;
+      return;
+    }
+    state.space = e.target.value;
+    state.filter = "all";
+    state.page = "board";
+    state.job = null;
+    draw();
+  }
+});
+modal.addEventListener("cancel", (e) => {
+  if (busy) e.preventDefault();
+});
+modal.addEventListener("close", () => {
+  if (!modal.open) modal.replaceChildren();
+});
+window.addEventListener("beforeunload", (e) => {
+  if (dirty) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+});
+window.addEventListener("pagehide", () => {
+  clearPop();
+  app.replaceChildren();
+  error.replaceChildren();
+});
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) location.reload();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && state.data && now() >= state.data.account.expires) reset();
+});
+void run(async () => {
+  try {
+    await load(location.hash.slice(1));
+  } catch (e) {
+    if (e.status === 401) reset();
+    else throw e;
+  }
+});

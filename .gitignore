@@ -98,3 +98,7 @@ worker/wrangler.delivery.toml
 worker/wrangler.inbox.toml
 worker/wrangler.company.toml
 worker/wrangler.preview.toml
+worker/wrangler.workspace.toml
+worker/wrangler.workspace.json*
+lazynext-archive-LN-*.json
+lazynext-handover-LN-*.json

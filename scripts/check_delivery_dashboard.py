@@ -99,11 +99,11 @@ def check_campaigns(browser, url, owner, images=None):
     errors, requests, confirmations = [], [], []
     page.on("pageerror", lambda e: errors.append(e.name))
     campaigns = [
-        dict(
-            id=i, name="Campaign " + str(i), status=status,
-            subject="One local test", created_at="2026-01-01T00:00:00Z",
-            segment="subscribed", sent_count=1 if status == "sent" else 0,
-        )
+        {
+            "id": i, "name": "Campaign " + str(i), "status": status,
+            "subject": "One local test", "created_at": "2026-01-01T00:00:00Z",
+            "segment": "subscribed", "sent_count": 1 if status == "sent" else 0,
+        }
         for i, status in enumerate(("draft", "sending", "sent", "unknown"), 1)
     ]
 
@@ -175,9 +175,9 @@ def check_private_links(browser, url, owner, images=None):
     assert context.request.post(endpoint, data={**example, "send": True}, headers=headers).status == 400
     assert context.request.post(endpoint, data={"id": "a" * 600}, headers=headers).status == 413
     rows = [
-        dict(public_id=pid, status="completed" if scope == "certificate" else "viewed",
-             title="Practice " + scope, legacy=1, created_at=1735689600000,
-             signer_email="local@example.invalid")
+        {"public_id": pid, "status": "completed" if scope == "certificate" else "viewed",
+         "title": "Practice " + scope, "legacy": 1, "created_at": 1735689600000,
+         "signer_email": "local@example.invalid"}
         for pid, scope in EXAMPLE_REQUESTS.items()
     ]
     page = context.new_page()
@@ -257,10 +257,16 @@ def run(images: Path | None = None):
         page.on("pageerror", lambda e: errors.append(e.name))
         path = url + "/api/delivery"
         assert context.request.get(path + "?view=board").status == 401
+        assert context.request.post(url + "/api/workspace").status == 401
+        start = context.request.get(url + "/workspace", max_redirects=0)
+        assert start.status == 307 and start.headers["location"].endswith("/login?next=workspace")
         context.add_cookies(
             [{"name": "lazynext_session", "value": owner, "url": url, "httpOnly": True}]
         )
         assert context.request.get(path + "?view=jobs&id=WEB-41").status == 400
+        assert context.request.post(url + "/api/workspace", headers={
+            "Origin": "https://other.invalid", "x-workspace-action": "open"
+        }).status == 403
         assert context.request.get(path + "?view=board&after=a&after=b").status == 400
         assert context.request.get(path + "?view=ticket&id=foo%2Fbar").status == 400
         bad = {
@@ -324,6 +330,23 @@ def run(images: Path | None = None):
                     "Missing view " + label + " " + " ".join(alerts)[:160]
                 ) from None
 
+        page.goto(url + "/workspace")
+        wait("Open workspace")
+        check_view("workspace")
+        page.goto(url + "/delivery#job=LN-" + "1" * 32 + "&check=LN-" + "2" * 32)
+        wait("Prepare linked proposal")
+        button("Prepare linked proposal")
+        wait("Save proposal")
+        for field, expected in {
+            "id": "LN-" + "2" * 32, "task": "LN-" + "1" * 32,
+            "path": "/landing", "form": "newsletter", "labels": "Email",
+            "button": "Subscribe", "confirmation": "Subscribed", "maxRuns": "1", "retainDays": "1",
+        }.items():
+            assert main.locator(f'input[name="{field}"]').input_value() == expected
+        check_view("prefilled practice proposal")
+        button("Cancel")
+        page.goto(url + "/delivery")
+        page.reload()
         wait("New check")
         wait("Use test identifiers only. A rehearsal cannot approve a client release.")
         button("New check")

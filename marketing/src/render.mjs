@@ -186,6 +186,7 @@ ${name === 'index' ? '<script type="application/ld+json">{"@context":"https://sc
     ${link('/pricing','Pricing',path)}
     ${link('/docs','How it works',path)}
     ${link('/pilot','Request a pilot',path)}
+    <a href="https://workspace.lazynext.com/">Open workspace</a>
   </nav>
 </header>
 <main class="wrap" id="main" tabindex="-1">
@@ -199,7 +200,7 @@ ${body}
   </nav>
   <nav aria-label="Tools"><strong>Tools</strong>
     <a href="https://checker.lazynext.com/">Accessibility Checker</a><a href="https://slop.lazynext.com/">AI Slop Checker</a>
-    <a href="/docs">Company OS and APIs</a><a href="https://dashboard.lazynext.com/">Owner dashboard</a>
+    <a href="/docs">Company OS and APIs</a><a href="https://dashboard.lazynext.com/workspace">Owner dashboard</a>
   </nav>
   <nav aria-label="Company"><strong>Company</strong>
     <a href="/blog/three-times-our-own-metrics-lied-to-us/">Field notes</a><a href="/changelog">Changelog</a>
