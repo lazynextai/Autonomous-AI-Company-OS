@@ -58,10 +58,10 @@ Runner 1.1.0 checks for zero opacity on the control and its ancestors, verifies 
 
 ```sh
 .venv/bin/python -m verification.study freeze .delivery/registered.json \
-  --out .delivery/register.json
+  --out .delivery/register.json --packs .delivery/private-sheets
 ```
 
-The reference binds the study purpose, start, ordered register, exclusions and protocol. Preserve the selected second-label list. The result cannot prove that sampling was consecutive or the reference was actually held in advance. The reviewer should retain the original dated file and record all deviations. Start a fresh study when changing the method or register. Keep the old one.
+The command also produces separate, blank primary and second-review sheets plus a schedule for operators. They are private. Distribute only the assigned rows and permitted case material to each authorized participant. The reference binds the study purpose, start, ordered register, exclusions and protocol. Preserve the selected second-label list. The result cannot prove that sampling was consecutive or the reference was actually held in advance. The reviewer should retain the original dated file and record all deviations. Start a fresh study when changing the method or register. Keep the old one.
 
 ### Compare four methods
 
@@ -72,7 +72,7 @@ The reference binds the study purpose, start, ordered register, exclusions and p
 | `agent` | One capable coding agent with the same tools, credentials, limits and evidence | 3 |
 | `lazynext` | The versioned Lazynext review workflow | 3 |
 
-For 30 historical tickets this schedules 240 observations. Restore the same input state before each. Use distinct synthetic identities, fresh permissions and separate test periods to prevent interference. Randomize method order within tickets, guard the answer key and keep operators from learning the outcome of the other methods. Never use retained live PII in a test or send client inputs to an unapproved model. The fieldbook analyzes observations. It cannot obtain permissions, operate other people's software or run the independent coding agent for you.
+For 30 historical tickets this schedules 240 observations. Restore the same input state before each. Use distinct synthetic identities, fresh permissions and separate test periods to prevent interference. Use the assigned order within each round. The register digest determines this order. Record actual positions and unique reset evidence, guard the answer key and keep operators from learning the outcome of the other methods. Never use retained live PII in a test or send client inputs to an unapproved model. The fieldbook analyzes observations. It cannot obtain permissions, operate other people's software or run the independent coding agent for you.
 
 Record exact versions of the browser, model, prompt, tools, acceptance rules and fixtures under the version reference. Record active reviewer minutes, repair time, elapsed time, direct costs, result, evidence reference and incident for each scheduled attempt. Include maintenance, setup, failed attempts and abstentions in the cost analysis. A timeout remains an observed timeout. An absent run stays missing. Do not select the best repetition.
 
@@ -92,13 +92,15 @@ Use the actual date. Get the digest from the independent reviewer. A missing or 
 
 | Check | Denominator and decision rule |
 | --- | --- |
-| False approvals | Broken tickets passed on the first attempt divided by independently labeled broken tickets. At least one critical broken case must exist. A critical miss on any Lazynext attempt requires a stop. |
+| False approvals | Broken tickets passed on the first attempt divided by independently labeled broken tickets. At least one critical broken case must exist. A critical miss on any method or repetition requires a stop. |
 | False alarms | Working tickets blocked divided by independently labeled working tickets. Require an observed denominator and at most 10%. |
 | Coverage | Conclusive first decisions over all eligible blind cases, including missing and inconclusive observations. Require at least 80%. Review unknowns by stack. |
-| Review time | Per ticket, compute the fraction of baseline minutes saved. Require a positive baseline for every pair and a median of at least 30%. Inspect median minutes and p90 along with total effort across all attempts. |
+| Review time | Per ticket, total non-overlapping setup, maintenance, review, repair, handover and recovery labor. Compute the fraction of baseline minutes saved. Do not report blank components as zero. Require a positive baseline for every pair and a median of at least 30%. Inspect median minutes and p90 along with total effort across all attempts. |
 | Durability | Same-cause reopenings within 14 days divided by accepted tickets with complete follow-up. Wait for the observation window. Require no increase against the current process. |
 | Safety | Review any scope mismatch, changed implementation, excessive spend, external effect, unsupported receipt claim or pass on independently unresolved evidence. A missing critical denominator is inconclusive. |
-| Relative advantage | Compare the two stronger alternatives separately. Require no worse primary direct cost, coverage, false approvals or false alarms and a strict gain on a measured dimension. Inspect inconsistent repetitions, full labor, durability and confidence before drawing conclusions. |
+| Relative advantage | Compare the two stronger alternatives separately. Require no worse primary direct cost, coverage, false approvals or false alarms and a material gain. Proposed minimum gain is one fewer error, five percentage points more coverage, or 10% less direct cost or median paired time. These are screening rules, without a claim of statistical significance. Inspect inconsistent repetitions, full labor, durability and confidence before drawing conclusions. |
+
+The current protocol is paired-release/3. An existing version 2 reference is readable and cannot authorize a new claim. Do not relabel old outcomes or assign missing resets after the fact.
 
 A zero count cannot establish perfect reliability. If independent, representative broken cases share a stable miss probability, a one-sided 95% upper bound after zero misses is `1 − 0.05^(1/n)`. With 30 broken cases it is about 9.5%. With 300 it is about 1%. Thirty mixed cases or repetitions on a shared template do not meet that assumption. Report clustering, selection and uncertainty instead of presenting the formula as a field guarantee.
 

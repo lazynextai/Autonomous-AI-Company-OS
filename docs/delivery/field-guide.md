@@ -2,7 +2,7 @@
 
 **Decision to make** — Will independent agencies give us safe access, spend less time checking releases and renew at a price that covers the work? The first sale is a supervised release review. Keep the company OS available to builders. Keep the two free tools useful on their own.
 
-The starting state is zero interviews, approvals, customer results and collections entered. A company listed by its public services has expressed no interest. The following thresholds are management choices. Record unfavorable outcomes with the same care as favorable ones.
+A blank record shows no evidence entered. Sales outside this study and any prior balances are unknown until privately reconciled. A company listed by its public services has expressed no interest. The following thresholds are management choices. Record unfavorable outcomes with the same care as favorable ones.
 
 ## Before the first interview
 
@@ -10,22 +10,22 @@ Use these [operator instructions](README.md), the [scope worksheet](pilot-scope.
 
 | Through | Work | Proposed decision |
 | --- | --- | --- |
-| Day 7 · 23 Dec 2026 | Confirm one buyer, one supported preview contract, scope, boundaries, sample, public claims and a list of 100 organizations. | Separate permission for each real activity. If the team cannot agree to the boundaries, stay with local examples. |
-| Day 30 · 15 Jan 2027 | Interview 20 qualified, independent organizations. Include current software users and skeptics. | Look for 8 recent costly incidents, 5 written replay permissions and 3 dated budget reviews. If access or loss is rare, revisit the problem. |
-| Day 60 · 14 Feb 2027 | Register and compare at least 30 historical changes across at least three independent agencies. Offer a priced pilot. | Seek three signed, priced, time-limited scopes. Record counters and reasons for refusal. Count collection separately. |
-| Day 90 · 16 Mar 2027 | Follow closed changes for 14 days. Reconcile every cost, each renewal and second releases. | Seek two independent paid renewals with accepted work, 30% median paired reviewer savings and at least 75% recurring gross margin, subject to the safety and quality requirements. |
+| Day 7 | Confirm one buyer, one supported preview contract, scope, boundaries, sample, public claims and a list of 100 organizations. | Separate permission for each real activity. If the team cannot agree to the boundaries, stay with local examples. |
+| Day 30 | Interview 20 qualified, independent organizations. Include current software users and skeptics. | Look for 8 recent costly incidents, 5 written replay permissions and 3 dated budget reviews. If access or loss is rare, revisit the problem. |
+| Day 60 | Register and compare at least 30 historical changes across at least three independent agencies. Offer a priced pilot. | Seek three signed, priced, time-limited scopes. Record counters and reasons for refusal. Count collection separately. |
+| Day 90 | Follow closed changes for 14 days. Reconcile every cost, each renewal and second releases. | Seek two independent paid renewals with accepted work, 30% median paired reviewer savings and at least 75% recurring gross margin, subject to the safety and quality requirements. |
 
-The dates assume 17 December 2026 as day one. Set a new start when initializing the study if recruitment starts later. Extend a window for incomplete follow-up. Do not advance a checkpoint on elapsed time alone.
+Day one is the first actual recruitment day. Before starting, confirm the reviewer, resolve any open privacy or ownership issues, and privately reconcile earlier invoices against settlements and refunds. Set total caps for founder time and out-of-pocket spending in the [offline worksheet](../../verification/study/economics.html). Keep a private copy of the agreed limits. The calculator cannot authorize a purchase. Extend a window for incomplete follow-up. Do not advance a checkpoint on elapsed time alone.
 
 ## Start a private record
 
 Use an encrypted, access-controlled location outside public and versioned directories. These examples use the ignored `.delivery` path. The editor runs locally, makes no automatic requests and needs an explicit save. Install dependencies as described in the [project README](../../README.md).
 
 ```sh
-.venv/bin/python -m verification.study init .delivery/discovery --start 2026-12-17
+.venv/bin/python -m verification.study init .delivery/discovery --unstarted
 ```
 
-Append `--candidates /private/Agency-candidates.csv` to include the prepared list in a new editor. Open `Fieldbook.html` locally. The directory contains a blank JSON snapshot and an equivalent CSV folder. Use one format as the source of truth. When saving from the browser, move the downloaded JSON into controlled storage, reopen to check the count, then remove extra copies according to the agreed retention plan. Use a new path for every generated file. For practice use `init .delivery/training --training`. Never combine training and field rows.
+Append `--candidates /private/Agency-candidates.csv` to include the prepared list in a new editor. Open `Fieldbook.html` locally. This option lets you browse first, then set a start date and download a snapshot. With an explicit start date instead, the command also creates blank JSON and CSV files. Use one format as the source of truth. When saving from the browser, move the downloaded JSON into controlled storage, reopen to check the count, then remove extra copies according to the agreed retention plan. Use a new path for every generated file. For practice use `init .delivery/training --training`. Never combine training and field rows.
 
 ```sh
 .venv/bin/python -m verification.study report .delivery/saved.json \
@@ -38,8 +38,8 @@ Replace the dates with actual observation dates. The software checks structure, 
 ## Select participants and measure the full funnel
 
 1. Freeze the candidate list before recruitment. Review evidence links for currency, common ownership and duplication. Group by published service, platform and geography. Verify size directly. Domain hints and platform mentions do not establish location, client count, buyer authority or technical fit.
-2. Start with the delivery and form-testing groups. Include agencies doing accessibility, CRM work and ordinary maintenance. Deliberately include teams using tools that already cover the job and record refusals. Choose a mix across groups and keep a log of replacements. This convenience sample cannot establish total market size.
-3. One independent agency managing 20–100 ongoing sites, at least ten similar forms and weekly or monthly releases qualifies when a buyer or hands-on operator can describe the stack, staging and a safe test destination. Count one interview per buying group. Record `ineligible`, `no_response` and missing observations separately. Ask who owns the budget even when the developer knows the workflow.
+2. Aim for eight agencies with recurring care plans, six repair specialists and six teams working on migrations or integrations. Count no-incident responses. Mark fixed-fee work, repeat problems within 60 days and time spent fixing issues for free. Include agencies doing accessibility, CRM work and ordinary maintenance. Deliberately include teams using tools that already cover the job and record refusals. Choose a mix across groups and keep a log of replacements. This convenience sample cannot establish total market size.
+3. One independent agency managing 20–100 ongoing sites, at least ten similar forms and weekly or monthly releases qualifies when a buyer or hands-on operator can describe the stack, an email-only form, a reviewer, a private preview and an isolated test destination. Track the companies who qualify before access separately to avoid hiding refusals. Count one interview per buying group. Record `ineligible`, `no_response` and missing observations separately. Ask who owns the budget even when the developer knows the workflow.
 4. Use only authorized company communication. An organization on a public list has granted no outreach, website testing, replay, research or resale permission. A preference to decline contact ends that route. The editor never contacts a prospect.
 5. For voluntary channel evidence record the source, consent, minutes and outlay. Track discussion, written replay rights, signed trial, first client release and a second distinct release. Classify staff, synthetic probes, automated runs and unclassified activity separately. Confirm independent buying authority before selecting `independent`. Record the approved environment, first release, completed ticket, evidence used with the client and a distinct return on the same row. Record voluntary CI installation and requests for shared policy separately. Select one primary channel for decision reporting. A person who uses several tools can appear in several exploratory views. Never sum those rows to count customers.
 
@@ -60,7 +60,7 @@ Replace the dates with actual observation dates. The software checks structure, 
 
 **Authority, 5 minutes.** Who can authorize a synthetic preview, approve cost, revoke access and accept the result? Which outputs may be retained? Ask for a dated replay decision against the [worksheet](pilot-scope.md). A promise to ask a client remains pending.
 
-**Decision, 5 minutes.** Show the failure and repair example. Ask the buyer to describe what evidence is missing. Ask what they would keep paying for today before mentioning $450. Ask for a budget owner, purchase process, price objection or counteroffer, decision date and next step. Record a refusal. A response such as “interesting” carries no buying commitment.
+**Decision, 5 minutes.** Show the failure and repair example. Ask the buyer to describe what evidence is missing. Ask what they would keep paying for today before mentioning $450. Ask for a budget owner, purchase process, price objection or counteroffer, decision date and next step. Enter scheduled meetings as a next step. Only a held discussion of the proposed $450 offer with a date, buyer and private evidence reference counts. Record a refusal. A response such as “interesting” carries no buying commitment.
 
 ## Operate the pilot
 
@@ -69,6 +69,15 @@ Replace the dates with actual observation dates. The software checks structure, 
 - Each week inspect every error and change in access, reconcile staff and infrastructure costs, check for outstanding decisions, track setup and reviewer time by cohort, and review incident and deletion obligations. Stop on unauthorized effects, critical false approvals, leak of sensitive information, exceeded budget or loss of control.
 - Invite specialists and people with relevant disabilities to try representative tasks with their usual assistive technology. Agree on accessible materials, compensation independent of outcome, consent, how to stop, privacy and retention before the session. Record the task, input method, browser, result, severity and disagreements in a restricted review. The automated check cannot replace this work.
 - End with a before-and-after comparison and a dated decision. Have the agency accept or reject each ticket. Record reopens for the same cause through day 14. Renew only via a separate purchase. Close credentials, exports and retention obligations even when the buyer declines.
+
+## Interpreting incomplete records
+
+Keep short, unique evidence references. An empty optional field can be a valid entry while work is unfinished. It cannot be used to confirm that a check, payment or zero expense occurred. Previous table exports remain readable. Fields added later stay blank.
+
+- Record a 30-day $450 pilot independently of collections. Count the full fee only after reconciling cash less refunds. Link accepted work and cleanup to separate evidence for each period. Include first-report time from permission, sites, failed setups, unsupported forms and recovery work. Enter the purchaser's full time before and after, hourly rate and evidence. Add only a documented, nonoverlapping extra benefit.
+- Use the same paying group when evaluating recurring margin. Record each agency once per month. The portfolio prompt asks for ten returning buyers, a drop in matched recurring cost per acceptance, declining setup times, and at least two buyers set up by someone other than the founder. Inspect exceptional cases and actual retention before any decision.
+- A requested budget and actual funding are separate. Use the same specific-need code only for the same connection and outcome. Require independent receipts from three returning buyers, dedicated permission per buyer and no unresolved safety exceptions before considering a small trial. For enterprise, add an independent trust review and procurement decision. No integration, message or subscription starts from a row.
+- Owner tests require independent owners with real work. Document the existing tool, time and cost through review and rollback, approval, quality and paid returns. A month-only payment counts only in a later month than the return. For an owned product, enter refunds, sales and failed-launch costs even when zero. For accessibility work, track paid participation and expert retests. For writing, track adopted policy, accepted edits and repeat paid use. Channel evidence alone never creates income.
 
 ## Commercial limits
 

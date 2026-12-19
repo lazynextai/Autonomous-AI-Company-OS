@@ -8,7 +8,7 @@ import pytest
 from verification.study.__main__ import main
 from verification.study.analysis import analyze
 from verification.study.business import model
-from verification.study.evaluation import register
+from verification.study.evaluation import PREVIOUS_PROTOCOL, planned_order, register
 from verification.study.fieldbook import make_csv, report
 from verification.study.schema import FIELDS, REPS, Invalid, empty, parse, read
 
@@ -72,6 +72,14 @@ def pilot(book, a=1, month="2027-02", stage="pilot", **kwargs):
         "verified_runs": 6,
         "accepted_tickets": 3,
         "release_count": 2,
+        "sites": 1,
+        "failed_setups": 0,
+        "unsupported_forms": 0,
+        "recovery_minutes": 0,
+        "accepted_work_ref": f"Work{a}{month}",
+        "cleanup_ref": f"Erased{a}{month}",
+        "operator": "founder",
+        "first_report_minutes": 90,
     }
     return row(book, "accounts", **(args | kwargs))
 
@@ -106,6 +114,13 @@ def discovery(book):
             offered_usd=450,
             next_step="budget_review" if n < 3 else "none",
             next_date="2027-01-25" if n < 3 else "",
+            group="care" if n < 8 else "repair" if n < 14 else "integration",
+            email_only="yes",
+            reviewer_ref=f"Rev{n}",
+            stop_owner_ref=f"Stop{n}",
+            budget_owner_ref=f"Budget{n}",
+            budget_meeting_date="2027-01-25" if n < 3 else "",
+            budget_meeting_ref=f"Meet{n}" if n < 3 else "",
         )
 
 
@@ -129,6 +144,7 @@ def simulated(n=30, exercise=False):
                 truth="broken" if broken else "good",
                 evidence_ref=f"E{role}{t}",
                 independent="yes",
+                blinded="yes",
             )
         for method, runs in REPS.items():
             for rep in range(1, runs + 1):
@@ -153,6 +169,13 @@ def simulated(n=30, exercise=False):
                     incident="none",
                     version_ref="VE1",
                     evidence_ref=f"E{method}{t}P{rep}",
+                    position=planned_order(frozen["digest"], t).index((method, rep))
+                    + 1,
+                    reset_ref=f"Reset{method}{t}P{rep}",
+                    setup_minutes=0,
+                    maintenance_minutes=0,
+                    handover_minutes=0,
+                    recovery_minutes=0,
                 )
             row(
                 book,
@@ -323,6 +346,7 @@ def test_blinding_disagreements_and_conflicting_roles():
         truth="good",
         role="adjudicator",
         independent="yes",
+        blinded="yes",
         evidence_ref="JudgeRef",
     )
     assert analyze(book, AS_OF, head)["comparison"]["gates"][
@@ -423,6 +447,9 @@ def test_prevent_ghost_collections_and_double_counting():
         infrastructure_usd=10,
         other_usd=1,
         reinvestment_comparison_usd=100,
+        refunds_usd=0,
+        sales_usd=0,
+        failed_launch_usd=0,
     )
     with pytest.raises(Invalid, match="repeated"):
         analyze(book, AS_OF)
@@ -442,6 +469,7 @@ def test_channel_and_owner_boundaries():
             book,
             "owners",
             owner=f"A{i}",
+            independent_owner="yes",
             date="2027-01-01",
             backlog="yes",
             sample_minutes=20,
@@ -484,6 +512,21 @@ def test_forecast_is_a_separate_scenario():
     example = model()
     assert example["max_labor_minutes_for_margin"] == 68.67
     assert example["annualized_run_rate_usd"] == pytest.approx(386218.20)
+    assert round(example["modeled_sales_usd"]) == 216942
+    assert round(example["after_delivery_and_acquisition_usd"], -3) == 19000
+    assert example["acquisition_spend_usd"] == 144000
+    assert example["yearly_sales_if_retained_usd"] == 5094960
+    assert (
+        model(
+            fee=450, review_volume=1, old_minutes=600, new_minutes=420, buyer_rate=60
+        )["additional_value_needed_usd"]
+        == 270
+    )
+    assert model(fee=450)["max_labor_minutes_for_margin"] == 118.5
+    assert (
+        model(new_customers=0, starting=100, churn=0)["end_delivery_hours_per_month"]
+        == 113.33
+    )
     assert example["target_accounts"] == 55742
     assert example["million_arr_accounts"] == 279
     assert model(fee=49, other=3)["max_labor_minutes_for_margin"] == 11.67
@@ -649,3 +692,236 @@ def test_verified_usage_counts_organizations_once_and_keeps_noise_separate(tmp_p
     assert stats["observations"]["unclassified_observations"] == 1
     assert stats["organizations"]["independent_organizations"] == 0
     assert stats["organizations"]["return_among_client_users"]["value"] is None
+
+
+def test_blind_packets_are_separate_and_repeatable(tmp_path):
+    import csv
+
+    book = empty(START)
+    for n in range(1, 31):
+        ticket(book, n)
+    source = tmp_path / "input.json"
+    source.write_text(json.dumps(book))
+    folder = tmp_path / "blank"
+    main(["init", str(folder), "--unstarted"])
+    assert [file.name for file in folder.iterdir()] == ["Fieldbook.html"]
+    assert "Recruitment has not started" in (folder / "Fieldbook.html").read_text()
+    packs = tmp_path / "plans"
+    custody = tmp_path / "register.json"
+    main(["freeze", str(source), "--out", str(custody), "--packs", str(packs)])
+    pin = read(custody)
+    assert pin["protocol"]["version"] == "paired-release/3"
+    for role, size in (("primary", 30), ("second", 6), ("attempts", 240)):
+        path = packs / (role + ".csv")
+        assert path.stat().st_mode & 0o777 == 0o600
+        data = list(csv.DictReader(path.read_text().splitlines()))
+        assert len(data) == size and all("agency" not in r for r in data)
+        if role != "attempts":
+            assert all("method" not in r and not r["truth"] for r in data)
+            continue
+        assert all("truth" not in r and not r["reset_ref"] for r in data)
+        assert len({data[k]["method"] for k in range(0, 240, 8)}) > 1
+        for t in range(30):
+            chunk = data[t * 8 : (t + 1) * 8]
+            assert [int(r["position"]) for r in chunk] == list(range(1, 9))
+            assert [(r["method"], int(r["repeat"])) for r in chunk] == planned_order(
+                pin["digest"], f"T{t + 1}"
+            )
+    with pytest.raises(SystemExit):
+        main(
+            [
+                "freeze",
+                str(source),
+                "--out",
+                str(tmp_path / "extra.json"),
+                "--packs",
+                str(packs),
+            ]
+        )
+    assert not (tmp_path / "extra.json").exists()
+
+
+def test_missing_time_bad_order_and_legacy_register_cannot_certify():
+    book, head = simulated()
+    legacy = register(book, parse(book), protocol=PREVIOUS_PROTOCOL)
+    result = analyze(book, AS_OF, legacy["digest"])["comparison"]
+    assert result["legacy_register_read_only"] and not result["thresholds_met"]
+    assert "second_labels" not in result["register"]
+    rows = book["tables"]["attempts"]
+    rows[0]["position"] = "9"
+    rows[1]["reset_ref"] = rows[0]["reset_ref"]
+    rows[2]["setup_minutes"] = ""
+    book["tables"]["labels"][0]["blinded"] = ""
+    result = analyze(book, AS_OF, head)["comparison"]
+    assert result["out_of_order_attempts"] == result["missing_or_reused_resets"] == 1
+    assert result["labels_without_blinding"] == 1
+    assert not result["gates"]["labor_including_setup_measured"]
+    assert not result["thresholds_met"]
+
+
+def test_setup_and_handover_time_can_wipe_out_apparent_advantage():
+    book, head = simulated()
+    for r in book["tables"]["attempts"]:
+        if r["method"] == "lazynext":
+            r.update(
+                setup_minutes="5",
+                recovery_minutes="2",
+                maintenance_minutes="1",
+                handover_minutes="2",
+            )
+    result = analyze(book, AS_OF, head)["comparison"]
+    assert result["methods"]["lazynext"]["review_minutes"]["median"] == 10
+    assert result["methods"]["lazynext"]["total_minutes"]["median"] == 20
+    assert result["paired_against"]["current"]["median_fraction_saved"] == 0
+    assert not result["gates"]["paired_savings_at_least_30_percent"]
+    for r in book["tables"]["attempts"]:
+        if r["method"] == "fixed":
+            r.update(review_minutes="20.01")
+        elif r["method"] == "current":
+            r.update(review_minutes="30")
+    result = analyze(book, AS_OF, head)["comparison"]
+    assert result["thresholds_met"]
+    assert result["comparisons"]["fixed"] == "no demonstrated advantage"
+
+
+def test_critical_wrong_pass_any_arm_unknown_not_zero_miss():
+    book, head = simulated()
+    row = book["tables"]["attempts"][0]
+    row.update(verdict="unknown")
+    c = analyze(book, AS_OF, head)["comparison"]
+    assert c["methods"]["current"]["independent_case_upper_95_if_zero"] is None
+    row.update(verdict="pass")
+    c = analyze(book, AS_OF, head)["comparison"]
+    assert (
+        c["stop"] and c["critical_passes_all_methods"] == 1 and not c["thresholds_met"]
+    )
+
+
+def test_future_and_pending_meetings_and_permission_reuse():
+    book = empty(START)
+    discovery(book)
+    records = book["tables"]["interviews"]
+    r = records[0]
+    r.update(budget_meeting_date="", budget_meeting_ref="")
+    d = analyze(book, AS_OF)["discovery"]
+    assert d["suggested_mix_reached"] and d["without_incident_all_interviews"] == 12
+    assert (
+        d["dated_budget_reviews"] == 2
+        and d["appointments_without_confirmed_discussion"] == 1
+    )
+    assert not d["gate"]
+    r.update(budget_meeting_date="2027-04-01")
+    with pytest.raises(Invalid, match="past discussion"):
+        analyze(book, AS_OF)
+    r.update(budget_meeting_date="", replay_approval=records[1]["replay_approval"])
+    with pytest.raises(Invalid, match="own reference"):
+        analyze(book, AS_OF)
+    for entry in records:
+        entry.update(preview_available="no", replay_approval="")
+    assert "read-only" in analyze(book, AS_OF)["decision"]
+
+
+def test_paid_does_not_mean_delivered_and_labor_includes_recovery():
+    book = empty(START)
+    discovery(book)
+    p = pilot(
+        book,
+        0,
+        buyer_minutes=420,
+        existing_minutes=600,
+        buyer_hourly_usd=60,
+        benefit_ref="Measured",
+    )
+    renewal = pilot(book, 0, "2027-03", "renewal", recovery_minutes=60)
+    pilot(book, 1, refund_usd="0.01")
+    pilot(book, 2, cleanup_ref="")
+    pilot(book, 3, agreement_usd=300, cleared_usd=300)
+    a = analyze(book, AS_OF)["agency"]
+    assert a["agreed_450_pilots"] == 3 and a["collected_450_pilots"] == 2
+    assert (
+        a["accepted_450_pilots_with_cleanup"] == 1
+        and a["qualified_renewals_with_accepted_work"] == 1
+    )
+    assert a["buyer_value_after_fee_usd"]["median"] == -270
+    assert a["qualified_recurring_margin"] == pytest.approx(1 - 89 / 299, abs=1e-6)
+    renewal.update(cleanup_ref=p["cleanup_ref"])
+    with pytest.raises(Invalid, match="reused"):
+        analyze(book, AS_OF)
+    renewal.update(cleanup_ref="", recovery_minutes="")
+    a = analyze(book, AS_OF)["agency"]
+    assert (
+        a["qualified_renewals_with_accepted_work"] == 0
+        and a["qualified_recurring_margin"] is None
+    )
+
+
+def test_matching_funding_is_distinct_from_budgets():
+    book, head = simulated()
+    discovery(book)
+    for i in range(3):
+        pilot(book, i)
+        pilot(book, i, "2027-03", "renewal")
+        row(
+            book,
+            "requests",
+            agency=f"A{i}",
+            extension="crm",
+            request_ref=f"Ask{i}",
+            budget_usd=50,
+            budget_ref=f"Budget{i}",
+            independent_departments=1,
+            specific_need="Contact",
+            new_permission_ref=f"NewScope{i}",
+        )
+    result = analyze(book, AS_OF, head)
+    assert result["current_budgeted_requests"] == {"crm": 3}
+    assert not result["manual_review"]["eligible_adjacent_topics"]
+    proposals = book["tables"]["requests"]
+    for i, item in enumerate(proposals):
+        item.update(
+            funded_usd="25", funding_ref=f"Deposit{i}", funding_reconciled="yes"
+        )
+    assert analyze(book, AS_OF, head)["manual_review"]["eligible_adjacent_topics"] == [
+        "crm"
+    ]
+    proposals[0]["specific_need"] = "Different"
+    assert not analyze(book, AS_OF, head)["manual_review"]["eligible_adjacent_topics"]
+    proposals[0]["funding_ref"] = book["tables"]["accounts"][0]["settlement_ref"]
+    with pytest.raises(Invalid, match="repeated"):
+        analyze(book, AS_OF, head)
+
+
+def test_owner_payments_require_returning_owners_and_matched_costs():
+    book = empty(START)
+    for i in range(10):
+        row(
+            book,
+            "owners",
+            owner=f"A{i}",
+            date="2027-01-02",
+            backlog="yes",
+            independent_owner="yes",
+            sample_minutes=18,
+            permissions_count=0,
+            failed_actions=0,
+            unassisted="yes",
+            sample_completed="yes",
+            real_return_date="2027-01-07" if i < 5 else "",
+            approval_ref=f"App{i}",
+            current_minutes=20,
+            review_minutes=10,
+            quality="equal",
+            rollback_minutes=10,
+            accepted_job_ref=f"Job{i}",
+            alternative_ref=f"Alt{i}",
+            baseline_cost_usd=5,
+            reviewed_cost_usd=3,
+        )
+        if i >= 5:
+            pilot(book, i, business="owner")
+    a = analyze(book, AS_OF)["alternatives"]
+    assert (
+        a["authorized_14d_return"] == 5
+        and a["returning_owners_paying_in_a_later_month"] == 0
+    )
+    assert not a["owner_counts_met"] and a["equal_or_better_savings"]["median"] == 0
