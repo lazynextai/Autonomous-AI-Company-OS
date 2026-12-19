@@ -1,4 +1,4 @@
-.PHONY: setup models dev dashboard test seed agents validate-env worker-resources worker-deploy worker-migrate slop-gate enquiry-demo
+.PHONY: setup models dev dashboard test seed agents validate-env worker-resources worker-deploy worker-migrate slop-gate enquiry-demo founder-kit
 
 PY := $(shell [ -x .venv/bin/python ] && echo .venv/bin/python || echo python3)
 
@@ -16,6 +16,12 @@ company-recovery:
 
 enquiry-demo:
 	PYTHONPATH=. $(PY) -m verification.experiment --out .delivery/enquiries-$$(date +%Y%m%d-%H%M%S)
+
+founder-kit:
+	@dir=.delivery/founder-$$(date +%Y%m%d-%H%M%S) && \
+	PYTHONPATH=. $(PY) -m verification.kit --out "$$dir" && \
+	PYTHONPATH=. $(PY) scripts/check_founder_kit.py "$$dir" && \
+	printf '%s\n' "Open $$dir/Start.html"
 
 delivery-demo:
 	PYTHONPATH=. $(PY) -m verification demo

@@ -57,6 +57,11 @@ test("test inbox accepts only scoped records, counts real duplicates and isolate
   await sink.db.prepare("UPDATE closed_test_traces SET expires_at=1").run();
   await sink.db.prepare("UPDATE test_records SET expires_at=1").run();
   assert.equal((await (await get()).json()).events.length, 0);
+  assert.equal((await sink.db.prepare("SELECT COUNT(*) AS n FROM test_records").first()).n, 1);
+  assert.equal((await put({ ...event, id: "another", trace: randomBytes(16).toString("hex") })).status, 200);
+  assert.equal((await sink.db.prepare("SELECT COUNT(*) AS n FROM closed_test_traces").first()).n, 0);
+  assert.deepEqual((await sink.db.prepare("SELECT event_id FROM test_records").all()).results, [{ event_id: "another" }]);
+  await sink.db.prepare("UPDATE test_records SET expires_at=1").run();
   await (await sink.mf.getWorker()).scheduled();
   assert.equal((await sink.db.prepare("SELECT COUNT(*) AS n FROM test_records").first()).n, 0);
   assert.equal((await sink.db.prepare("SELECT COUNT(*) AS n FROM closed_test_traces").first()).n, 0);

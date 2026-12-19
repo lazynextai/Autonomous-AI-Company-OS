@@ -234,6 +234,25 @@ test("pilot isolation, daily limit, revocation and scoped deletion", async t => 
 });
 
 
+test("idle installations sweep expired practice work on an authorized proposal only", async t => {
+  const p = await create(t);
+  await approved(p, "old");
+  await approved(p, "current");
+  await approved(p, "separate");
+  await p.db.prepare("UPDATE delivery_events SET retain_until=1 WHERE ticket='old'").run();
+  await p.db.prepare("UPDATE delivery_events SET space='other',retain_until=1 WHERE ticket='separate'").run();
+  const count = async ticket => (await p.db.prepare(
+    "SELECT COUNT(*) AS n FROM delivery_events WHERE ticket=?",
+  ).bind(ticket).first()).n;
+  assert.equal((await read(p.request("operator", "board"))).items.length, 1);
+  await read(p.request("browser", "tickets/new", cmd("propose", 0, proposal)), 403);
+  assert.equal(await count("old"), 2);
+  await approved(p, "new");
+  assert.equal(await count("old"), 0);
+  assert.equal(await count("current"), 2);
+  assert.equal(await count("separate"), 2);
+});
+
 test("a replaced or lost receipt reopens the review, even if the count is unchanged", async t => {
   const p = await create(t);
   const pairs = [await observed(p, "TA"), await observed(p, "TB")];

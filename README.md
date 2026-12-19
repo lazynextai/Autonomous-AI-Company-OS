@@ -6,6 +6,8 @@ The first workflow is a supervised preview pilot for web agencies. The existing 
 
 ## Start with a disposable agency
 
+The [December founder decisions](docs/delivery/founder-decisions.md) map the research to working software, tests and the evidence still needed. After installing the demo dependencies, use `make founder-kit` to build and check a private, offline guide with a working example, a printable scope, the buyer calculator and an unstarted fieldbook. Use `make enquiry-demo` to rehearse routing changes with invented records. Neither command contacts prospects or creates a live customer connection.
+
 Use Node 24, Python 3.11 or 3.12, Make and a Chromium browser. In a fresh checkout, install only the demo dependencies first.
 
 ```sh

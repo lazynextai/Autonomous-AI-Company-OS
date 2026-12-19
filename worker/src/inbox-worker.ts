@@ -34,6 +34,13 @@ function configure(env: Env) {
   return { db, keys, days };
 }
 
+async function removeExpired(db: D1Database, now: number) {
+  await db.batch([
+    db.prepare("DELETE FROM test_records WHERE expires_at<=?").bind(now),
+    db.prepare("DELETE FROM closed_test_traces WHERE expires_at<=?").bind(now),
+  ]);
+}
+
 async function serve(req: Request, env: Env) {
   const { db, keys, days } = configure(env);
   const actor = authenticate(req, keys);
@@ -50,6 +57,9 @@ async function serve(req: Request, env: Env) {
     const destination = code(b.destination, "Destination");
     const now = Date.now();
     const closed = await marker(b.trace);
+    // Idle practice installations may have no timer. Only authorized writes
+    // perform catch-up cleanup. Reading a receipt always stays read-only.
+    await removeExpired(db, now);
     const row = await db.prepare(
       `INSERT OR IGNORE INTO test_records(event_id,trace,destination,release,created_at,expires_at)
        SELECT ?,?,?,?,?,?
@@ -111,12 +121,6 @@ export default {
     }
   },
   async scheduled(_event: ScheduledController, env: Env) {
-    if (env.INBOX_DB) {
-      const now = Date.now();
-      await env.INBOX_DB.batch([
-        env.INBOX_DB.prepare("DELETE FROM test_records WHERE expires_at<=?").bind(now),
-        env.INBOX_DB.prepare("DELETE FROM closed_test_traces WHERE expires_at<=?").bind(now),
-      ]);
-    }
+    if (env.INBOX_DB) await removeExpired(env.INBOX_DB, Date.now());
   },
 } satisfies ExportedHandler<Env>;

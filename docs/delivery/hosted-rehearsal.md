@@ -21,6 +21,10 @@ Open **Release checks** in the owner dashboard. Verify that the board says **Syn
 
 ## Deployments
 
+Before updating, check for active practice runs and save the prior service versions. Follow the [test inbox migration order](closeout.md) on the isolated inbox alone. Keep its marker table through an application rollback. Update the inbox, controller and private browser helper together before using the new dashboard. The helper needs the same runner, visual checks, intake, work, report, transport, receipt and closeout modules as the tested source. Pin the new private versions only after their bindings and public-access settings match the previous installation.
+
+Use an invented check to verify the entire path and remove it afterward. Inspect both deletion records and the final count. Deleting records does not reset the rolling usage allowance. An idle installation without a timer needs an explicit closeout. The next authorized write also clears expired practice records. A read alone never performs that cleanup.
+
 The existing dashboard configuration expects `lazynext-rehearsal-control`. Create the private dependencies first. Start with the four example configurations in `worker/`. Keep the databases and namespace distinct from the company fleet. Store the operator, reviewer, browser, observer, inbox writer, reader, eraser and company owner secrets separately. Only the preview and inbox share the writer credential. The rehearsal uses no CRM, marketing campaign, publicly reachable form or scheduled submission.
 
 For a standalone dashboard with no rehearsal, omit both the `DELIVERY_API` service and `DELIVERY_MODE`. For an approved agency installation follow the [pilot instructions](README.md#3-isolate-the-pilot) with fresh resources, agreed retention, separate identities and HTTPS origins. Never upgrade a rehearsal workspace in place.
