@@ -11,6 +11,7 @@ import { MUTATE_HEADERS } from "@/lib/api";
 
 const ITEMS = [
   { href: "/", label: "Overview", icon: LayoutDashboard, hint: "Dashboard home" },
+  { href: "/workspace", label: "Client workspace", icon: ListTodo, hint: "Requests, work, independent review and handover" },
   { href: "/products", label: "Products", icon: Activity, hint: "What the company shipped" },
   { href: "/notifications", label: "Notifications", icon: Activity, hint: "Alerts + briefings" },
   { href: "/search", label: "Search", icon: Activity, hint: "Tasks, agents, knowledge" },

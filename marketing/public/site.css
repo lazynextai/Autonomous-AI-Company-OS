@@ -162,7 +162,7 @@ thead{background:var(--muted)}
   .wrap{width:calc(100% - 2.5rem)}
   .top{display:block}
   .top nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));font-size:.94rem;gap:0 1rem;margin-top:.5rem}
-  .top nav a:last-child{color:var(--blue);border:0;padding:.5rem 0}
+  .top nav a:last-child{color:var(--blue);border:0;padding:.5rem 0;grid-column:1/-1}
   .hero,.intro{padding-block:2.8rem}
   .tiles{grid-template-columns:1fr}
   .actions{gap:1.3rem;align-items:flex-start;flex-direction:column}

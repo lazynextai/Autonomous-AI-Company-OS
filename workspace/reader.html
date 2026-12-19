@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Lazynext · Read a saved job</title>
+<style>
+*{box-sizing:border-box}
+body{font:16px/1.56 system-ui,sans-serif;color:#172843;background:#f4f7fc;margin:0}
+main{max-width:52rem;margin:auto;padding:clamp(18px,5vw,56px) 18px}
+section{background:white;border:1px solid #d5dfec;border-radius:17px;padding:clamp(16px,4vw,32px);margin:20px 0}
+h1,h2,h3{line-height:1.2;letter-spacing:-.03em;overflow-wrap:anywhere;margin-bottom:.6em}
+h1{font-size:clamp(30px,5vw,44px)}
+h2{margin-top:0}
+p{white-space:pre-wrap;overflow-wrap:anywhere;margin:.45em 0 .9em}
+label{font-weight:650;display:block;margin-top:20px}
+input,button{font:inherit;max-width:100%;padding:10px;color:inherit}
+input{border:1px solid #9cadc4;border-radius:8px;margin:6px 0;display:block;width:100%}
+button{background:#0757c1;color:white;border-radius:8px;border:none;padding:11px 18px;font-weight:600;cursor:pointer}
+:focus-visible{outline:3px solid #0757c1;outline-offset:4px}
+b{color:#0757c1}small{display:block;color:#455772;margin:10px 0}
+#status:not(:empty){border-radius:10px;padding:15px;background:#e2f1ff;font-weight:600}
+#status.problem{color:#872124;background:#ffeded}
+details{padding:14px 0;border-top:1px solid #d5dfec}
+summary{cursor:pointer;font-weight:650;overflow-wrap:anywhere}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<b>Lazynext · Offline reader</b>
+<h1>Check a saved job</h1>
+<p>Choose a handover or a private owner copy downloaded from Lazynext. This page reads the file on your device. Nothing is sent or saved here.</p>
+<section aria-label="Choose a record">
+<label for="file">Saved job file (.json)</label>
+<input id="file" type="file" accept=".json,application/json">
+<small>A matching file check can detect a broken copy. It cannot identify the person who created the file or confirm a decision is still current. Open the job online for its latest status.</small>
+<button type="button" id="close" hidden>Close record</button>
+</section>
+<div id="status" role="status"></div>
+<div id="view"></div>
+</main>
+<script>
+"use strict";
+const file=document.getElementById("file"),view=document.getElementById("view"),
+  message=document.getElementById("status"),closeRecord=document.getElementById("close");
+let serial=0;
+function clear(){
+  serial++;view.replaceChildren();message.textContent="";message.className="";closeRecord.hidden=true;
+}
+function add(parent,tag,text){
+  const el=document.createElement(tag);
+  if (text!==undefined) el.textContent=text;
+  parent.append(el);return el;
+}
+function content(parent,label,value) {
+  if (value===undefined||value===null||value==="")return;
+  if(typeof value!=="string")throw Error();
+  add(parent,"h3",label);add(parent,"p",value);
+}
+function draft(parent,work) {
+  content(parent,"Deliverable",work.text);
+  content(parent,"Supporting evidence",work.sources);
+  content(parent,"Limits",work.limits);
+}
+function brief(parent,b) {
+  if(!b) return;
+  content(parent,"Customer request",b.request);
+  content(parent,"Requested outcome",b.success);
+}
+function date(ms) {return new Date(ms).toLocaleString();}
+async function checksum(value) {
+  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(value)));
+  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+}
+function handover(parent,h){
+  if(h.format!=="lazynext-handover/1") throw Error();
+  const box=add(parent,"section");
+  add(box,"h2",h.request.title);
+  add(box,"b",h.company+" · Handover "+h.version+" · "+h.status);
+  brief(box,h.request);content(box,"Scope",h.scope);draft(box,h.work);
+  if(h.check) content(box,"Preview check",h.check.mode+" · "+h.check.release);
+  add(box,"p",h.notice);
+  content(box,"Customer decision",h.response?.note);
+  add(box,"small","Reviewed "+date(h.reviewedAt)+" · Shared "+date(h.sharedAt));
+  content(box,"Version reference",h.reviewedVersion);
+}
+async function owner(parent,a) {
+  if(a.format!=="lazynext-private/1") throw Error();
+  const j=a.job;
+  if(!Array.isArray(j.versions)||j.versions.length>20||!Array.isArray(j.history)||j.history.length!==j.revision)throw Error();
+  const box=add(parent,"section");
+  add(box,"h2",j.brief?.title||"Open request");
+  add(box,"b","Private owner copy · "+a.company.name+" · "+j.stage);
+  add(box,"p","Do not share this copy with customers. It includes internal costs and review notes.");
+  add(box,"p","Saved "+date(a.checkedAt)+" · "+j.minutes+" minutes · USD "+(j.cents/100).toFixed(2));
+  brief(box,j.brief);content(box,"Scope",j.plan?.scope);
+  if(j.draft)draft(box,j.draft);
+  if(j.plan) {
+    const tasks=add(parent,"section");add(tasks,"h2","Task results");
+    for(const t of j.plan.items)content(tasks,t.label,t.result||"No result recorded");
+  }
+  const versions=add(parent,"section");add(versions,"h2","Submitted versions");
+  if(!j.versions.length)add(versions,"p","No version submitted.");
+  for (const [n,v] of j.versions.entries()) {
+    if(v.number!==n+1||v.digest!==await checksum([j.id,v.number,j.brief,v.plan,v.draft,v.proof]))throw Error();
+    const row=add(versions,"details");
+    add(row,"summary","Version "+v.number+" · "+date(v.at));
+    draft(row,v.draft);
+    for(const t of v.plan.items)content(row,t.label,t.result);
+    if(v.proof)content(row,"Check",v.proof.mode+" · "+v.proof.release);
+    if(v.review)content(row,v.review.approved?"Reviewer approved":"Reviewer requested changes",v.review.note);
+    if(v.response)content(row,v.response.accepted?"Customer accepted":"Customer requested changes",v.response.note);
+    content(row,"Reopened",v.reopened?.note);content(row,"Version reference",v.digest);
+  }
+  const log=add(parent,"section");add(log,"h2","Activity");
+  for (const e of j.history) {
+    add(log,"b",date(e.at)+" · "+e.role);
+    add(log,"p",e.action+(e.detail?" · "+e.detail:""));
+  }
+}
+file.addEventListener("change",async()=>{
+  clear();const id=serial;
+  const selected=file.files[0];file.value="";
+  if(!selected)return;
+  try{
+    if(selected.size>5*1024*1024)throw Error();
+    const payload=JSON.parse(await selected.text());
+    if(Object.keys(payload).length!==2 || Boolean(payload.archive)===Boolean(payload.handover))throw Error();
+    const data=payload.archive||payload.handover;
+    if(await checksum(data)!==payload.checksum)throw Error();
+    const result=document.createDocumentFragment();
+    if(payload.archive)await owner(result,data);else handover(result,data);
+    if(id!==serial)return;
+    message.textContent=payload.archive?"File check passed. All submitted versions match their saved references.":"File check passed. This is a saved handover.";
+    closeRecord.hidden=false;view.replaceChildren(result);
+  }catch{
+    if (id!==serial)return;
+    message.className="problem";
+    message.textContent="Cannot confirm this copy. Choose the original download or download it again. No record was opened.";
+  }
+});
+closeRecord.addEventListener("click",()=>{clear();file.focus();});
+window.addEventListener("pagehide",clear);
+</script>
+</body>
+</html>

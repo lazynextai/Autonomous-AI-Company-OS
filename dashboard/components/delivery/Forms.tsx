@@ -30,7 +30,10 @@ function Confirm({ children, name = "confirmed" }: { children: ReactNode; name?:
   </label>;
 }
 
-export function Proposal({ scope, command, busy, close }: Edit & { scope: Scope; close: () => void }) {
+export function Proposal({ scope, command, busy, close, linked }: Edit & {
+  scope: Scope; close: () => void; linked?: { job: string; check: string };
+}) {
+  const example = scope.mode === "fixture" && linked;
   function propose(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const f = new FormData(event.currentTarget);
@@ -51,8 +54,8 @@ export function Proposal({ scope, command, busy, close }: Edit & { scope: Scope;
     </div>
     <fieldset className="space-y-4" disabled={busy}>
       <div className={grid}>
-        <Field name="id" title="Check ID" example="check-41" />
-        <Field name="task" title="Source issue ID" example="WEB-41" />
+        <Field name="id" title="Check ID" example="check-41" value={example ? example.check : undefined} />
+        <Field name="task" title="Source issue ID" example="WEB-41" value={example ? example.job : undefined} />
         <label className="block text-sm font-medium space-y-1.5">
           <span>Journey</span>
           <select className={field} name="kind">
@@ -63,13 +66,13 @@ export function Proposal({ scope, command, busy, close }: Edit & { scope: Scope;
           </select>
           <span className="block text-xs font-normal opacity-80">One email field and a test inbox only.</span>
         </label>
-        <Field name="path" title="Preview path" example="/landing" hint="Path only, without query parameters" label />
-        <Field name="form" title="Form ID" example="newsletter" />
-        <Field name="labels" title="Approved field names" example="Email | Work email" hint="Separate up to three exact labels with |" label />
-        <Field name="button" title="Submit button name" example="Subscribe" label />
-        <Field name="confirmation" title="Visible status message" example="Subscribed" label />
-        <Field name="maxRuns" title="Maximum runs" value={2} min={1} max={scope.mode === "pilot" ? 2 : 30} hint="One run can submit once per width. Rechecking counts as another review." />
-        <Field name="retainDays" title="Retention in days" value={30} min={1} max={90} hint="Starts as soon as you save this proposal." />
+        <Field name="path" title="Preview path" example="/landing" value={example ? "/landing" : undefined} hint="Path only, without query parameters" label />
+        <Field name="form" title="Form ID" example="newsletter" value={example ? "newsletter" : undefined} />
+        <Field name="labels" title="Approved field names" example="Email | Work email" value={example ? "Email" : undefined} hint="Separate up to three exact labels with |" label />
+        <Field name="button" title="Submit button name" example="Subscribe" value={example ? "Subscribe" : undefined} label />
+        <Field name="confirmation" title="Visible status message" example="Subscribed" value={example ? "Subscribed" : undefined} label />
+        <Field name="maxRuns" title="Maximum runs" value={example ? 1 : 2} min={1} max={scope.mode === "pilot" ? 2 : 30} hint="One run can submit once per width. Rechecking counts as another review." />
+        <Field name="retainDays" title="Retention in days" value={example ? 1 : 30} min={1} max={90} hint="Starts as soon as you save this proposal." />
       </div>
       <div className="rounded-lg bg-input p-4 text-sm space-y-1 break-words">
         <p className="font-semibold flex items-center gap-2"><LockKeyhole size={15} /> Fixed for this check</p>
@@ -84,7 +87,8 @@ export function Proposal({ scope, command, busy, close }: Edit & { scope: Scope;
   </form>;
 }
 
-export function Controls({ current: item, command, busy }: Edit & { current: Detail }) {
+export function Controls({ current: item, command, busy, practiceBuild }: Edit & { current: Detail; practiceBuild?: string }) {
+  const linked = item.current.spec.mode === "fixture" && !item.attempts && practiceBuild;
   const { run, costRun } = item.current;
   const [confirm, setConfirm] = useState("");
   const active = ["running", "awaiting"].includes(item.status);
@@ -146,8 +150,8 @@ export function Controls({ current: item, command, busy }: Edit & { current: Det
     }))}>
       <h3 className="font-semibold">{item.attempts ? "Approve another release" : "Approve a release"}</h3>
       <div className={grid}>
-        <Field title="Exact build ID" name="release" example="build-101" />
-        <Field title="Fresh permission reference" name="permission" example="permit-1" />
+        <Field title="Exact build ID" name="release" example="build-101" value={linked || undefined} />
+        <Field title="Fresh permission reference" name="permission" example="permit-1" value={linked ? "practice-" + item.id : undefined} />
         <Field title="Permission duration in minutes" name="minutes" value={60} min={5} max={1440} />
       </div>
       {item.current.spec.mode === "pilot" && <fieldset className="space-y-3">

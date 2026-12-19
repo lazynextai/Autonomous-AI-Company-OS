@@ -1,0 +1,488 @@
+"""Four separate browser profiles against local Workers and disposable D1."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+import subprocess
+from contextlib import contextmanager
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+from verification.browser import launch
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = "https://workspace.lazynext.com"
+DASH = "https://dashboard.lazynext.com"
+AXE = ROOT / "worker/node_modules/axe-core/axe.min.js"
+
+
+class Fixture:
+    def __init__(self, browser, pipe, images, audit):
+        self.browser, self.pipe = browser, pipe
+        self.images, self.audit = images, audit
+        self.errors = []
+        self.checked = 0
+        self.scans = 0
+
+    def call(self, **command):
+        self.pipe.stdin.write(json.dumps(command) + "\n")
+        self.pipe.stdin.flush()
+        return json.loads(self.pipe.stdout.readline())
+
+    def respond(self, route):
+        request = route.request
+        u = urlsplit(request.url)
+        if request.url == DASH + "/workspace":
+            route.fulfill(
+                body="<html lang='en'><title>Private test</title></html>",
+                content_type="text/html",
+            )
+            return
+        if u.scheme != "https" or u.netloc != "workspace.lazynext.com" or u.query:
+            self.errors.append("Unapproved connection")
+            route.abort()
+            return
+        headers = request.all_headers()
+        # WebKit's intercepted requests omit HttpOnly headers from all_headers().
+        # Relay the browser's own scoped test cookies for same-origin API reads.
+        # All contexts are new, with no filesystem state or real credentials.
+        if (
+            self.browser.browser_type.name == "webkit"
+            and u.path.startswith("/api/")
+            and u.path != "/api/open"
+            and "cookie" not in headers
+        ):
+            cookies = request.frame.page.context.cookies(request.url)
+            headers["cookie"] = "; ".join(
+                c["name"] + "=" + c["value"]
+                for c in cookies
+                if c["name"] == "__Host-ln_work" and c["secure"] and c["httpOnly"]
+            )
+        value = self.call(
+            path=u.path, method=request.method, headers=headers, body=request.post_data
+        )
+        route.fulfill(
+            status=value["status"],
+            headers=value["headers"],
+            body=base64.b64decode(value["body"]),
+        )
+
+    def page(self, width=1280):
+        context = self.browser.new_context(
+            viewport={"width": width, "height": 900},
+            service_workers="block",
+            accept_downloads=True,
+        )
+        context.route("**/*", self.respond)
+        page = context.new_page()
+        page.set_default_timeout(5500)
+        page.on("pageerror", lambda e: self.errors.append(str(e)[:100]))
+        return page
+
+    def owner(self, page):
+        page.goto(DASH + "/workspace")
+        status = page.evaluate(
+            """async code => {
+          const reply = await fetch('https://workspace.lazynext.com/api/open', {
+            method:'POST',credentials:'include',headers:{'content-type':'text/plain'},
+            body:JSON.stringify({code})
+          });
+          return reply.status;
+        }""",
+            self.call(command="owner")["code"],
+        )
+        assert status == 200, "Dashboard pass was rejected"
+        page.goto(WEB + "/")
+        expect(page.locator(".sidebar")).to_be_visible()
+
+    def inspect(self, page, name, widths=(320, 390, 768, 1280)):
+        original = page.viewport_size
+        for width in widths:
+            page.set_viewport_size({"width": width, "height": 900})
+            broken = page.evaluate("""() => {
+              const root = document.documentElement;
+              if (root.scrollWidth <= innerWidth+1) return [];
+              return [...document.querySelectorAll('main *')].filter(el =>
+                el.getBoundingClientRect().right > innerWidth+2).map(el=>el.tagName+'.'+el.className).slice(0,4);
+            }""")
+            assert not broken, (name, width, broken)
+            assert page.evaluate(
+                "document.documentElement.scrollWidth <= innerWidth+1"
+            ), (name, width)
+            if self.images and width in (390, 1280):
+                page.screenshot(
+                    path=self.images / f"{name}-{width}.png", full_page=True
+                )
+            self.checked += 1
+        page.set_viewport_size(original)
+        if self.audit:
+            page.evaluate(AXE.read_text() + "\n;void 0;")
+            violations = page.evaluate("""async() => (await axe.run(document)).violations.map(v =>
+              [v.id,v.nodes.slice(0,3).map(n=>n.target)])""")
+            self.scans += 1
+            if violations:
+                self.errors.append((name, violations))
+
+
+@contextmanager
+def fixture(engine="chromium", images=None, audit=False):
+    env = {
+        k: os.environ[k]
+        for k in ("PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SystemRoot")
+        if k in os.environ
+    }
+    if images:
+        images.mkdir(exist_ok=True, parents=True)
+    with sync_playwright() as pw:
+        browser = (
+            launch(pw) if engine == "chromium" else getattr(pw, engine).launch(env=env)
+        )
+        with subprocess.Popen(
+            ["node", "worker/scripts/workspace-browser.mjs"],
+            cwd=ROOT,
+            text=True,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+        ) as pipe:
+            try:
+                box = Fixture(browser, pipe, images, audit)
+                yield box
+                assert not box.errors, box.errors
+                assert box.call(command="finish")["external"] == 0
+                pipe.stdin.close()
+                assert pipe.wait(10) == 0
+                print(
+                    f"{engine}: {box.checked} layout checks, {box.scans} accessibility scans, no outside calls"
+                )
+            finally:
+                browser.close()
+                if pipe.poll() is None:
+                    pipe.stdin.close()
+                    pipe.wait(12)
+
+
+def click(page, name):
+    within = (
+        page.locator("dialog[open]") if page.locator("dialog[open]").count() else page
+    )
+    within.get_by_role("button", name=name, exact=True).first.click()
+    expect(page.locator("#app")).not_to_have_attribute("aria-busy", "true")
+
+
+def fill(page, name, text):
+    page.locator(f'[name="{name}"]').first.fill(text)
+
+
+def setup(box):
+    page = box.page()
+    page.goto(WEB + "/")
+    expect(page.get_by_text("One-time access code")).to_be_visible()
+    box.inspect(page, "sign-in")
+    box.owner(page)
+    expect(page.get_by_role("heading", name="Set up your workspace")).to_be_visible()
+    box.inspect(page, "setup")
+    fill(page, "name", "Birch Studio")
+    fill(page, "goal", "Make it easy to prepare, check and deliver a workshop plan.")
+    click(page, "Create company")
+    expect(page.get_by_role("heading", name="Work overview")).to_be_visible()
+    box.inspect(page, "empty")
+    click(page, "New request")
+    box.inspect(page, "intake")
+    click(page, "Open a blank job")
+    expect(page.get_by_role("heading", name="Who can open this job?")).to_be_visible()
+    box.inspect(page, "access")
+    return page
+
+
+def invite(box, owner, name, width):
+    click(owner, "Create " + name + " code")
+    code = owner.locator("#access-code").input_value()
+    click(owner, "Close")
+    page = box.page(width)
+    page.goto(WEB + "/")
+    fill(page, "code", code)
+    click(page, "Open job")
+    expect(page.locator(".sidebar")).to_be_visible()
+    assert code not in page.url
+    return page
+
+
+def decision(page, button, note):
+    click(page, button)
+    fill(page, "note", note)
+    for option in page.locator("dialog input[type=checkbox]").all():
+        option.check()
+    click(page, button)
+    expect(page.locator("dialog")).not_to_be_visible()
+
+
+def read_offline(box, private, public):
+    context = box.browser.new_context(offline=True, service_workers="block")
+    page = context.new_page()
+    page.on(
+        "request",
+        lambda req: (
+            box.errors.append("External reader request")
+            if not req.url.startswith("file:")
+            else None
+        ),
+    )
+    page.goto((ROOT / "workspace/reader.html").as_uri())
+
+    def check(payload):
+        page.locator("#file").set_input_files(
+            {
+                "name": "test.json",
+                "mimeType": "application/json",
+                "buffer": json.dumps(payload).encode(),
+            }
+        )
+
+    check(public)
+    expect(page.locator("#status")).to_contain_text("saved handover")
+    expect(page.locator("#view")).to_contain_text("Repeat the check")
+    expect(page.locator("#view")).not_to_contain_text("Activity")
+    page.get_by_role("button", name="Close record").click()
+    check(private)
+    expect(page.locator("#status")).to_contain_text("All submitted versions match")
+    expect(page.locator("#view details")).to_have_count(2)
+    box.inspect(page, "reader")
+    page.get_by_role("button", name="Close record").click()
+    check({**public, "checksum": "0" * 64})
+    expect(page.locator("#status")).to_contain_text("Cannot confirm")
+    contents = page.locator("#view")
+    expect(contents).to_be_empty()
+    private["archive"]["job"]["versions"][0]["draft"]["text"] = "replaced version"
+    private["checksum"] = hashlib.sha256(
+        json.dumps(
+            private["archive"], ensure_ascii=False, separators=(",", ":")
+        ).encode()
+    ).hexdigest()
+    check(private)
+    expect(page.locator("#status")).to_contain_text("Cannot confirm")
+    expect(contents).to_be_empty()
+    context.close()
+
+
+def signup_practice(box, owner):
+    """Check the owner can prepare a practice job without authorizing any run."""
+    click(owner, "New request")
+    fill(owner, "title", "Practice newsletter")
+    owner.locator("select[name=kind]").select_option("signup")
+    expect(owner.locator("select[name=kind] option[value=pilot]")).to_have_count(0)
+    fill(owner, "request", "Use only the invented newsletter form.")
+    fill(owner, "success", "Confirm a single record for each attempt.")
+    click(owner, "Save request")
+    fill(owner, "due", "2099-04-24")
+    owner.locator("form[data-form=plan] input[type=checkbox]").check()
+    click(owner, "Approve plan and start")
+    expect(owner.locator("input[name=release]")).to_have_value("build-101")
+    click(owner, "Set preview version")
+    link = owner.get_by_role("link", name="Open Release checks")
+    href = link.get_attribute("href")
+    job = owner.url.split("#")[1]
+    assert re.fullmatch(r"LN-[0-9a-f]{32}", job)
+    assert re.fullmatch(
+        re.escape(DASH + "/delivery#job=" + job)
+        + r"&check=LN-[0-9a-f]{32}&build=build-101",
+        href,
+    )
+    expect(owner.get_by_text("Practice evidence required")).to_be_visible()
+    box.inspect(owner, "practice")
+    click(owner, "Help me draft")
+    prompt = owner.locator("dialog [name=prompt]")
+    expect(prompt).to_have_value(re.compile("invented newsletter"))
+    prompt.fill("Write a short checklist for a sample form.")
+    expect(owner.locator("dialog input[type=checkbox]")).not_to_be_checked()
+    owner.locator("dialog input[type=checkbox]").check()
+    click(owner, "Use one AI request")
+    answer = owner.locator("dialog [name=answer]")
+    expect(answer).to_have_value(
+        "Practice suggestion. Review before use. Write a short checklist for a sample form."
+    )
+    box.inspect(owner, "suggestion")
+    click(owner, "Use as an unsaved draft")
+    expect(owner.locator("[name=text]")).to_have_value(re.compile("short checklist"))
+    click(owner, "Look for gaps")
+    expect(prompt).to_have_value(re.compile("Draft: Practice suggestion"))
+    click(owner, "Close")
+    fill(owner, "sources", "Practice notes")
+    fill(owner, "limits", "No submission yet")
+    click(owner, "Save draft")
+    expect(owner.get_by_role("button", name="Submit for review")).to_have_count(0)
+    decision(owner, "Replace this check", "New test window required.")
+    assert link.get_attribute("href") != href
+    expect(owner.get_by_text("Practice evidence required")).to_be_visible()
+    decision(owner, "Stop job", "Local test complete.")
+    click(owner, "Erase stopped job")
+    fill(owner, "confirm", job)
+    click(owner, "Erase stopped job")
+    expect(owner.get_by_role("heading", name="Work overview")).to_be_visible()
+
+
+def exercise(box, owner):
+    client = invite(box, owner, "customer", 390)
+    worker = invite(box, owner, "worker", 768)
+    reviewer = invite(box, owner, "reviewer", 1100)
+    box.inspect(reviewer, "waiting")
+    box.inspect(client, "request")
+    fill(client, "title", "Summer workshop guide")
+    fill(
+        client,
+        "request",
+        "Prepare the room for a writing workshop. Show <div> as literal text.",
+    )
+    fill(
+        client,
+        "success",
+        "Include steps for the lighting, seating and aisle inspection.",
+    )
+    click(client, "Submit request")
+    expect(client.get_by_text("Request received")).to_be_visible()
+    click(owner, "Job")
+    box.inspect(owner, "plan")
+    decision(owner, "Ask for more details", "How many participants are expected?")
+    click(client, "Refresh")
+    expect(client.get_by_text("How many participants are expected?")).to_be_visible()
+    fill(
+        client,
+        "request",
+        "We have 24 participants and four lamps. Show <div> as literal text.",
+    )
+    click(client, "Submit request")
+    click(owner, "Refresh")
+    click(owner, "Suggest tasks")
+    owner.locator("dialog input[type=checkbox]").check()
+    click(owner, "Use one AI request")
+    expect(owner.locator("dialog [name=answer]")).to_have_value(
+        "Practice suggestion. Review before use. "
+        + "Summer workshop guide\n\nRequest: We have 24 participants and four lamps. Show <div> as literal text.\n\n"
+        "Success: Include steps for the lighting, seating and aisle inspection.\n\n"
+        "Scope: We have 24 participants and four lamps. Show <div> as literal text."
+    )
+    click(owner, "Close")
+    click(owner, "Remove task")
+    click(owner, "Remove task")
+    fill(owner, "due", "2099-10-12")
+    fill(owner, "label", "Verify the floor plan and write up the checklist.")
+    owner.locator("select[name=role]").select_option("maker")
+    owner.locator("form[data-form=plan] input[type=checkbox]").check()
+    click(owner, "Approve plan and start")
+    click(worker, "Refresh")
+    worker.get_by_text("Record result", exact=True).click()
+    box.inspect(worker, "task")
+    fill(
+        worker,
+        "result",
+        "The seating plan has three rows of eight chairs. Four lamps are shown.",
+    )
+    fill(worker, "minutes", "22")
+    click(worker, "Save task result")
+    text = "Set out 24 chairs, check the four lamps, then walk the central aisle."
+    fill(worker, "text", text)
+    fill(worker, "sources", "Summer workshop seating plan")
+    fill(worker, "limits", "The number of spare lamps is unknown.")
+    click(worker, "Save draft")
+    box.inspect(worker, "draft")
+    worker.locator("form[data-form=submit] input").check()
+    click(worker, "Submit for review")
+    click(reviewer, "Refresh")
+    box.inspect(reviewer, "review")
+    decision(
+        reviewer,
+        "Return for changes",
+        "Include a second check after the room is filled.",
+    )
+    click(worker, "Refresh")
+    fill(worker, "text", text + " Repeat the check when everyone is seated.")
+    click(worker, "Save draft")
+    worker.locator("form[data-form=submit] input").check()
+    click(worker, "Submit for review")
+    click(reviewer, "Refresh")
+    decision(
+        reviewer, "Approve this version", "The guide is clear and matches the plan."
+    )
+    click(owner, "Refresh")
+    click(owner, "Share in customer workspace")
+    click(owner, "Share handover")
+    click(client, "Refresh")
+    box.inspect(client, "handover")
+    if box.browser.browser_type.name == "chromium":
+        client.emulate_media(media="print")
+        expect(client.locator(".printable h2.print-only")).to_be_visible()
+        expect(client.locator(".sidebar")).not_to_be_visible()
+        expect(client.get_by_text("Download record")).not_to_be_visible()
+        pdf = client.pdf(format="A4", prefer_css_page_size=True)
+        assert pdf.startswith(b"%PDF") and len(pdf) > 10000
+        if box.images:
+            (box.images / "handover-test.pdf").write_bytes(pdf)
+        client.emulate_media(media="screen")
+    expect(
+        client.get_by_text("The guide is clear and matches the plan.")
+    ).to_have_count(0)
+    decision(client, "Accept handover", "This covers the agreed steps.")
+    with client.expect_download() as result:
+        click(client, "Download record")
+    record = json.loads(result.value.path().read_text())
+    assert record["handover"]["status"] == "accepted"
+    assert record["handover"]["version"] == 2
+    assert "seats" not in record["handover"]
+    click(owner, "History")
+    box.inspect(owner, "history")
+    click(owner, "Save private copy")
+    with owner.expect_download() as result:
+        click(owner, "Save private file")
+    archive = json.loads(result.value.path().read_text())
+    assert archive["archive"]["job"]["minutes"] == 22
+    assert "token_hash" not in json.dumps(archive)
+    read_offline(box, archive, record)
+    click(owner, "All jobs")
+    box.inspect(owner, "jobs")
+    owner.locator("#search").fill("summer")
+    owner.locator(".row").click()
+    decision(owner, "Reopen work", "Customer changed the number of chairs.")
+    click(client, "Refresh")
+    expect(client.get_by_text("Download record")).to_have_count(0)
+    click(owner, "Access")
+    click(owner, "Remove access")
+    click(owner, "Remove access")
+    click(client, "Refresh")
+    expect(client.get_by_text("One-time access code")).to_be_visible()
+    click(owner, "Job")
+    decision(owner, "Stop job", "End of this private test.")
+    click(owner, "Erase stopped job")
+    fill(owner, "confirm", owner.url.split("#")[1])
+    click(owner, "Erase stopped job")
+    expect(owner.get_by_role("heading", name="Work overview")).to_be_visible()
+    signup_practice(box, owner)
+    click(owner, "Company settings")
+    box.inspect(owner, "settings")
+    click(owner, "Remove this empty company")
+    fill(owner, "confirm", "Birch Studio")
+    click(owner, "Remove empty company")
+    click(owner, "Sign out")
+    expect(owner.get_by_text("One-time access code")).to_be_visible()
+
+
+def main():
+    args = argparse.ArgumentParser()
+    args.add_argument(
+        "--engine", choices=["chromium", "firefox", "webkit"], default="chromium"
+    )
+    args.add_argument("--images", type=Path)
+    args.add_argument("--audit", action="store_true")
+    opts = args.parse_args()
+    with fixture(opts.engine, opts.images, opts.audit) as box:
+        exercise(box, setup(box))
+
+
+if __name__ == "__main__":
+    main()

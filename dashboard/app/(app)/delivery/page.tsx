@@ -54,6 +54,8 @@ export default function DeliveryPage() {
   const [item, setItem] = useState<Detail>();
   const [cursors, setCursors] = useState([""]);
   const [creating, setCreating] = useState(false);
+  const [linked, setLinked] = useState<{ job: string; check: string; build?: string }>();
+  const [fromWorkspace, setFromWorkspace] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -77,6 +79,11 @@ export default function DeliveryPage() {
       const updated = await api<Board>("?view=board" + (cursor ? "&after=" + cursor : ""));
       if (seq !== generation.current) return;
       setBoard(updated);
+      // A link can only prefill a synthetic proposal. It cannot create a
+      // ticket, allow a submission or assert any evidence.
+      const pair = /^#job=(LN-[a-f0-9]{32})&check=(LN-[a-f0-9]{32})(?:&build=([a-zA-Z0-9][a-zA-Z0-9_-]{0,62}))?$/.exec(window.location.hash);
+      setLinked(updated.scope.mode === "fixture" && pair && pair[1] !== pair[2] ?
+        { job: pair[1], check: pair[2], build: pair[3] } : undefined);
       setCursors(pages);
       if (selected) {
         const detail = await api<Detail>("?view=ticket&id=" + selected);
@@ -101,6 +108,7 @@ export default function DeliveryPage() {
   }, []);
 
   function add() {
+    setFromWorkspace(false);
     setCreating(true);
     setItem(undefined);
     setNote("");
@@ -170,6 +178,18 @@ export default function DeliveryPage() {
       <a className={secondary} download="control-erasure.json"
         href={"data:application/json;charset=utf-8," + encodeURIComponent(removal)}>Save deletion record</a>
     </Card>}
+    {linked && scope?.mode === "fixture" && <Card className="space-y-3 text-sm">
+      <h2 className="font-semibold">Practice check for a workspace job</h2>
+      <p className="break-all">Job {linked.job} · Check {linked.check}</p>
+      <p>Use the exact version shown in the job. Review and approve each step separately. Return to the job and refresh to see the outcome.</p>
+      <div className="flex items-center gap-2 flex-wrap">
+        {!rows.some(row => row.id === linked.check) && <button className={primary} disabled={busy}
+          onClick={() => { add(); setFromWorkspace(true); }}>Prepare linked proposal</button>}
+        <button className={secondary} disabled={busy}
+          onClick={() => void refresh(linked.check).then(focusPanel)}>Open existing check</button>
+        <a className={secondary} href={"https://workspace.lazynext.com/#" + linked.job}>Return to job</a>
+      </div>
+    </Card>}
     {!board && !busy && <Card className="max-w-2xl"><Start configured={false} add={add} /></Card>}
     {board && scope && <div className="grid xl:grid-cols-[minmax(270px,1fr)_minmax(0,2.15fr)] items-start gap-5">
       <Card className="min-w-0">
@@ -196,8 +216,10 @@ export default function DeliveryPage() {
       </Card>
       <div tabIndex={-1} ref={section} className="scroll-mt-20 min-w-0 rounded-xl focus:outline-none">
         <Card className="min-w-0">
-          {creating ? <Proposal command={command} scope={scope} busy={busy} close={() => setCreating(false)} /> :
-            item ? <Evidence key={item.id + item.revision} item={item} command={command} busy={busy} /> :
+          {creating ? <Proposal key={fromWorkspace ? linked?.check : "custom"} linked={fromWorkspace ? linked : undefined}
+            command={command} scope={scope} busy={busy} close={() => setCreating(false)} /> :
+            item ? <Evidence key={item.id + item.revision} item={item} command={command} busy={busy}
+              practiceBuild={linked?.check === item.id && linked?.job === item.task ? linked?.build : undefined} /> :
             <Start configured add={add} />}
         </Card>
       </div>

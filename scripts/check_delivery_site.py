@@ -19,6 +19,17 @@ ARTICLE = "blog/three-times-our-own-metrics-lied-to-us/"
 PAGES = ("", "sample", "pilot", "pricing", "docs", "benchmark", "legal", "privacy", "terms", "accessibility", ARTICLE)
 
 
+def partial_outage(targets: list[str]):
+    readings = {
+        "checkedAt": "2026-12-16T08:12:31Z",
+        "pages": [
+            {"url": url, "status": code}
+            for url, code in zip(targets, (200, 503, 302, None, 200), strict=True)
+        ],
+    }
+    return lambda route: route.fulfill(json=readings)
+
+
 def focus_probe() -> str:
     # Serialize the actual Worker callback, as the headless renderer does.
     js = """
@@ -240,23 +251,21 @@ def check(images: Path | None = None):
                 page.goto(ORIGIN + "/status")
                 assert page.locator("#history-note").is_visible()
                 page.get_by_text("Some checks are unconfirmed", exact=True).wait_for()
-                assert page.locator("[data-check].unknown").count() == 8
+                assert page.locator("[data-check].unknown").count() == 9
                 assert page.locator("[data-check].ok").count() == 1
-                assert "1 succeeded · 0 errors · 8 unconfirmed" in page.locator("#checked-at").inner_text()
+                assert "1 succeeded · 0 errors · 9 unconfirmed" in page.locator("#checked-at").inner_text()
                 assert "HTTP 200" in page.locator("[data-check].ok").inner_text()
                 # Exercise the same-origin readings with a partial outage.
                 targets = page.locator("[data-server]").evaluate_all(
                     "items => items.map(el => el.dataset.check)"
                 )
-                assert len(targets) == 4
-                page.route(ORIGIN + "/status/pages.json", lambda route: route.fulfill(json={
-                    "checkedAt": "2026-12-16T08:12:31Z",
-                    "pages": [{"url": url, "status": code} for url, code in
-                              zip(targets, (200, 503, 302, None), strict=True)],
-                }))
+                assert len(targets) == 5
+                assert targets[-1] == "https://workspace.lazynext.com/"
+                page.route(ORIGIN + "/status/pages.json", partial_outage(targets))
                 page.reload()
                 page.get_by_text("Some services need attention", exact=True).wait_for()
-                assert "08:12:31 UTC" in page.locator("[data-server].ok").inner_text()
+                assert page.locator("[data-server].ok").count() == 2
+                assert "08:12:31 UTC" in page.locator('[data-check="https://workspace.lazynext.com/"].ok').inner_text()
                 assert "HTTP 503" in page.locator("[data-server].warn").inner_text()
                 assert page.locator("[data-server].unknown").count() == 2
             check_history(page, width, failures)

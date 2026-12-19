@@ -1,0 +1,30 @@
+# Copy into private deployment settings. Keep identifiers outside source control.
+name = "lazynext-workspace"
+main = "src/workspace-worker.ts"
+compatibility_date = "2025-10-01"
+workers_dev = false
+preview_urls = false
+
+[assets]
+directory = "../workspace/public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "WORK_DB"
+database_name = "lazynext-workspace-private"
+database_id = "replace-with-a-dedicated-database"
+
+[[services]]
+binding = "RECEIPTS"
+service = "lazynext-rehearsal-control"
+entrypoint = "WorkspaceReceipts"
+
+# Remove the AI section and keep the switch off for an offline installation.
+[ai]
+binding = "AI"
+
+[vars]
+WORKSPACE_AI = "disabled"
+# Optional. Set to the exact synthetic preview version confirmed by the owner.
+# PRACTICE_BUILD = "build-101"

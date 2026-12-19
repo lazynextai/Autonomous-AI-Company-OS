@@ -62,6 +62,7 @@ export async function proxy(req: NextRequest) {
   if (owner || member) return nonIndexable(NextResponse.next());
   const url = req.nextUrl.clone();
   url.pathname = "/login";
+  if (pathname === "/workspace") url.search = "?next=workspace";
   return nonIndexable(NextResponse.redirect(url));
 }
 

@@ -22,5 +22,10 @@ service = "ai-company-os"
 binding = "DELIVERY_API"
 service = "lazynext-rehearsal-control"
 
+[[services]]
+binding = "WORKSPACE_OWNER"
+service = "lazynext-workspace"
+entrypoint = "WorkspaceOwner"
+
 # Server-side env: CLOUDFLARE_API_URL + CLOUDFLARE_API_TOKEN
 # Set with: npx wrangler secret put CLOUDFLARE_API_URL / CLOUDFLARE_API_TOKEN --name ai-company-dashboard

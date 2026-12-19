@@ -47,7 +47,7 @@ const nextConfig = {
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob:",
               "font-src 'self' data:",
-              "connect-src 'self' https://ai-company.lazynext.com https://api.lazynext.com https://checker.lazynext.com https://penpot.lazynext.com",
+              "connect-src 'self' https://ai-company.lazynext.com https://api.lazynext.com https://checker.lazynext.com https://penpot.lazynext.com https://workspace.lazynext.com/api/open",
               "frame-ancestors 'none'",
               "base-uri 'self'",
               "form-action 'self'",

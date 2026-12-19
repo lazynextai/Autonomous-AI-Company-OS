@@ -25,6 +25,7 @@ const PUBLIC_PAGES = [
   "https://checker.lazynext.com/",
   "https://slop-checker.lazynext.com/",
   "https://penpot.lazynext.com/",
+  "https://workspace.lazynext.com/",
 ];
 
 async function publicReadings(request, ctx) {
