@@ -8,6 +8,7 @@ import uuid
 
 from agents.base_agent import BaseAgent, TaskResult
 from core.cloudflare_client import CloudflareClient
+from core.config import get_settings
 from core.messaging.channels import Channels
 from core.messaging.schemas import ReportMessage, TaskMessage
 
@@ -63,6 +64,9 @@ class SalesAgent(BaseAgent):
         await asyncio.sleep(3)
 
     async def _run_outreach_cycle(self) -> None:
+        # Skip before reading company records or sending any text to a model.
+        if not get_settings().allow_background_prospect_processing:
+            return
         brain = await self.company_brain.get()
         prompt = f"""Create a short outbound sales batch plan for today.
 Product: {brain.product_name or "Undefined"}

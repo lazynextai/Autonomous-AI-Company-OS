@@ -1,6 +1,7 @@
 /**
  * Client-controlled test destination. The preview can deliver a record here,
- * but cannot query or delete records. The observer can only read one trace.
+ * but cannot query or delete records. The observer can inspect one trace
+ * for cleanup or request one consistent reading of a specific pair.
  * This is the terminal sandbox inbox itself, never an echo of the browser.
  */
 import { authenticate, body } from "./delivery/http";
@@ -75,6 +76,29 @@ async function serve(req: Request, env: Env) {
       requireThat(replay, "Record ID conflict.", 409);
     }
     return { saved: true, replay: !row };
+  }
+  if (url.pathname === "/observations") {
+    requireThat(actor === "reader", "A read-only credential is required.", 403);
+    requireThat(req.method === "POST", "POST required.", 405);
+    const input = await body(req);
+    const traces = input.traces;
+    requireThat(Object.keys(input).length === 1 && Array.isArray(traces) && traces.length === 2 &&
+      traces.every(t => typeof t === "string" && /^[0-9a-f]{32}$/.test(t)) && traces[0] !== traces[1],
+      "Provide exactly two distinct test references.");
+    // Use one statement and one expiry cutoff for both attempts. A new arrival
+    // or erasure between two independent reads must not manufacture a pass.
+    const { results } = await db.prepare(
+      "SELECT trace, event_id AS id, destination, release FROM test_records " +
+      "WHERE trace IN (?, ?) AND expires_at>? ORDER BY trace, event_id LIMIT 513",
+    ).bind(traces[0], traces[1], Date.now())
+      .all<{ trace: string; id: string; destination: string; release: string }>();
+    const probes = traces.map(trace => {
+      const events = results.filter(r => r.trace === trace)
+        .map(({ id, destination, release }) => ({ id, destination, release }));
+      const complete = results.length < 513 && events.length <= 256;
+      return { trace, complete, events: complete ? events : [] };
+    });
+    return { policy: "pair/1", probes };
   }
   const parts = /^\/receipts\/([0-9a-f]{32})$/.exec(url.pathname);
   requireThat(parts, "Unknown receipt.", 404);

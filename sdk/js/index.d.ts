@@ -6,6 +6,7 @@ export declare class Lazynext {
   baseUrl: string;
   status(): Promise<Record<string, unknown>>;
   health(): Promise<{ ok: boolean }>;
+  /** @deprecated The hosted waiting list is closed. For independent installations only. */
   joinWaitlist(email: string): Promise<{ ok: boolean }>;
   listBriefings(limit?: number): Promise<unknown[]>;
   getBriefing(id: number): Promise<unknown>;

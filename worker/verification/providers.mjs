@@ -709,7 +709,7 @@ export async function providers({
     const checkerOps = {};
     const url = "https://example.invalid/monitor";
     const address = { license: fixture, url, viewport: "desktop" };
-    const status = async (method, path, data) => {
+    const status = async (method, path, data, expected = 200) => {
       const body = data ? JSON.stringify(data) : undefined;
       const r = await checker.fetch(
         new Request("https://checker.example.invalid" + path, {
@@ -720,7 +720,7 @@ export async function providers({
         envPair,
       );
       const k = method + " " + path.split("?")[0];
-      if (r.status !== 200) {
+      if (r.status !== expected) {
         state.failure = { route: k, status: r.status };
         throw Error("checker response");
       }
@@ -730,22 +730,17 @@ export async function providers({
     const list = async () =>
       (await status("GET", "/monitor?license=" + encodeURIComponent(fixture))).monitors;
     const confirmation = () => issued.at(-1).body.match(/(\/confirm\?token=[0-9a-f-]+)/)[1];
-    await test("Checker interest records one waitlist entry without subscribing or sending", async () => {
-      const email = "pilot@example.invalid",
-        before = counters.mail;
-      verify((await status("POST", "/lead", { email })).ok);
-      verify((await status("POST", "/lead", { email })).ok);
-      const records = await db.prepare("SELECT source FROM waitlist WHERE email=?").bind(email).all();
-      const subscribed = await db
-        .prepare("SELECT COUNT(*) AS n FROM email_contacts WHERE email=?")
-        .bind(email)
-        .first();
-      verify(
-        records.results.length === 1 &&
-          records.results[0].source === "accessibility-checker" &&
-          subscribed.n === 0 &&
-          counters.mail === before,
-      );
+    await test("Retired checker intake never stores an address, subscribes or sends", async () => {
+      const email = "pilot@example.invalid", before = counters.mail;
+      for (let i = 0; i < 2; i++) {
+        const response = await status("POST", "/lead", { email }, 410);
+        verify(response.error === "The waiting list is closed. No address was saved.");
+      }
+      for (const table of ["waitlist", "email_contacts"]) {
+        const row = await db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE email=?`).bind(email).first();
+        verify(row.n === 0);
+      }
+      verify(counters.mail === before);
     });
     await test("Only an explicit checker sandbox demo produces a test checkout redirect", async () => {
       const before = counters.billing;

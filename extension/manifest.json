@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Lazynext — Autonomous AI Company",
+  "name": "Lazynext operations",
   "version": "1.0.0",
-  "description": "Watch and command your autonomous AI company from the toolbar.",
+  "description": "Follow Lazynext tasks and review company activity from the toolbar.",
   "action": { "default_popup": "popup.html", "default_title": "Lazynext" },
   "options_page": "options.html",
   "background": { "service_worker": "background.js" },

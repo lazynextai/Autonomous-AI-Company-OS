@@ -360,16 +360,18 @@ export default function SettingsPage() {
           <div className="space-y-3 text-sm">
             <div>
               <div className="text-xs text-muted">Platform</div>
-              <div className="text-fg">Lazynext, the Autonomous AI Company OS</div>
+              <div className="text-fg">Lazynext agency reviews and operations</div>
             </div>
             <div>
               <div className="text-xs text-muted">Domains</div>
               <div className="space-y-1 mt-1">
                 {[
-                  ["lazynext.com", "marketing"],
+                  ["lazynext.com", "signup reviews"],
+                  ["workspace.lazynext.com", "private workspace"],
                   ["dashboard.lazynext.com", "dashboard"],
                   ["ai-company.lazynext.com", "API"],
-                  ["penpot.lazynext.com", "design"],
+                  ["checker.lazynext.com", "accessibility checks"],
+                  ["slop.lazynext.com", "writing checks"],
                 ].map(([d, r]) => (
                   <div key={d} className="flex items-center justify-between">
                     <a href={`https://${d}`} target="_blank" rel="noreferrer" className="text-accentSoft hover:underline text-xs font-mono">

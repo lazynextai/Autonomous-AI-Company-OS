@@ -7,9 +7,7 @@ owns the same contract:
   utc_day     ``floor(unix_ms / 86_400_000)``         — UTC midnight boundary
   ttl         172_800 seconds = 2 x the one-day window
 
-The key shape and TTL are taken verbatim from the counter the platform already
-ships for the public waitlist limiter (``rl:waitlist:<ip>:<day>``,
-``expirationTtl: 172_800`` in ``worker/src/public_api.ts``), not invented here.
+The Python and Worker implementations share the same key shape and TTL.
 
 Why the SAME key as the Worker: both runtimes write ``env.EPHEMERAL`` through
 the platform's own ``/kv/*`` routes, so a fleet ``x`` post and a Worker ``x``
@@ -43,8 +41,7 @@ from core.tools.connector_capabilities import capability_of
 logger = structlog.get_logger(__name__)
 
 DAY_MS = 86_400_000
-# 2 x the one-day window — a counter must outlive its own day. Matches the
-# `rl:waitlist` limiter; never rely on the kv_put default of 60s.
+# Keep each counter for twice its window. The generic KV default is only 60s.
 CAP_TTL_SECONDS = 172_800
 
 

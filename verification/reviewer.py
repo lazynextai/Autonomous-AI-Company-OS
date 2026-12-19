@@ -11,7 +11,7 @@ import re
 import secrets
 from pathlib import Path
 
-from . import PROTOCOL, RUNNER_VERSION, WIDTHS
+from . import PROTOCOL, RECEIPT_POLICY, RUNNER_VERSION, WIDTHS
 from .report import STYLE, browser_summary, current_display, decision, esc, human, private_file, stamp
 from .transport import Client, Stopped, code, token
 
@@ -103,6 +103,8 @@ def options(review: dict):
     if not choices:
         return ()
     probes = review.get("probes") or []
+    if review["status"] == "verified" and review.get("receiptPolicy") != RECEIPT_POLICY:
+        raise Stopped("Check both widths in one current observation before accepting.")
     if review["status"] == "verified" and (
         review.get("tool", {}).get("runner") != RUNNER_VERSION or
         not all(current_display(p.get("browser", {})) for p in probes)
@@ -117,6 +119,7 @@ def options(review: dict):
             or p["browser"]["release"] != review["release"]
             or p["receipt"]["available"] is not True
             or p["receipt"].get("conflict")
+            or p["receipt"].get("reused")
             or p["receipt"]["matches"] != 1
             or p["receipt"]["other"] != 0
             for p in probes

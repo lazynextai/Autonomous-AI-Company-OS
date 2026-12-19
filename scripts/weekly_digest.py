@@ -530,7 +530,7 @@ def render_html(digest: Digest) -> str:
     parts.append("</div>")
     parts.append(
         '<div style="color:#9C9CAA;font-size:12px;margin-top:24px;text-align:center">'
-        "Lazynext - The Autonomous AI Company OS - "
+        "Lazynext - Company operations - "
         '<a href="https://lazynext.com" style="color:#A78BFA">lazynext.com</a></div>'
     )
     parts.append("</div></body></html>")

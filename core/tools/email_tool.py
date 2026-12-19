@@ -29,7 +29,7 @@ def _html_shell(subject: str, body: str, cta_label: str | None = None, cta_url: 
     {cta}
   </div>
   <div style="color:#9C9CAA;font-size:12px;margin-top:24px;text-align:center">
-    Lazynext · The Autonomous AI Company OS ·
+    Lazynext · Agency signup reviews ·
     <a href="https://lazynext.com" style="color:#A78BFA">lazynext.com</a>
   </div>
 </div>

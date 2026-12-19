@@ -56,6 +56,7 @@ def test_snapshot_repeats_controlled_fields_only():
         lambda data: data.update(external_clients=1),
         lambda data: data.update(human_reviews=1),
         lambda data: data.update(cases_digest="0" * 64),
+        lambda data: data.pop("observation_policy", None),
         lambda data: data.update(failed_expectations=["silent_drop"]),
         lambda data: data["rows"].pop(),
         lambda data: data["rows"][0].update(attempt=2),

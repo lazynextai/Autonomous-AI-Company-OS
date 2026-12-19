@@ -119,7 +119,7 @@ Product: {brain.product_name or 'Not defined'}"""
 
         from core.config import get_settings
         s = get_settings()
-        if s.founder_email:
+        if s.allow_routine_report_email and s.founder_email:
             try:
                 from core.tools.email_tool import send_email
                 await send_email(s.founder_email, "Weekly Finance Report", report)

@@ -1,4 +1,4 @@
-"""Backend Agent - FastAPI, PostgreSQL, Redis."""
+"""Backend agent for Lazynext services, storage and integration tasks."""
 
 import structlog
 

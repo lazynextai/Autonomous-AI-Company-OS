@@ -1,24 +1,19 @@
-# Engineering Conventions - Autonomous AI Company
+# Lazynext engineering guide
 
-## Product layout
+## Current surfaces
 
-Each product lives in `products/<product-slug>/` as its own git repository.
+| Area | Source | Verification |
+| --- | --- | --- |
+| Signup checks and examples | `verification/`, `worker/src/delivery/`, `worker/src/inbox-worker.ts` | `make delivery-test`, `make delivery-drill`, `make release-demo` |
+| Private requests and handovers | `workspace/public/`, `worker/src/workspace/` | `make workspace-test` |
+| Owner dashboard | `dashboard/` | Node tests, lint, production build and `make delivery-ui-test` |
+| Agency site | `marketing/src/`, `marketing/public/` | Regenerate with `node marketing/src/render.mjs`, then `make site-test` |
+| Company operations | `core/`, `agents/`, `worker/src/` | `make local-test`, worker type check and Node suite |
 
-Expected structure:
-- `products/<slug>/frontend/` — static or buildable web UI. Built output should land in `frontend/dist`, `frontend/out`, or `frontend/build`.
-- `products/<slug>/backend/` — API server. Python backends need `requirements.txt` and expose `main:app` on port 8000. JS/TS backends need a `wrangler.toml` with a Worker entry point.
+Use a clean isolated checkout. No production environment, customer records or provider credentials are required for local checks. The companion accessibility checker is a separate repository. The writing checker is in this repository.
 
-## Deployment targets
+## Publish only the intended surfaces
 
-- Frontend → Cloudflare Pages via `npx wrangler pages deploy frontend --project-name <slug>-frontend --branch main`
-- JS/TS backend → Cloudflare Workers via `npx wrangler deploy` inside `backend/`
-- Python backend → Cloudflare Containers via the DevOps deployer (auto-generates the worker wrapper + Dockerfile if missing)
+Compare current service bindings, owner access, private storage, compatibility settings and rollback versions before a release. The private inbox and controller must agree on the [observation contract](../../docs/delivery/paired-observations.md). Keep credentials, real identifiers and installed private configurations outside Git. Preserve existing backup, alerting and opt-out safeguards. Verify the domain, page content, permissions and actions separately after publication.
 
-Deployment tasks are triggered by the DevOps agent and auto-deploy on push to main/master when the git hook or GitHub Actions workflow is configured.
-
-## Code standards
-
-- Python 3.11+, typed where practical, structlog for logging
-- Every public function returns a result dict with `success` and `error` keys for tool calls
-- Prefer small modules; keep agent-facing interfaces stable
-- Always health-check live URLs after deployment before marking tasks complete
+Do not start a fleet, run a real campaign or touch a customer website to demonstrate a local build. A test pass cannot authorize an external action.

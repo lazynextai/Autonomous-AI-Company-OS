@@ -34,6 +34,9 @@ class Site:
     observed_requests: int = 0
     records: dict = field(default_factory=dict)
     inbox_online: bool = True
+    snapshot_reads: int = 0
+    snapshot_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    unreadable: set[str] = field(default_factory=set)
     sink_key: str = field(default_factory=lambda: secrets.token_hex(32), repr=False)
     writer_key: str = field(default_factory=lambda: secrets.token_hex(32), repr=False)
     eraser_key: str = field(default_factory=lambda: secrets.token_hex(32), repr=False)
@@ -50,7 +53,8 @@ class Site:
                              data=json.dumps({"trace": trace, **row}).encode())
             if result.status != 200 or result.json().get("saved") is not True:
                 raise Stopped("Test destination rejected this record.")
-        self.records.setdefault(trace, []).append(row)
+        with self.snapshot_lock:
+            self.records.setdefault(trace, []).append(row)
 
     def receive(self, trace: str, case: str | None = None) -> None:
         self.observed_requests += 1
@@ -62,7 +66,8 @@ class Site:
         if chosen == "duplicate":
             self.add(trace)
         if chosen == "retry_notification":
-            self.records[trace].append(self.records[trace][-1].copy())
+            with self.snapshot_lock:
+                self.records[trace].append(self.records[trace][-1].copy())
 
 
 def page_html(case: str, *, after=False) -> str:
@@ -208,7 +213,7 @@ class Handler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"/receipts/([a-f0-9]{32})", self.path)
         if not match:
             return self.answer(404, "")
-        if not site.inbox_online:
+        if not site.inbox_online or match[1] in site.unreadable:
             return self.answer(503, "")
         trace = match[1]
         return self.answer(200, json.dumps({
@@ -217,6 +222,30 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         site = self.server.site
+        if self.server.kind == "inbox" and self.path == "/observations":
+            if not secrets.compare_digest(self.headers.get("Authorization", ""), "Bearer " + site.sink_key):
+                return self.answer(401, "")
+            if not site.inbox_online:
+                return self.answer(503, "")
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                data = json.loads(self.rfile.read(length)) if 0 < length <= 512 else None
+            except (ValueError, UnicodeError):
+                return self.answer(400, "")
+            traces = data.get("traces") if isinstance(data, dict) else None
+            if (not isinstance(traces, list) or len(traces) != 2 or len(data) != 1 or
+                    not all(isinstance(t, str) and re.fullmatch(r"[a-f0-9]{32}", t) for t in traces)
+                    or traces[0] == traces[1]):
+                return self.answer(400, "")
+            with site.snapshot_lock:
+                site.snapshot_reads += 1
+                probes = []
+                for trace in traces:
+                    events = site.records.get(trace, [])
+                    ok = trace not in site.unreadable and site.scenario != "delayed" and len(events) <= 256
+                    probes.append({"trace": trace, "complete": ok, "events": events if ok else []})
+                result = json.dumps({"policy": "pair/1", "probes": probes})
+            return self.answer(200, result, "application/json")
         routes={"/_lazynext/submit/"+name:sc for name,sc in site.preview_forms.values()}
         routes["/_lazynext/submit/newsletter"]=site.scenario
         if self.server.kind != "preview" or self.path not in routes:

@@ -9,7 +9,7 @@ import re
 import secrets
 from pathlib import Path
 
-from . import DISPLAY_WIDTHS, RUNNER_VERSION, STABLE_MS, WIDTHS
+from . import DISPLAY_WIDTHS, RECEIPT_POLICY, RUNNER_VERSION, STABLE_MS, WIDTHS
 from .intake import compile_issue, digest, from_markdown, now_ms, read_json
 from .report import STYLE, esc, human, private_file, stamp, verify
 from .transport import Client, Stopped, token
@@ -190,6 +190,9 @@ def assess(
         if run.get("tool", {}).get("runner") != RUNNER_VERSION:
             row.update(reason="current_display_review_required")
             continue
+        if run.get("receiptPolicy") != RECEIPT_POLICY:
+            row.update(reason="fresh_pair_required")
+            continue
         ref = last["review"]["reference"]
         if ref.casefold() in reviews:
             raise Stopped("Use a separate review decision for each check.")
@@ -216,6 +219,9 @@ def assess(
                 "duplicate": "Multiple test records arrived. Check for repeated processing.",
                 "misrouted": "A record reached a different destination or release. Reconcile the routing.",
                 "receipt_changed": "A previously observed record changed. Investigate both readings.",
+                "record_reused": "One record appeared under both attempts. Check each record with the test list owner.",
+                "fresh_pair_required": "A new check must see both screen sizes in one observation round.",
+                "receipt_unknown": "The list could not be read for both attempts. Check existing records before any further submission.",
                 "missing_evidence": "The current export or independent reference is missing.",
                 "current_release_missing": "No matching run was registered for this build and window.",
                 "permission_outside_plan": "The run falls outside the approved window.",

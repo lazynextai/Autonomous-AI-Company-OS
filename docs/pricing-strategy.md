@@ -1,82 +1,18 @@
-# Lazynext Pricing Strategy
+# Proposed agency trial
 
-Status: decided 2026-09-30 · Billing stays Dodo **permanent test mode** (founder decision 2026-09-29 — no live flip/KYC). `WELCOME20` discount is live in test mode (`type:percentage` basis-points `2000` = 20%). Trial extension `config:trial_offer=30` is ON (durable, ttl:0).
+One proposed fee of **US$450 for 30 days** covers one agency, one approved preview, one isolated test list and up to three email-only signup forms. The buyer receives two reviews. A retest counts as one review. No automatic renewal. No paid checkout is offered.
 
-## The business
+The buyer receives a version-specific report with the browser response, destination evidence, limits, outstanding questions and the review decision. The agency controls the repair, release and acceptance. Monitoring, sending real mail, production tests and broad accessibility sign-off are outside scope.
 
-Two sellable surfaces share one Dodo account:
+## Check whether the offer pays for itself
 
-1. **Accessibility Checker** (`checker.lazynext.com` / `api.lazynext.com`) — self-serve
-   WCAG scanner: rendered mobile-first scans, 75 rules, site crawls, daily
-   monitoring, shareable reports, REST + MCP + A2A + JS/Go/Python SDK + CLI +
-   embeddable widget + PWA. Buyers: indie devs, agencies, SMBs facing
-   ADA Title II (April 2026/2027 deadlines) and EU EAA (enforced since
-   June 2025).
-2. **The OS itself** (`lazynext.com`) — the autonomous company: 12 agents,
-   products under management, API/MCP/CLI/dashboard. Buyers: solo founders,
-   technical operators, small teams wanting leverage without headcount.
+| Question | Illustrative calculation |
+| --- | --- |
+| What does the buyer need to save? | At $60 per hour, $450 buys 7.5 hours. Require an owned time or risk estimate and avoid double counting. |
+| How much can delivery cost? | At a proposed 75% gross margin the allowance is $112.50 for the whole trial. |
+| How much time fits? | With $22.50 in other direct costs at $45 per hour, the allowance is two hours across setup, reviews, support and rework. |
+| What if each review takes two hours? | Four hours plus $22.50 costs $202.50. Gross margin falls to 55% even before extra setup. |
 
-## Market data (researched 2026-09)
+These are assumptions to test. Record failed attempts, infrastructure, storage, support, refunds, preparation, follow-up and closing work. Include founder labour at replacement cost. Track selling effort and acquisition costs separately. A trial is one-time revenue. Only verified recurring commitments count toward annual recurring revenue.
 
-Scanner/monitor segment (our checker's direct comps):
-
-| Vendor | Entry paid | Shape |
-|---|---|---|
-| WAVE | free | manual, per-page |
-| A11yScope | $10/mo | 1 monitored site, weekly |
-| Pope Tech | $25–30/mo | 50–500 pages |
-| Accessible Web RAMP | $49–599/mo | properties+seats metered |
-| Accessibility Cloud | €165/mo+ | annual invoice only |
-| Site Brace | $149 one-time | single audit |
-| Overlays (accessiBe/UserWay/AudioEye) | $49–479/mo | discredited category — FTC fined accessiBe $1M; courts reject overlays as compliance evidence. We are **not** an overlay — say so |
-| Siteimprove / Silktide / Level Access | quote-only, $$$/yr | enterprise suites |
-
-Agentic platforms (OS comps): Devin ≈ $500/mo, Factory/DevRev enterprise —
-different capability class; we are a self-serve founder tool, not a
-Cognition competitor.
-
-## Decision
-
-### Checker — keep the $9 wedge, add an agency tier, add annual
-
-| Tier | Price | Entitlement |
-|---|---|---|
-| Free | $0 | 3 scans/day, 3-page site crawl, shareable report, badge |
-| **Pro** | **$9/mo or $90/yr** | unlimited scans (500/day), 10-page crawl, **5 monitors**, CSV/JSON/PDF export, email reports, API + MCP + A2A |
-| **Agency** | **$39/mo or $390/yr** | everything in Pro + **50 monitors + 25-page crawl** + **white-label reports** (no Lazynext branding — the report carries `plan:'agency'` and renders brandless) |
-
-Why: $9 stays cheapest-in-class and preserves the conversion wedge;
-$39 undercuts every agency comp by 2–10× and the white-label report is the
-feature agencies actually pay for (resell scans to their clients). Annual =
-2 months free (standard SaaS discount, improves cash + retention).
-Monitor/crawl caps now vary by plan level — rendered scans cost real
-compute, so value scales with price.
-
-Trial: 14-day standard on paid tiers; `config:trial_offer` extended lever
-(30d, currently ON) unchanged — one kv/put flips it off.
-
-### OS — keep $0 / $49 / Custom, add annual
-
-| Tier | Price | Entitlement |
-|---|---|---|
-| Starter | $0 | 3 agents, 1 product, dashboard |
-| **Company** | **$49/mo or $490/yr** | 12 agents, 5 products, API + webhooks + CLI + MCP, weekly briefings |
-| Enterprise | Custom | unlimited, SSO/audit, custom domains, dedicated support, **deploy-to-your-own-Cloudflare-account option** |
-
-OS plan enforcement is soft today (plan label written to `plan` KV key;
-dashboard displays it) — tiers are marketing-forward until real customers
-exist. That's honest: don't build hard gates for users we don't have.
-
-## Implementation (all test-mode — permanent test-mode per founder 2026-09-29)
-
-- New Dodo products via `/api/v1/billing/products` (internal route):
-  Pro-annual, Agency-monthly, Agency-annual, Company-monthly, Company-annual.
-- `billing.ts` products route gains `period: "Year"` support.
-- Product worker: `isPro` → plan-level map (`pro`=1, `agency`=2);
-  monitor cap + crawl `maxPages` become level-aware; `/checkout?plan=&term=`
-  picks the right product; `result.plan` records the real plan name;
-  `report_views.js` renders brandless when `plan === 'agency'`.
-- index.html pricing section gains the Agency card (sync-page regenerates
-  `src/page.js`); JSON-LD `offers` updated.
-- Live flip checklist archived (intentionally excluded): KYC → live key/base → recreate all
-  products live → webhook → WELCOME20 — do not execute.
+Use the [public explanation](https://lazynext.com/pricing) and [measurement guide](delivery/field-guide.md). Retired subscription prices, test licenses and simulated receipts cannot be quoted as customer sales.

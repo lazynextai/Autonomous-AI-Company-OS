@@ -267,7 +267,7 @@ Return ONLY the JSON object."""
 
         from core.config import get_settings
         settings = get_settings()
-        if settings.founder_email:
+        if settings.allow_routine_report_email and settings.founder_email:
             try:
                 from core.tools.email_tool import send_email
                 await send_email(settings.founder_email, "Founder Briefing", brief)

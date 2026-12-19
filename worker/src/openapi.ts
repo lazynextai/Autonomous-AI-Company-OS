@@ -12,7 +12,7 @@ export const OPENAPI_SPEC = {
     title: "Lazynext API",
     version: "1.0.0",
     description:
-      "Public API for Lazynext - The Autonomous AI Company OS. " +
+      "Lazynext operations API. Signup evidence and private handovers require separate access. " +
       "Authenticate with an `lzk_` API key: `Authorization: Bearer lzk_...` " +
       "(or `X-API-Key` header). Keys are scoped `read`/`write`/`admin` and rate-limited per minute. " +
       "GET routes need `read`; mutations need `write`; routes that act as the company " +
@@ -68,10 +68,10 @@ export const OPENAPI_SPEC = {
     },
     "/api/v1/waitlist": {
       post: {
-        summary: "Record waitlist interest only. No marketing enrollment or email.",
+        summary: "Waiting list closed. Requests are discarded.",
+        deprecated: true,
         security: [],
-        requestBody: { content: { "application/json": { schema: { type: "object", required: ["email"], properties: { email: { type: "string", format: "email" } } } } } },
-        responses: { "200": { description: "Joined" }, "400": { description: "Invalid email" }, "429": { description: "Rate limit exceeded (5/day per IP)" } },
+        responses: { "410": { description: "Closed. No address saved." } },
       },
     },
     "/api/v1/status": {
@@ -774,7 +774,7 @@ export const OPENAPI_SPEC = {
       post: { summary: "Transactional email via Brevo (verify/reset/alerts)", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "{id}" } } },
     },
     "/leads": {
-      post: { summary: "Record a product interest request without sending mail or enrolling in campaigns", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "Interest recorded" } } },
+      post: { summary: "Retired product waiting list", deprecated: true, "x-internal": true, security: [{ internalAuth: [] }], responses: { "410": { description: "Closed. No address saved." } } },
     },
     "/unsubscribe": {
       post: { summary: "Unsubscribe mutation — KV flag + D1 opt-out + Brevo blacklist (called by product worker after signed-link verify)", "x-internal": true, security: [{ internalAuth: [] }], responses: { "200": { description: "ok" } } },

@@ -148,7 +148,7 @@ export default function KnowledgePage() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
-              placeholder="launchdeck-spec.md"
+              placeholder="signup-review-guide.md"
               className="mt-1.5 mb-4 w-full bg-input border border-border rounded-lg px-3.5 py-2.5 text-sm text-fg outline-none focus:border-accent"
             />
             <label className="text-xs text-muted">Category</label>

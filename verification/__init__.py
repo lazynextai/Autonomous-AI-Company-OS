@@ -2,6 +2,7 @@
 
 PROTOCOL = "journey/1"
 RUNNER_VERSION = "1.2.0"
+RECEIPT_POLICY = "pair/1"
 WIDTHS = (390, 1280)
 # Additional layout samples on the already loaded preview. Never arm a POST
 # for these widths. Keep these constants in sync with delivery/model.ts.

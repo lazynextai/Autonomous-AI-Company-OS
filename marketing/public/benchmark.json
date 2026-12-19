@@ -2,12 +2,13 @@
   "classification": "synthetic regression only",
   "protocol": "journey/1",
   "runner": "1.2.0",
+  "observation_policy": "pair/1",
   "chromium": "159.0.8154.108",
   "cases_digest": "335dc8c1edd964ac89a2f18db6e34138f7d6c59eaf6c4eacbb3b87ed07d4df99",
   "unique_cases": 60,
   "external_clients": 0,
   "human_reviews": 0,
-  "checker_revision": "efd1f05a796c7efd3b4b544cadee08ef24f1fe85",
+  "checker_revision": "d23dc29a53fbd70f88a5d9df925b80cabe37184d",
   "display_only_widths": [
     340,
     768,
@@ -152,8 +153,8 @@
   "timing": {
     "scope": "Local journey and observation window only. Excludes static baselines and setup.",
     "attempts": 180,
-    "median_ms": 1659.0,
-    "p90_ms": 7801
+    "median_ms": 1567.5,
+    "p90_ms": 7783
   },
   "one_run": [
     {

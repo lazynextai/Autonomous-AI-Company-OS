@@ -1,5 +1,5 @@
-// Package lazynext is a client for the Lazynext API — control the
-// autonomous AI company from Go.
+// Package lazynext is a client for the Lazynext API — access company
+// operations from Go.
 package lazynext
 
 import (
@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -111,11 +112,15 @@ func (c *Client) Status() (map[string]any, error) {
 	return out, c.get("/api/v1/status", nil, &out)
 }
 
-// JoinWaitlist posts to the public waitlist. The API returns
-// {"ok":true,"seq_sent":bool}; callers need that body, not a decode error.
+// JoinWaitlist supports independently hosted installations.
+// Deprecated: The hosted waiting list is closed.
 func (c *Client) JoinWaitlist(email string) (map[string]any, error) {
+	base, err := url.Parse(c.BaseURL)
+	if err != nil || strings.EqualFold(base.Hostname(), "ai-company.lazynext.com") {
+		return nil, fmt.Errorf("the Lazynext waiting list is closed")
+	}
 	var out map[string]any
-	err := c.post("/api/v1/waitlist", map[string]string{"email": email}, &out)
+	err = c.post("/api/v1/waitlist", map[string]string{"email": email}, &out)
 	return out, err
 }
 

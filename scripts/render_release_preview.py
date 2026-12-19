@@ -15,7 +15,7 @@ def render():
     root = Path(__file__).resolve().parents[1] / "marketing"
     template = root / "src/release-preview.html"
     logo = root / "public/favicon.svg"
-    dest = root / "public/signup-review.png"
+    public = root / "public"
     with sync_playwright() as driver:
         browser = launch(driver)
         try:
@@ -41,7 +41,14 @@ def render():
                     el.scrollWidth <= el.clientWidth + 1)"""):
                 raise ValueError("Check the brand icon, fonts and template before exporting.")
             data = page.screenshot(type="png", animations="disabled")
-            dest.write_bytes(data)
+            # Keep old social URLs useful without reviving a retired offer.
+            for name in ("signup-review.png", "og.png"):
+                (public / name).write_bytes(data)
+            alternate = page.screenshot(
+                type="png", animations="disabled",
+                clip={"x": 0, "y": 1, "width": 1200, "height": 628},
+            )
+            (public / "ad.png").write_bytes(alternate)
         finally:
             browser.close()
 

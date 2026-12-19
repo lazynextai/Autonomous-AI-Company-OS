@@ -125,7 +125,7 @@ Include teams that already have good tools. Record refusals and no-incident repl
 <li>After their story, show <a href="Example.html">the two-version example</a>. Ask what it leaves unanswered.</li>
 <li>Would you pay $450 for two supervised reviews? Who controls that budget? When could they decide? What would make you pay again?</li></ol></section>
 <section class="panel"><h2>Suggested company description</h2>
-<p>We help web agencies check a repaired signup before release. We test an approved preview, look for the matching record in a separate test list and show the evidence to your reviewer.</p>
+<p>We help web agencies check a repaired signup before release. We test an approved preview, check for two distinct records in one reading of a separate test list and show the evidence to your reviewer.</p>
 <h2>Offer for discussion</h2><p>One agency, one private preview and one isolated test list. Up to three email-only signup forms. Two reviews in 30 days and a closing conversation for a proposed $450. Checking a repair uses a review. Each version needs written permission. Your reviewer decides.</p>
 <p>No customer messages, live contacts, automatic renewal or deployment. If your existing tool does the same job well, keep it. Without an isolated destination, offer only a separate, read-only keyboard review with delivery unverified.</p>
 <p>Adapt this draft only for an approved channel. The workbook never contacts a prospect.</p></section>
@@ -155,7 +155,7 @@ Keep bank statements and invoices out of this folder. Enter only the amounts and
 <li>Require a separate client workspace. Use the actual routing decision on an isolated preview. Replace only the final action. Disable every real send, analytics event, billing action and downstream workflow.</li>
 <li>Rehearse interruption, export, revoked access, erasure and a disconnected restore with invented data. Check another organization cannot read the workspace. No private URL goes into the public scanner.</li></ul></section>
 <section class="panel"><h2>At the decision</h2>
-<p>Check the visible label, field, button and final reply. Look at the layout on narrow and large screens. Check the exact build, time window, destination and one independent record per attempt. Stop after an unexpected effect, a conflicting result, an unproved pass or a critical error. Never replay an uncertain action just to get a pass.</p>
+<p>Check the visible label, field, button and final reply. Look at the layout on narrow and large screens. Check the exact build, time window, destination and one distinct record per attempt in the same reading. If later evidence changes, reopen the handover. Stop after an unexpected effect, a conflicting result, an unproved pass or a critical error. Never replay an uncertain action just to get a pass.</p>
 <p>Review accepted fixes again after 14 days without extending retention. Obtain new authority for a repair. Confirm no access remains, remove test records and private copies on time, and account for logs, backups and exports separately.</p></section>
 <section class="panel"><h2>Before expanding</h2>
 <p>Arrange an independent review of access, retention, incident handling, restore evidence, service commitments and source rights before promising them. Require an accountable sponsor and paid evaluation before offering enterprise access. Pay relevant accessibility specialists and people with disabilities for approved participation. Never present an automated score as a certification.</p>
@@ -283,7 +283,7 @@ def index(count):
         "Start with one repaired signup",
         "Use the example first. Check whether the buyer has a costly problem and can safely test the repair. Keep real work on hold until the owner has approved the exact scope.",
         f"""
-<ol class="dates"><li><b>First week</b>Safety and scope</li><li><b>By day 30</b>20 interviews</li><li><b>By day 60</b>30 past changes</li><li><b>By day 90</b>2 repeat buyers</li></ol>
+<ol class="dates"><li><b>Permission</b>Safety and scope</li><li><b>Buyer target</b>20 interviews</li><li><b>Test target</b>30 past changes</li><li><b>Renewal target</b>2 repeat buyers</li></ol>
 <div class="pair"><section class="panel">
 <h2>1. See the evidence</h2>
 <p><a href="Example.html">Compare the original and repaired versions</a></p>

@@ -84,7 +84,7 @@ async function observed(p, id = "A") {
   await sendPage([results[0], { ...results[1], fingerprint: results[0].fingerprint }]);
   await sendPage([results[0], { ...results[1], html: "<script>" }]);
   await send("browser", cmd("browser", revision, { run, tool, probes: results }));
-  const receipt = (patches = []) => ({ run, probes: probes.map((probe, i) =>
+  const receipt = (patches = []) => ({ run, policy: "pair/1", probes: probes.map((probe, i) =>
     ({ ...probe, matches: 1, other: 0, available: true, digest: (i ? "b" : "a").repeat(64), ...patches[i] })) });
   return { receipt, send, run, job, probes };
 }
@@ -283,7 +283,7 @@ test("an earlier permit cannot be recycled by changing case after an intervening
         labelIndex: null, fingerprint: null, elapsedMs: 1 })),
     }));
     await pause(1050);
-    await send("receiver", cmd("receipts", revision++, { run, probes: probes.map((probe, i) => ({
+    await send("receiver", cmd("receipts", revision++, { run, policy: "pair/1", probes: probes.map((probe, i) => ({
       ...probe, available: true, matches: 0, other: 0, digest: String(i+1).repeat(64),
     })) }));
     await send("operator", cmd("cost", revision++, { run, humanMinutes: 5, directCents: 0 }));

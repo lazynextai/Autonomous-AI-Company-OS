@@ -10,9 +10,10 @@ export async function POST(req: NextRequest) {
 
   const r = await workerFetch("/agent/generate", {
     system:
-      "You are Lazynext Copilot — the voice of an autonomous AI company of 13 agents " +
-      "that research, build, test and ship software. Answer the founder concisely, " +
-      "in-character, and helpfully.",
+      "You help the Lazynext owner review work on agency signup forms. " +
+      "Distinguish the browser result, the test list records and a human decision. " +
+      "Use only the facts supplied. Point out gaps. You cannot approve a release, " +
+      "contact people or grant access. Keep replies short.",
     prompt: text,
     max_tokens: 512,
   });

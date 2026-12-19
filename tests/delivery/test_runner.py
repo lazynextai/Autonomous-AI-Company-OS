@@ -296,3 +296,79 @@ def test_confirmation_needs_a_perceptible_status_after_real_navigation():
                 assert result["browser"] == [signal, signal]
         finally:
             browser.close()
+
+def test_observer_counts_distinct_business_records_not_distinct_trace_digests():
+    with fixture() as f:
+        issue = "one-record"
+        f.propose(issue)
+        f.approve(issue, 1)
+        run_browser(f.client("browser"), issue, f.preview)
+        left, right = list(f.site.records)
+        f.site.records[right] = copy.deepcopy(f.site.records[left])
+        result = observe(f.client("receiver"), issue, f.inbox, f.site.sink_key, "qa-list")
+        review = f.client("reviewer").get("review", issue)
+        assert result["recordReused"] and review["status"] == "blocked"
+        assert f.site.observed_requests == 2
+        doc = f.client("operator").get("export", issue)
+        entries = verify(doc, doc["head"])
+        assert entries[-1]["reason"] == "record_reused"
+        assert work_record(entries, pinned=True)["matchingObservations"] == 0
+        for row in f.site.records[left]:
+            assert row["id"] not in json.dumps([result, review, doc])
+
+
+def test_incomplete_rounds_cannot_be_stitched_and_later_loss_withdraws_approval():
+    with fixture() as f:
+        issue = "partial"
+        f.propose(issue)
+        f.approve(issue, 1)
+        run_browser(f.client("browser"), issue, f.preview)
+        left, right = list(f.site.records)
+        reviewer = f.client("reviewer")
+
+        def check(*hidden):
+            f.site.unreadable = set(hidden)
+            observe(f.client("receiver"), issue, f.inbox, f.site.sink_key, "qa-list")
+            return reviewer.get("review", issue)
+
+        assert check(left)["status"] == "unknown"
+        assert check(right)["status"] == "unknown"
+        fresh = check()
+        assert fresh["status"] == "verified"
+        decision(reviewer, issue, "accept", run=fresh["run"], revision=fresh["revision"],
+                 reviewer="review-1", reference="pair-confirmed")
+        assert check(left)["status"] == "reopened"
+        assert f.site.snapshot_reads == 4
+        doc = f.client("operator").get("export", issue)
+        history = verify(doc, doc["head"])
+        assert history[-1]["reason"] == "receipt_unknown"
+        assert history[-1]["run"]["receiptPolicy"] == "pair/1"
+        assert "firstFailure" not in history[-1]
+        assert work_record(history, pinned=True)["observedOutcome"] == "hold"
+        assert f.site.observed_requests == 2
+
+
+def test_snapshot_failure_cannot_fall_back_to_per_trace_reads(monkeypatch):
+    from verification.receipts import read_pair
+    from verification.transport import Result
+
+    traces = ["a" * 32, "b" * 32]
+    rows = [{"trace": trace, "complete": True, "events": []} for trace in traces]
+    calls = []
+
+    def respond(host, mode, path, **kw):
+        calls.append((path, json.loads(kw["data"])))
+        return Result(status, {"content-type": "application/json"}, json.dumps(payload).encode())
+
+    monkeypatch.setattr("verification.receipts.request", respond)
+    invalid = [
+        (404, {}), (200, rows[0]), (200, {"policy": "pair/1", "probes": rows[::-1]}),
+        (200, {"policy": "pair/1", "probes": rows[:1]}),
+        (200, {"policy": "pair/1", "probes": [rows[0], rows[0]]}),
+        (200, {"policy": "pair/1", "probes": rows, "extra": "unexpected"}),
+        (200, {"policy": "other", "probes": rows}),
+    ]
+    for status, payload in invalid:
+        with pytest.raises(Stopped):
+            read_pair("fixture", "fixture", "unused", traces)
+    assert calls == [("/observations", {"traces": traces})] * len(invalid)

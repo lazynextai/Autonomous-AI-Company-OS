@@ -100,7 +100,14 @@ export interface PageCheck {
   // Computed only from approved controls, never raw HTML, screenshots or lead data.
   fingerprint: string | null;
 }
-export interface Receipt { available: boolean; matches: number; other: number; digest: string | null; conflict?: true }
+type EarlierReading = { matches: number; other: number; digest: string };
+export interface Receipt {
+  available: boolean; matches: number; other: number; digest: string | null;
+  conflict?: true; reused?: true;
+  // Only for detecting a replacement across a gap. Never count an earlier
+  // reading as a result of the current observation.
+  previous?: EarlierReading;
+}
 export interface Probe {
   width: number;
   trace: string;
@@ -145,6 +152,7 @@ export interface Run {
   tool?: { runner: string; browser: string };
   observeAfter?: number;
   observedAt?: number;
+  receiptPolicy?: "pair/1";
   resolvedBy?: string;
   probes: Probe[];
 }
@@ -167,7 +175,7 @@ export interface Ticket {
 }
 export function effective(t: Ticket, now: number): Phase {
   if (now >= t.retainUntil) return "expired";
-  if (t.status === "verified" && t.run && !currentEvidence(t.run)) return "unknown";
+  if (t.status === "verified" && (!t.run || !currentEvidence(t.run))) return "unknown";
   if (t.status === "running" && now >= (t.run?.leaseUntil ?? 0)) return "unknown";
   if (!t.run || now < t.run.expiresAt) return t.status;
   if (t.status === "authorized" || t.status === "verified") return "expired";
@@ -181,6 +189,7 @@ export function compatible(spec: Scope, scope: Scope) {
 }
 
 export function verdict(p: Probe, release: string): string {
+  if (p.receipt?.reused) return "record_reused";
   if (p.receipt?.conflict) return "receipt_changed";
   if (p.receipt?.available && p.receipt.other > 0) return "misrouted";
   if (p.receipt?.available && p.receipt.matches > 1) return "duplicate";
@@ -202,7 +211,8 @@ function coversDisplays(widths: unknown): boolean {
 
 // Do not let a partly completed job from an older runner acquire new approval.
 export function currentEvidence(run: Run) {
-  return run.tool?.runner === RUNNER_VERSION && run.probes.length === WIDTHS.length &&
+  return run.tool?.runner === RUNNER_VERSION && run.receiptPolicy === "pair/1" &&
+    evaluate(run.probes, run.release).status === "verified" &&
     run.probes.every((p, i) => p.width === WIDTHS[i] && p.browser?.signal === "confirmed" &&
       coversDisplays(p.browser.displayWidths) && p.browser.stableMs === STABLE_MS &&
       p.browser.elapsedMs >= STABLE_MS && !!p.armedAt && !!run.reportedAt &&
@@ -213,14 +223,20 @@ export function evaluate(probes: Probe[], release: string): { status: "blocked" 
   const failure = values.find(s => s !== "pass" && !inconclusive.has(s));
   if (failure) return { status: "blocked", reason: failure };
   const pending = values.find(s => s !== "pass");
-  if (pending || probes.length !== WIDTHS.length) return { status: "unknown", reason: pending ?? "unobserved" };
+  const traces = probes.map(p => p.trace);
+  const receipts = probes.map(p => p.receipt?.digest);
+  if (pending || probes.length !== WIDTHS.length || probes.some((p, i) => p.width !== WIDTHS[i]) ||
+      !traces.every(t => typeof t === "string" && /^[a-f0-9]{32}$/.test(t)) ||
+      !receipts.every(d => typeof d === "string" && /^[a-f0-9]{64}$/.test(d)) ||
+      new Set(traces).size !== WIDTHS.length || new Set(receipts).size !== WIDTHS.length)
+    return { status: "unknown", reason: pending ?? "unobserved" };
   return { status: "verified", reason: "exact_match" };
 }
 export function needsReconciliation(run?: Run): boolean {
   if (!run?.startedAt || run.resolvedBy) return false;
   return run.probes.some(p => !p.browser || !p.receipt?.available ||
     p.browser.signal === "outside_scope" || p.browser.signal === "unavailable" ||
-    p.receipt.conflict || p.receipt.matches > 1 || p.receipt.other > 0 ||
+    p.receipt.conflict || p.receipt.reused || p.receipt.matches > 1 || p.receipt.other > 0 ||
     (p.armedAt && (p.receipt.matches !== 1 || p.browser.signal !== "confirmed")) ||
     (!p.armedAt && p.receipt.matches > 0));
 }
@@ -294,43 +310,61 @@ export function receiptWindow(t: Ticket, now: number): number | undefined {
 }
 
 function receiverResult(t: Ticket, run: Run, data: Payload, now: number) {
-  only(data, "run", "probes");
+  only(data, "run", "probes", "policy");
   const after = receiptWindow(t, now);
   requireThat(run.id === data.run && after != null, "No matching receipt check.", 409);
   requireThat(now >= after, "Observation window still open.", 409);
+  requireThat(data.policy === "pair/1", "Update the observer and read both attempts together. Do not submit again.", 409);
   run.observeAfter = after;
   const previouslyVerified = t.status === "verified" || t.status === "accepted";
   const before = JSON.stringify(run.probes);
   rowsFor(run, data, (probe, row) => {
-    only(row, "width", "trace", "available", "matches", "other", "digest");
+    only(row, "width", "trace", "available", "matches", "other", "digest", "reused");
     requireThat(typeof row.available === "boolean", "Receipt availability required.");
     const matches = integer(row.matches, 0, 10000, "Matching events");
     const other = integer(row.other, 0, 10000, "Unexpected events");
     requireThat(row.available || (matches === 0 && other === 0), "Unavailable observations cannot assert counts.");
+    requireThat(row.reused === undefined || (row.reused === true && row.available && matches + other > 0),
+      "A shared record needs evidence at both widths.");
     const digest = row.digest;
     requireThat((row.available && typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest)) ||
       (!row.available && digest === null), "A digest of the observed event identifiers is required.");
     // A complete contradictory reading must remain visible, including replacement
     // of the only record with a different identifier. Preserve both via history.
     const old = probe.receipt;
-    if (!old?.available || row.available) {
-      const conflict = old?.available && (old.conflict || matches < old.matches || other < old.other ||
-        ((matches === old.matches && other === old.other) !== (digest === old.digest)));
-      probe.receipt = { available: row.available, matches, other, digest, ...(conflict ? { conflict: true as const } : {}) };
+    const prior = old?.available && old.digest
+      ? { matches: old.matches, other: old.other, digest: old.digest } : old?.previous;
+    if (!row.available) {
+      probe.receipt = { available: false, matches: 0, other: 0, digest: null, ...(prior ? { previous: prior } : {}) };
+      return;
     }
+    const conflict = prior && (matches < prior.matches || other < prior.other ||
+      ((matches === prior.matches && other === prior.other) !== (digest === prior.digest)));
+    probe.receipt = { available: true, matches, other, digest,
+      ...(row.reused ? { reused: true as const } : {}), ...(conflict ? { conflict: true as const } : {}) };
   });
+  const reused = run.probes.filter(p => p.receipt?.reused).length;
+  requireThat(!reused || reused === WIDTHS.length, "A shared record needs evidence at both widths.");
   const seen = run.probes.map(p => p.receipt?.digest).filter(Boolean);
   requireThat(seen.length === new Set(seen).size, "Different traces need distinct receipt evidence.");
   requireThat(before !== JSON.stringify(run.probes), "No additional receipt evidence.", 409);
   run.observedAt = now;
+  run.receiptPolicy = "pair/1";
   const decision = evaluate(run.probes, run.release);
   if (decision.status === "verified" && !currentEvidence(run)) {
     decision.status = "unknown";
     decision.reason = "legacy_review";
   }
-  if (previouslyVerified) requireThat(decision.status === "blocked", "No new contradictory evidence.", 409);
+  if (previouslyVerified) requireThat(decision.status === "blocked" || decision.reason === "receipt_unknown",
+    "No new contradictory evidence.", 409);
+  const lostAfterAcceptance = t.status === "accepted" && decision.reason === "receipt_unknown";
   t.status = decision.status;
   t.reason = decision.reason;
+  if (lostAfterAcceptance) {
+    // Missing evidence withdraws this handover without alleging a lost signup.
+    t.status = "reopened";
+    t.reopenCount++;
+  }
   if (decision.status === "blocked") {
     t.firstFailure ??= { release: run.release, reason: decision.reason };
     if (t.lastAccepted) {

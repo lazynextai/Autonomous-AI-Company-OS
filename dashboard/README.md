@@ -1,159 +1,26 @@
-# Autonomous AI Company Dashboard
+# Lazynext owner dashboard
 
-A comprehensive, real-time dashboard for monitoring your autonomous AI company. Data refreshes automatically - no need to check the database or console logs.
+The [dashboard](https://dashboard.lazynext.com) connects the owner to agency preparation, internal work and operations. The [workspace entry](https://dashboard.lazynext.com/workspace) checks the owner session and opens the separate private service. The owner can prepare a blank worksheet, review an invented request or inspect a previous handover.
 
-## Features
+## Access and safe use
 
-### 🎯 Live Updates
-- **Polling**: Data refreshes every 1-2 seconds via `/api/query` (server-side proxy to the Cloudflare Worker)
-- **Visual Indicators**: Live status indicators show when data is updating
+- Existing members can sign in and use account recovery. Member access does not grant owner privileges. The old registration page shows the public example. The signup action refuses new accounts.
+- The owner dashboard and workspace have different sessions. Keep workflow and evidence credentials separate. Preserve the exact read allowlist and independent reviewer.
+- The practice environment accepts invented examples only. No customer identities or private preview links belong there. See [first agency preparation](../docs/workspace/first-agency.md).
 
-### 📊 Overview Page (`/`)
-- **Key Metrics**: Users, MRR, Uptime, Deployments
-- **Task Status**: Pending, In Progress, Completed, Failed counts
-- **Active Agents**: Real-time agent status and activity
-- **Recent Tasks**: Latest 10 tasks with full details
-- **System Health**: Quick view of overall system status
+## Local verification
 
-### 👥 Agents Page (`/agents`)
-- **Agent Cards**: Individual status for each agent
-- **Performance Scores**: Color-coded performance metrics
-- **Task Statistics**: Completed vs Failed tasks per agent
-- **Success Rates**: Calculated success percentages
-- **Current Tasks**: What each agent is working on right now
-- **Last Active**: Timestamp of last activity
+Use Node 24 and Python 3.11 or 3.12 with Playwright, Chromium and the worker dependencies. From the repository root run the following with no production environment loaded.
 
-### 📡 Live Feed Page (`/feed`)
-- **Real-Time Task Stream**: All tasks as they happen
-- **Status Filtering**: Filter by pending, in_progress, completed, failed
-- **Task Details**: Full descriptions, results, error logs
-- **Performance Scores**: Task performance metrics
-- **Time Stamps**: Relative time ("2m ago") and absolute times
-- **Auto-Scroll**: New tasks appear at the top
-
-### 🧠 Company Brain Page (`/brain`)
-- **Product Info**: Name, mission, description
-- **Metrics Dashboard**: All key metrics in one place
-- **Tech Stack**: Current technology stack
-- **Shipped Features**: List of completed features
-- **Open Bugs**: Current bugs with severity
-- **Blockers**: Technical blockers preventing progress
-- **User Feedback**: Customer feedback and insights
-
-## Setup
-
-### 1. Environment Variables
-
-Create a `.env.local` file in the dashboard directory (server-side only, never exposed to the browser):
-
-```bash
-CLOUDFLARE_API_URL=https://ai-company-os.<your-account>.workers.dev
-CLOUDFLARE_API_TOKEN=your_shared_worker_secret
+```sh
+npm ci --prefix dashboard
+(cd dashboard && node --test && npm run lint)
+make delivery-ui-test
+make workspace-test
 ```
 
-### 2. Install Dependencies
+The browser check starts a temporary dashboard and simulated services with disposable credentials. It covers old registration links, owner gating, role separation, request handling, evidence, costs, review and removal. Running the development server by itself does not connect to deployed company services.
 
-```bash
-cd dashboard
-npm install
-```
+## Publishing
 
-### 3. Run Development Server
-
-```bash
-npm run dev
-```
-
-The dashboard will be available at `http://localhost:3000`
-
-## Real-Time Features
-
-### Worker API Proxy
-- `/api/query` Next.js route proxies SQL queries to the Cloudflare Worker
-- The Worker token stays server-side (never shipped to the browser)
-
-### Polling
-- 1-2 second intervals for critical data
-- Ensures updates without realtime subscriptions
-
-### Visual Feedback
-- Live indicator (pulsing green dot)
-- Last update timestamp
-- Loading states
-- Error handling
-
-## Data Sources
-
-### Company Brain (`company_brain` table)
-- Product information
-- Metrics (users, revenue, MRR, uptime)
-- Tech stack
-- Shipped features
-- Open bugs
-- Blockers
-- Agent statuses
-
-### Task Log (`task_log` table)
-- All tasks with status
-- Task descriptions
-- Results and outputs
-- Error logs
-- Performance scores
-- Timestamps
-
-### Agent Memories (`agent_memories` table)
-- Agent performance scores
-- Tasks completed/failed
-- Current tasks
-- Retry counts
-- Last active timestamps
-
-## Navigation
-
-- **Overview** (`/`): Main dashboard with key metrics
-- **Agents** (`/agents`): Detailed agent status
-- **Live Feed** (`/feed`): Real-time task stream
-- **Company Brain** (`/brain`): Full company state
-
-## Styling
-
-- **Dark Theme**: Zinc color palette for easy viewing
-- **Responsive**: Works on desktop, tablet, and mobile
-- **Smooth Animations**: Transitions and loading states
-- **Custom Scrollbars**: Styled for dark theme
-
-## Performance
-
-- **Efficient Queries**: Only fetches necessary data
-- **Optimized Rendering**: React optimizations
-- **Cached Subscriptions**: Reuses connections
-- **Debounced Updates**: Prevents excessive re-renders
-
-## Troubleshooting
-
-### No Data Showing
-1. Check `CLOUDFLARE_API_URL` / `CLOUDFLARE_API_TOKEN` are set in `.env.local`
-2. Verify the Worker is deployed and the D1 schema was applied (`make worker-migrate`)
-3. Check browser console and the Network tab for `/api/query` responses
-4. Confirm the agents are running and writing to D1
-
-### Updates Not Refreshing
-1. Polling runs every 1-2 seconds; check `/api/query` in the Network tab
-2. Verify the Worker `/health` endpoint returns 200
-
-### Styling Issues
-1. Ensure Tailwind CSS is compiled
-2. Check `globals.css` is imported
-3. Verify dark mode classes are applied
-
-## Future Enhancements
-
-- [ ] WebSocket support for even faster updates
-- [ ] Charts and graphs for metrics over time
-- [ ] Export functionality for reports
-- [ ] Customizable dashboard layouts
-- [ ] Alert notifications
-- [ ] Search and filtering
-- [ ] Agent performance trends
-- [ ] Code change diffs
-- [ ] Deployment history
+After verification, use the project's Cloudflare build and release process. Confirm the company, private control and workspace service bindings match the intended environment. Check actual pages and owner-only data boundaries after release. A redirect to sign-in alone does not confirm that an owner page exists. Keep rollback versions outside this repository.

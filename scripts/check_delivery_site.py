@@ -16,7 +16,7 @@ ORIGIN = "https://lazynext.com"
 CSP = next(line.split(": ",1)[1] for line in (PUBLIC / "_headers").read_text().splitlines()
            if "Content-Security-Policy:" in line)
 ARTICLE = "blog/three-times-our-own-metrics-lied-to-us/"
-PAGES = ("", "sample", "pilot", "pricing", "docs", "benchmark", "legal", "privacy", "terms", "accessibility", ARTICLE)
+PAGES = ("", "replay", "sample", "pilot", "pricing", "docs", "benchmark", "legal", "privacy", "terms", "accessibility", ARTICLE)
 
 
 def partial_outage(targets: list[str]):
@@ -163,7 +163,7 @@ def check(images: Path | None = None):
                 )
                 if small:
                     failures.append((width, path, "small targets", small))
-                if images and width in [390,1440] and path in ["","sample","pilot","benchmark"]:
+                if images and width in [390,1440] and path in ["","sample","replay","pilot","benchmark"]:
                     page.screenshot(path=images / f"{path or 'home'}-{width}.png", full_page=True)
                     if path == "":
                         page.screenshot(path=images / f"headline-{width}.png")
@@ -175,7 +175,7 @@ def check(images: Path | None = None):
                     failures.append((width, path, "overflow"))
                 if path in {ARTICLE, "docs", "benchmark"}:
                     samples = page.locator("pre[role=region][aria-label]").all()
-                    assert len(samples) == (2 if path == "docs" else 1)
+                    assert len(samples) == (2 if path in {"docs", "benchmark"} else 1)
                     for sample in samples:
                         assert sample.get_attribute("tabindex") == "0"
                         sample.focus()
@@ -209,6 +209,41 @@ def check(images: Path | None = None):
                     assert page.locator("#connectors details code:visible").count() == 45
                     if page.evaluate("document.documentElement.scrollWidth>window.innerWidth+1"):
                         failures.append((width, path, "open connector list overflow"))
+                elif path == "replay":
+                    page.wait_for_load_state("networkidle")
+                    before = network.copy()
+                    frame = page.locator(".trace-frame:visible")
+                    forward = page.locator("#next-round")
+                    for name, outcome, steps in (
+                        ("split", "unknown", 3), ("reuse", "blocked", 2),
+                        ("recover", "verified", 4), ("replace", "blocked", 4),
+                        ("wrong", "blocked", 2), ("repair", "accepted", 3),
+                        ("lost", "reopened", 4), ("late", "reopened", 4),
+                    ):
+                        page.locator("#scenario").select_option(name)
+                        assert frame.count() == 1 and page.locator("#previous-round").is_disabled()
+                        assert frame.get_attribute("data-status") == "blocked"
+                        forward.focus()
+                        for step in range(1, steps):
+                            page.keyboard.press("Enter")
+                            assert page.locator("#round-number").inner_text() == f"{step+1} of {steps}"
+                            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                        assert frame.get_attribute("data-status") == outcome
+                        assert "Start over" in forward.inner_text()
+                        page.locator("#previous-round").click()
+                        forward.click()
+                        assert frame.get_attribute("data-status") == outcome
+                    with page.expect_download() as dl:
+                        page.locator("#case-note").click()
+                    note = dl.value.path().read_text()
+                    assert "INVENTED EXAMPLE" in note and "Reopened" in note
+                    assert "Withdraw the handover" in note and "No customer approved" in note
+                    assert "Record A" in note and "Records A + C" in note
+                    assert network == before
+                    if images and width in [390,1440]:
+                        page.locator("#replay").screenshot(path=images / f"late-{width}.png")
+                    forward.click()
+                    assert page.locator("#round-number").inner_text() == "1 of 4"
                 elif path == "pilot":
                     page.wait_for_load_state("networkidle")
                     resources = network.copy()
@@ -295,7 +330,7 @@ def check(images: Path | None = None):
         context = browser.new_context(java_script_enabled=False, service_workers="block")
         context.route("**/*", respond)
         page = context.new_page()
-        for path, needle in (("pilot", "Customer access is closed"), ("sample","0 matches"), ("","Blocked")):
+        for path, needle in (("replay", "Reopened"), ("pilot", "Customer access is closed"), ("sample","0 matches"), ("","Blocked")):
             page.goto(ORIGIN + "/" + path)
             assert needle in page.locator("main").inner_text()
             assert not page.locator(".switch, #planner").is_visible()
@@ -303,7 +338,7 @@ def check(images: Path | None = None):
         browser.close()
     if failures:
         raise AssertionError(failures)
-    print("13 pages × 4 viewports, 26 axe checks, keyboard paths, script-free fallbacks, status and commit links passed.")
+    print("14 pages × 4 viewports, 28 axe checks, keyboard paths, script-free fallbacks, status and commit links passed.")
 
 
 if __name__ == "__main__":

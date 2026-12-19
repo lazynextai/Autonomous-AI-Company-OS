@@ -147,7 +147,7 @@ try {
     name,
     main: "suite.mjs",
     compatibility_date: "2025-09-01",
-    compatibility_flags: ["nodejs_compat"],
+    compatibility_flags: ["nodejs_compat", "enable_nodejs_fs_module"],
     workers_dev: false,
     preview_urls: false,
     observability: { enabled: false },

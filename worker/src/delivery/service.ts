@@ -84,6 +84,7 @@ function reviewDetails(t: Ticket, row: EventRow, now: number) {
   return {
     protocol: PROTOCOL, id: row.ticket, revision: row.revision, digest: row.digest, ...guidance(t, now),
     scope: spec, run: run?.id, release: run?.release, tool: run?.tool, reportedAt: run?.reportedAt, observedAt: run?.observedAt,
+    receiptPolicy: run?.receiptPolicy,
     expiresAt: run?.expiresAt, retainUntil: t.retainUntil, firstFailure: t.firstFailure,
     probes: run?.probes.map(({ width, browser, receipt }) => ({ width, browser, receipt })),
     repair: t.repair, review: t.review, reopenCount: t.reopenCount, lastAccepted: t.lastAccepted,

@@ -63,8 +63,7 @@ def _init_git_repo(project_dir: Path, product_name: str) -> None:
         if not readme.exists():
             readme.write_text(
                 f"# {product_name}\n\n"
-                "Built by Autonomous AI Company.\n"
-                "All code is generated and maintained autonomously.\n"
+                "Lazynext project. Review changes and tests before release.\n"
             )
             subprocess.run(["git", "add", "README.md"], cwd=str(project_dir), capture_output=True)
             subprocess.run(

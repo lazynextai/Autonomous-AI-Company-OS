@@ -216,3 +216,24 @@ def test_healthy_tick_writes_state_and_stays_silent(monkeypatch, isolated):
     assert isolated == [], "no transition -> no mail"
     state = json.loads(health_check.STATE_FILE.read_text())
     assert state["api"] is True and state["penpot"] is True
+
+
+def test_retired_lead_sequence_neither_alarms_nor_sends_recovery(monkeypatch, isolated):
+    """A stale result from an old release must retire quietly."""
+    monkeypatch.setattr(health_check, "_open", lambda req: _Resp(status=200))
+    health_check.STATE_FILE.write_text(json.dumps({"seq-sweep": False}))
+    seen = []
+
+    def read(key):
+        seen.append(key)
+        return 0.0
+
+    monkeypatch.setattr(health_check, "kv_age_ms", read)
+    assert asyncio.run(health_check.main()) == 0
+    assert "seq:last_run" not in seen
+    assert {"cron:last_tick", "maint:last_run", "mon:last_sweep", "billing:last_reconcile"} <= set(seen)
+    assert "seq-sweep" not in json.loads(health_check.STATE_FILE.read_text())
+    assert isolated == []
+    monkeypatch.setattr(health_check, "kv_age_ms", lambda key: None if key == "cron:last_tick" else 0)
+    assert asyncio.run(health_check.main()) == 1
+    assert len(isolated) == 1 and "cron-tick" in isolated[0]["body"]

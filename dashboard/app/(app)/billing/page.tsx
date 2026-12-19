@@ -158,7 +158,7 @@ export default function BillingPage() {
                 {[
                   ["Stored reports, 30 days", funnel.scans_30d],
                   ["Reports for external hosts", funnel.scans_external_30d],
-                  ["Waitlist entries", funnel.waitlist],
+                  ["Historical waiting list", funnel.waitlist],
                   ["Historical lead records", funnel.leads],
                   ["Test trials", funnel.trials_active],
                   ["Test subscriptions", funnel.subscriptions_active],

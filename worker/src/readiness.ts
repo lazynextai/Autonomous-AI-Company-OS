@@ -68,7 +68,6 @@ const BREADCRUMBS: { key: string; label: string; stale_ms: number }[] = [
   { key: "cron:last_tick", label: "cron tick", stale_ms: 25 * 60_000 },
   { key: "maint:last_run", label: "daily maintenance", stale_ms: 26 * 3_600_000 },
   { key: "mon:last_sweep", label: "monitor sweep", stale_ms: 26 * 3_600_000 },
-  { key: "seq:last_run", label: "lead sequence", stale_ms: 26 * 3_600_000 },
   { key: "billing:last_reconcile", label: "billing reconcile", stale_ms: 26 * 3_600_000 },
   { key: "ledger:last_build", label: "ledger build", stale_ms: 26 * 3_600_000 },
   { key: "cap:last_probe", label: "capability probe", stale_ms: 12 * 3_600_000 },

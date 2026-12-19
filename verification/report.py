@@ -10,7 +10,7 @@ import secrets
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import DISPLAY_WIDTHS, PROTOCOL, RUNNER_VERSION, STABLE_MS, WIDTHS
+from . import DISPLAY_WIDTHS, PROTOCOL, RECEIPT_POLICY, RUNNER_VERSION, STABLE_MS, WIDTHS
 from .intake import identifier
 from .transport import Client, Stopped, checksum, code
 from .work import verify_work, work_record
@@ -90,6 +90,9 @@ def verify_positive(t: dict) -> None:
             and 0 <= index < len(spec["labels"])
             and r["available"] is True
             and not r.get("conflict")
+            and not r.get("reused")
+            and "previous" not in r
+            and type(r["matches"]) is int and type(r["other"]) is int
             and r["matches"] == 1
             and r["other"] == 0
             and re.fullmatch("[a-f0-9]{64}", r["digest"])
@@ -307,6 +310,8 @@ def handover(document: dict, trusted_head: str | None = None) -> str:
             )
             if r.get("conflict"):
                 count += " · Evidence changed"
+            if r.get("reused"):
+                count = "Shared record · both attempts were credited with one record"
             key = "Pending"
             if r.get("digest"):
                 key = esc(r["digest"][:12])
@@ -320,6 +325,8 @@ def handover(document: dict, trusted_head: str | None = None) -> str:
             notice = "<p>Historical check. The extra screen sizes, text contrast and stable reply were not verified.</p>"
         elif attempt.get("review", {}).get("visualReview"):
             notice = f'<p>Reviewer confirmed the visible form and reply on {stamp(attempt["review"]["at"])}.</p>'
+        if run.get("observedAt") and run.get("receiptPolicy") != RECEIPT_POLICY:
+            notice += "<p>Historical result only. A fresh check must see both screen sizes in the same round.</p>"
         if run.get("readiness"):
             ready = run["readiness"]
             notice += (f'<p>Delivery owner {esc(ready["owner"])} · Safety record {esc(ready["safetyRef"])} · '
@@ -346,6 +353,8 @@ def handover(document: dict, trusted_head: str | None = None) -> str:
     repair = last.get("repair") or {}
     site = "Local preview" if synthetic else spec["origin"]
     status = last["status"]
+    if status in ("accepted", "verified") and last["run"].get("receiptPolicy") != RECEIPT_POLICY:
+        status = "unknown"
     if status in ("verified", "authorized", "awaiting", "running"):
         latest = last.get("run", {})
         if status == "running" and when >= latest.get("leaseUntil", 0):

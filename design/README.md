@@ -1,47 +1,41 @@
-# Lazynext design files
+# Lazynext interface guide
 
-SVG exports of the Lazynext design system, generated from the live Penpot
-file via MCP (`penpot.lazynext.com`). Source of truth is the Penpot file;
-these are snapshots for design-to-code and reference.
+The public signup check and the private workspace serve one job. The agency needs to know what happened, which release was checked, who reviewed it and what remains unresolved. The examples below come from the working interface with invented records.
 
-## Marketing
-landing-page · pricing · pricing-table · signup · login · forgot-password ·
-verify-email · two-factor · docs-landing · docs-detail · status-page ·
-status-history · 404 · 429 · 500 · legal · help-center · changelog · waitlist ·
-vs-hiring · og-card · ad-creative · brand · cookie-banner · maintenance-banner
+[Try the repair](https://lazynext.com/replay) · [Preview a handover](https://lazynext.com/sample) · [Owner sign-in](https://dashboard.lazynext.com/workspace)
 
-## Onboarding
-onboarding-1..3 · onboarding-success
+![The public review shows what people saw and what arrived.](screens/signup-review.png)
 
-## App (dashboard surfaces)
-dashboard · products · product-detail · agents · agent-detail · tasks ·
-task-detail · empty-tasks · empty-states · brain · briefings · knowledge ·
-feed · api-keys · api-playground · webhooks · billing · settings ·
-account · integrations · team · audit-log · domains · notifications ·
-command-palette · search · avatar-menu · shortcuts ·
-deploy-detail · sandbox · logs · code-review · task-comments ·
-webhook-delivery · email-prefs · feature-flags · analytics ·
-product-switcher · notification-detail · tasks-kanban ·
-code-viewer · agent-conversation · knowledge-file · bus-channel
+## One job from request to handover
 
-## Modals
-modal-create-task · modal-create-api-key · modal-create-webhook ·
-modal-plan-change · modal-integration-config · modal-webhook-test ·
-modal-agent-config · modal-data-export
+| Person | What the screen should make clear | Where to check |
+| --- | --- | --- |
+| Requester | Specify the desired outcome and how to recognize it. | [Request form](screens/request.png) |
+| Owner | Agree the scope, permissions, version, budget and responsibilities before starting. | [Workspace preparation](../workspace/public/ready.js) |
+| Worker | Record each task, effort, evidence and limits on this job. Keep private notes out of the deliverable. | [Job view](../workspace/public/jobs.js) |
+| Reviewer | Compare the screen and the test list for both attempts. Missing evidence holds the decision. The reviewer can request changes. | [Try eight cases](https://lazynext.com/replay) |
+| Owner and customer | Share the reviewed version. Accept or return it. An earlier download cannot show a later withdrawal. | [Private workflow](../docs/workspace/README.md) |
 
-## Mobile
-mobile · mobile-nav · mobile-briefing · mobile-tasks · mobile-agents ·
-mobile-login · mobile-settings · tablet
+| Start with the request | Reopen a decision when the evidence changes |
+| --- | --- |
+| <img src="screens/request.png" width="280" alt="An invented agency request asks what should change and how to check the result."> | <img src="screens/later-reading.png" width="280" alt="Two attempts appear to work. A later reading contradicts an earlier decision."> |
 
-## Emails
-email-briefing · email-alert · email-welcome · email-reset · email-invoice
+## Keep access private
 
-## Design system
-cover · user-flow · design-system · ui-states · terminal · site-map ·
-splash · voice-tone · email-components ·
-buttons · inputs · icons · spacing-grid · motion · accessibility ·
-cards · tables · form-elements · charts · light-theme
+![Customer access is closed. Visitors can check fit locally. The owner opens the private workspace from the dashboard.](screens/owner-entry.png)
 
-## Tokens
-tokens.json — machine-readable design tokens (colors, type, space,
-radius, breakpoints, motion, a11y, component specs) for design-to-code
+The company dashboard also retains its internal operations. Their controls belong behind sign-in. Customer examples should never offer registration, a waiting list, a purchase or a public form submission.
+
+## Update the references
+
+The [public styles](../marketing/public/site.css), [workspace styles](../workspace/public/style.css) and [dashboard themes](../dashboard/app/globals.css) determine the colors in [tokens.json](tokens.json). Run `node design/current.mjs` after changing these colors. Use the [current mark](../brand/README.md). The publication wordmarks are retained for the publication already using them.
+
+Generate current examples from a clean development checkout using the [test setup](../README.md#check-the-branch-locally). The following commands never need company settings.
+
+```sh
+node design/current.mjs
+PYTHONPATH=. .venv/bin/python scripts/check_delivery_site.py --images .delivery/public
+PYTHONPATH=. .venv/bin/python scripts/check_workspace.py --audit --images .delivery/workspace
+```
+
+Use only the invented public homepage (`headline-1440`), later reading (`late-390`), closed workspace (`closed-1280`) and blank practice request (`request-390`) for these four reference images. Inspect each image before publication. Keep complete test captures in the private output folder. Do not include access codes, customer screenshots, report files or private links.

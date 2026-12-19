@@ -96,10 +96,10 @@ function servicesModule(kv, overrides = {}) {
 }
 
 // --- 1. the counter --------------------------------------------------------
-test("key shape is rl:conn:<id>:<utcDay> — the waitlist limiter's shape", () => {
+test("the connector key includes its ID and UTC day", () => {
   const mod = servicesModule(recordingKv());
   assert.equal(mod.connectorCapKey("x", 20370), "rl:conn:x:20370");
-  // Default day is the same UTC bucket public_api.ts uses for rl:waitlist.
+  // Default day agrees with the Python counter.
   assert.equal(mod.connectorCapKey("linkedin"), `rl:conn:linkedin:${today()}`);
   assert.match(mod.capResetsAt(), /^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/);
 });

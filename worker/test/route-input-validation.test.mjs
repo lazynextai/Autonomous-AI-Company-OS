@@ -371,7 +371,7 @@ test("route() hands the raw body to the validated handlers", () => {
 
 test("route answers 400 for a malformed or empty JSON body on every body route", async () => {
   const { route } = buildRoute();
-  const paths = ["/query", "/batch", "/bus/poll", "/bus/publish", "/bus/ack", "/bus/pending", "/bus/ensure", "/kv/put", "/kv/delete", "/decision/packages", "/decision/packages/1/decide", "/ledger/append", "/manifests/activate", "/observer/review", "/leads", "/unsubscribe", "/social/schedule", "/sign/request", "/evidence/record", "/vectorize/upsert"];
+  const paths = ["/query", "/batch", "/bus/poll", "/bus/publish", "/bus/ack", "/bus/pending", "/bus/ensure", "/kv/put", "/kv/delete", "/decision/packages", "/decision/packages/1/decide", "/ledger/append", "/manifests/activate", "/observer/review", "/unsubscribe", "/social/schedule", "/sign/request", "/evidence/record", "/vectorize/upsert"];
   for (const path of paths) {
     for (const body of ["{", "", "<html>"]) {
       const res = await callRoute({ route }, path, body);
@@ -580,14 +580,20 @@ test("/agent/generate keeps its 503 without an AI binding and names missing fiel
   assert.deepEqual(await readJson(ok), { text: "hi" });
 });
 
-test("/email/send, /leads and /unsubscribe keep their 400 contract for bad input", async () => {
+test("retired /leads ignores contact details, including invalid input", async () => {
+  const { route } = buildRoute();
+  for (const body of ["{", "", {}, { email: { a: 1 } }, { email: "test@example.invalid", source: "product" }]) {
+    const res = await callRoute({ route }, "/leads", body);
+    assert.equal(res.status, 410);
+    assert.deepEqual(await readJson(res), { error: "The waiting list is closed. No address was saved." });
+  }
+});
+
+test("/email/send and /unsubscribe keep their 400 contract for bad input", async () => {
   const { route } = buildRoute();
   for (const [path, body, error] of [
     ["/email/send", {}, "to, subject, html required"],
     ["/email/send", { to: "a@b.c", subject: "s", html: {} }, "to, subject, html must be strings"],
-    ["/leads", {}, "valid email required"],
-    ["/leads", { email: { a: 1 } }, "valid email required"],
-    ["/leads", { email: "a@b.c", source: {} }, "source must be a string"],
     ["/unsubscribe", {}, "email required"],
     ["/unsubscribe", { email: 42 }, "email required"],
   ]) {

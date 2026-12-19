@@ -44,28 +44,13 @@ export async function POST(req: NextRequest) {
   const { action, email: rawEmail, password, code, token } = await req.json();
   const emailAddr = String(rawEmail ?? "").trim().toLowerCase();
 
-  // ── Signup → create user + send verify link ─────────────────────────────
+  // Old bookmarks and clients can still reach this route. Keep access closed
+  // before any user lookup, password work, record creation or mail delivery.
   if (action === "signup") {
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailAddr))
-      return NextResponse.json({ error: "valid email required" }, { status: 400 });
-    if (typeof password !== "string" || password.length < 8)
-      return NextResponse.json({ error: "password must be 8+ chars" }, { status: 400 });
-    const existing = await queryWorker("SELECT id FROM users WHERE email = ?", [emailAddr]);
-    const rows = await existing.json();
-    if (rows.results?.length) return NextResponse.json({ error: "account exists" }, { status: 409 });
-    const { salt, hash } = await hashPassword(password);
-    const verifyToken = genToken();
-    const inserted = await queryWorker(
-      "INSERT INTO users (email, password_hash, salt, role, verify_token) VALUES (?, ?, ?, 'member', ?)",
-      [emailAddr, hash, salt, await memberLinkDigest("verify", verifyToken)]
+    return NextResponse.json(
+      { error: "New accounts are closed. Existing members can sign in." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
     );
-    if (!inserted.ok || (await inserted.json()).meta?.changes !== 1)
-      return NextResponse.json({ error: "Could not create account. Please try again." }, { status: 503 });
-    const accepted = await email(emailAddr, "Verify your Lazynext account",
-      branded("Welcome", "Confirm your email within 24 hours to activate your account.", { href: `${APP}/verify#token=${verifyToken}`, label: "Verify email" }));
-    if (!accepted)
-      return NextResponse.json({ error: "Account created. We could not send the confirmation. Request a recovery link." }, { status: 503 });
-    return NextResponse.json({ ok: true });
   }
 
   // ── Verify email link ───────────────────────────────────────────────────

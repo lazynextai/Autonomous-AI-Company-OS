@@ -1,16 +1,15 @@
-# Devin environment blueprint for Lazynext — The Autonomous AI Company OS.
-# Mirrors scripts/setup.sh; verified locally (make test 9 passed/5 skipped,
-# worker tsc clean, product node --test green, make dev boots 13 agents).
+# Lazynext development environment for signup reviews and company operations.
+# See scripts/setup.sh for dependencies and README.md for offline checks.
 initialize:
   - run: |
       # One-time toolchain + deps (same as `make setup` / scripts/setup.sh)
       curl -LsSf https://astral.sh/uv/install.sh | sh
       export PATH="$HOME/.local/bin:$PATH"
-      uv venv --python 3.12 .venv
+      [ -x .venv/bin/python ] || uv venv --python 3.12 .venv
       uv pip install -e . --python .venv/bin/python
-      (cd worker && npm install)
-      (cd dashboard && npm install)
-      [ -f .env ] || cp .env.example .env
+      (cd worker && npm ci)
+      (cd dashboard && npm ci)
+      .venv/bin/python -m playwright install chromium
 maintenance:
   - run: |
       export PATH="$HOME/.local/bin:$PATH"
@@ -18,7 +17,8 @@ maintenance:
 knowledge:
   - name: test
     contents: |
-      PYTHONPATH=. .venv/bin/python -m pytest tests/ -v   # 9 pass, 5 skip without live secrets
+      make local-test    # isolated tests in a fresh checkout without .env
+      make site-test     # public examples, workspace and layout checks
       (cd worker && npx tsc --noEmit)                      # worker typecheck
       (cd products/accessibility-checker && node --test)   # product suite (own git repo)
   - name: startup
@@ -38,5 +38,6 @@ knowledge:
       Product worker:  https://accessibility-checker.dry-hall-6a50.workers.dev
         (deploys via Cloudflare scripts Upload API — see AGENTS.md "Product worker deploys"
         for the bindings traps: always resend full bindings incl. secret_text values)
-      Dashboard:       https://ai-company-dashboard.dry-hall-6a50.workers.dev
+      Owner dashboard: https://dashboard.lazynext.com
+      Private workspace: https://workspace.lazynext.com
         (cd dashboard && npm run deploy — opennextjs-cloudflare)

@@ -95,7 +95,7 @@ class GitHubRepoManager:
 
             payload = {
                 "name": repo_name,
-                "description": "Product built by Autonomous AI Company",
+                "description": "Lazynext project",
                 "private": False,  # Public repo
                 "auto_init": False,  # We'll push our own code
             }
