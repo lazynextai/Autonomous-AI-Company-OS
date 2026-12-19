@@ -66,3 +66,29 @@ test("test inbox accepts only scoped records, counts real duplicates and isolate
   assert.equal((await sink.db.prepare("SELECT COUNT(*) AS n FROM test_records").first()).n, 0);
   assert.equal((await sink.db.prepare("SELECT COUNT(*) AS n FROM closed_test_traces").first()).n, 0);
 });
+
+test("the observer gets exactly two scoped traces from one read, in the requested order", async t => {
+  const sink = await inbox();
+  t.after(() => sink.close());
+  const traces = ["b".repeat(32), "a".repeat(32)];
+  const read = (payload = {traces}, role = "reader") => sink.request(role, "observations", payload);
+  for (const role of ["writer", "eraser"]) assert.equal((await read({traces}, role)).status, 403);
+  assert.equal((await sink.request("reader", "observations")).status, 405);
+  for (const bad of [{traces: []}, {traces: traces.slice(0,1)}, {traces: [traces[0], traces[0]]},
+    {traces: ["not-a-trace", traces[1]]}, {traces: [...traces, "c".repeat(32)]}, {traces, extra: true}])
+    assert.equal((await read(bad)).status, 400);
+  assert.deepEqual((await (await read()).json()).probes,
+    traces.map(trace => ({trace, complete: true, events: []})));
+  for (const [i, trace] of [...traces, "c".repeat(32)].entries()) {
+    const written = await sink.request("writer", "records",
+      {trace, destination: i === 1 ? "wrong" : "test", id: "r" + i, release: "v1"});
+    assert.equal(written.status, 200);
+  }
+  const response = await read();
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control"), /no-store/);
+  const expected = {policy: "pair/1", probes: traces.map((trace, i) => ({trace, complete: true,
+    events: [{id: "r" + i, destination: i === 1 ? "wrong" : "test", release: "v1"}]}))};
+  assert.deepEqual(await response.json(), expected);
+  assert.deepEqual(await (await read()).json(), expected);
+});

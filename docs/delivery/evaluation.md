@@ -4,7 +4,7 @@ The current answer is limited. Checking the destination catches mistakes that a 
 
 ## Reproduce the local check
 
-Use the [local setup](../../README.md), including the worker dependencies. Provide the companion checkout at `products/accessibility-checker` or pass its actual absolute path. The copy used for the [published observations](../../marketing/public/benchmark.json) was `efd1f05a796c7efd3b4b544cadee08ef24f1fe85`. The [case list](../../verification/cases.json) contains development fixtures with expected outcomes. [The adapter](../../worker/scripts/compare-markup.mjs) supplies HTML locally. No external websites, CRM, accounts or customers participate.
+Use the [local setup](../../README.md), including the worker dependencies. Provide the companion checkout at `products/accessibility-checker` or pass its actual absolute path. The copy used for the [published observations](../../marketing/public/benchmark.json) was `d23dc29a53fbd70f88a5d9df925b80cabe37184d`. The [case list](../../verification/cases.json) contains development fixtures with expected outcomes. [The adapter](../../worker/scripts/compare-markup.mjs) supplies HTML locally. No external websites, CRM, accounts or customers participate.
 
 ```sh
 mkdir -p .delivery
@@ -29,7 +29,7 @@ Use fresh paths. Omit the companion and snapshot options for a private run witho
 
 The 60 cases include 34 known failures, 11 working examples, nine unresolved examples and six outside the approved scope. Repeating each three times gave 180 attempts. No independent customer, blind reviewer or live site was involved. The counts do not estimate field accuracy.
 
-Runner 1.2.0 used Chromium 159.0.8154.108 and axe-core 4.14.1 at 390 and 1280 pixels. The median elapsed time across all attempts was 1,659 ms. The 90th percentile was 7,801 ms. Early stops can finish before the reply observation begins. These local times exclude startup, static baselines, permissions, onboarding and review.
+Runner 1.2.0 used Chromium 159.0.8154.108 and axe-core 4.14.1 at 390 and 1280 pixels. The median elapsed time across all attempts was 1,567.5 ms. The 90th percentile was 7,783 ms. Early stops can finish before the reply observation begins. These local times exclude startup, static baselines, permissions, onboarding and review.
 
 Both combined rules avoided false approvals on known failures. The checklist prioritizes any inconclusive layout over a definite failure on the other screen. Lazynext prioritizes the primary missing form. Only `mobile_hidden` and `desktop_hidden` differ. The checklist shares the improved browser observations. This is a rule comparison, with no evidence of superiority over an independent test suite.
 

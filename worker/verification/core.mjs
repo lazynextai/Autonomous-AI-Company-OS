@@ -45,7 +45,11 @@ export async function core({ db, docs, request, origin, internal, key, state }) 
     if (both) await run("PUT", api + path + "/{id}", data);
   };
   await db.prepare("INSERT INTO briefings(kind,subject,content) VALUES('test','Example','Synthetic')").run();
-  await post(api + "waitlist", { email });
+  for (const retired of [api + "waitlist", "/leads"]) {
+    const closed = await post(retired, { email }, 410);
+    assert(closed.error === "The waiting list is closed. No address was saved.");
+    assert((await db.prepare("SELECT COUNT(*) AS n FROM waitlist WHERE email=?").bind(email).first()).n === 0);
+  }
   const task = await make("tasks", { description: "Fictional training task" });
   assert(task.task_id);
   await make("crm/leads", { name: "Synthetic firm", company: "Test", email });
@@ -169,7 +173,6 @@ export async function core({ db, docs, request, origin, internal, key, state }) 
     ["/kv/get", { key: "qa:sample" }],
     ["/kv/list", { prefix: "qa:" }],
     ["/kv/delete", { key: "qa:sample" }],
-    ["/leads", { name: "Example operator", email: "example@example.invalid" }],
     ["/unsubscribe", { email }],
     ["/observer/review", {}],
     ["/evidence/list", {}],

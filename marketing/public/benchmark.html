@@ -69,8 +69,12 @@
   <h3>A reply can change after it appears</h3>
   <p class="measure">In one example “Subscribed” changed to an error after 1.8 seconds. Another had white text on a white button. We now watch the reply for 2.5 seconds and check text contrast on flat backgrounds. The test also looks at 340, 768 and 1440 pixels without another submission. If an extra size hides a control, we ask for a review. An extra consent question stays outside the email-only check.</p>
   <p class="measure">These are deliberately selected examples. We still need a person to check the visible form and reply, complex backgrounds, other browsers and later events. An unknown result cannot authorize a release.</p>
+  <h3>Can two incomplete readings look like a pass?</h3>
+  <p class="measure">Yes. A check could see the narrow-screen record first and the wide-screen record later, without ever seeing both together. The test list now reads both attempts in one operation. If evidence goes missing after sign-off, the review reopens. <a href="/replay">Try these cases yourself.</a></p>
+  <p class="measure">In a separate check, we tried 3,071 sequences of up to three readings. These include 888 checks after an invented sign-off. Every decision matched our written rules. Counting an earlier record through a gap in access could have let 224 of these decisions through. This exercise checks our rules on invented inputs. It says nothing about how often a real agency will see a problem.</p>
+  <pre tabindex="0" role="region" aria-label="Receipt decision check command"><code>node worker/scripts/receipt-matrix.mjs</code></pre>
   <h3>Reproduce the comparison</h3>
-  <p class="measure">Use the <a href="/docs#local">local setup</a> with the matching Accessibility Checker checkout under <code>products/accessibility-checker</code>. The published snapshot used Chromium 159.0.8154.108, axe-core 4.14.1 and companion revision <code>efd1f05</code>. The JSON lists the full revision and local times for all 180 attempts. Times include the wait for a result. They exclude startup and static checks. Keep these cases apart from tests on new client sites.</p>
+  <p class="measure">Use the <a href="/docs#local">local setup</a> with the matching Accessibility Checker checkout under <code>products/accessibility-checker</code>. The published snapshot used Chromium 159.0.8154.108, axe-core 4.14.1 and companion revision <code>d23dc29</code>. The JSON lists the full revision and local times for all 180 attempts. Times include the wait for a result. They exclude startup and static checks. Keep these cases apart from tests on new client sites.</p>
   <pre tabindex="0" role="region" aria-label="Benchmark command"><code>mkdir -p .delivery
 .venv/bin/python -m verification.benchmark --checker products/accessibility-checker --repeat 3 --output .delivery/comparison.json --public-snapshot .delivery/summary.json</code></pre>
   <div class="actions"><a class="more" href="/benchmark.json">Inspect the observations</a><a class="more" href="/sample">Read the example ticket</a></div>
@@ -80,7 +84,7 @@
 <div class="wrap foot">
   <div><a class="wordmark" href="/" aria-label="Lazynext home"><img src="/favicon.svg" alt="" width="34" height="34">Lazynext</a><p>Release checks for web agencies.</p><a href="mailto:support@lazynext.com">support@lazynext.com</a></div>
   <nav aria-label="Checks"><strong>Checks</strong>
-    <a href="/sample">Sample report</a><a href="/benchmark">Test results</a><a href="/pricing">Pricing</a><a href="/pilot">Supervised pilot</a>
+    <a href="/sample">Sample report</a><a href="/replay">Try a repair</a><a href="/benchmark">Test results</a><a href="/pricing">Pricing</a><a href="/pilot">Supervised pilot</a>
   </nav>
   <nav aria-label="Tools"><strong>Tools</strong>
     <a href="https://checker.lazynext.com/">Accessibility Checker</a><a href="https://slop.lazynext.com/">AI Slop Checker</a>

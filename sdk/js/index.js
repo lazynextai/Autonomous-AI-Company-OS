@@ -33,7 +33,13 @@ export class Lazynext {
 
   status() { return this._get("/api/v1/status"); }
   health() { return this._get("/api/v1/health"); }
-  joinWaitlist(email) { return this._post("/api/v1/waitlist", { email }); }
+  // Compatibility with separately hosted installations only.
+  async joinWaitlist(email) {
+    if (new URL(this.baseUrl).hostname === new URL(DEFAULT_BASE).hostname) {
+      throw new Error("The Lazynext waiting list is closed.");
+    }
+    return this._post("/api/v1/waitlist", { email });
+  }
   listBriefings(limit = 20) { return this._get("/api/v1/briefings", { limit }).then((d) => d.briefings); }
   getBriefing(id) { return this._get(`/api/v1/briefings/${id}`).then((d) => d.briefing); }
   listTasks(limit = 50) { return this._get("/api/v1/tasks", { limit }).then((d) => d.tasks); }

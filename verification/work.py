@@ -6,7 +6,7 @@ changes task status or substitutes for checking the separately held reference.
 
 from __future__ import annotations
 
-from . import RUNNER_VERSION, WIDTHS
+from . import RECEIPT_POLICY, RUNNER_VERSION, WIDTHS
 
 
 def _require(condition):
@@ -37,7 +37,7 @@ def verify_work(events, entries):
             permit = run["permission"].casefold()
             _require(permit and permit not in permissions and run["id"] not in runs)
             _require(run["authorizedAt"] == at < run["expiresAt"] <= t["retainUntil"])
-            _require(not run["probes"] and not run.get("startedAt"))
+            _require(not run["probes"] and not run.get("startedAt") and "receiptPolicy" not in run)
             _require(t["status"] == "authorized" and not t.get("review"))
             _require(not prior.get("startedAt") or prior["id"] in seen_costs)
             permissions.add(permit)
@@ -90,6 +90,7 @@ def verify_work(events, entries):
             for field, owner in (
                 ("reportedAt", "browser"),
                 ("observedAt", "receipts"),
+                ("receiptPolicy", "receipts"),
                 ("tool", "browser"),
             ):
                 if action != owner:
@@ -108,6 +109,31 @@ def verify_work(events, entries):
             _require(
                 run["observedAt"] == at and run["observeAfter"] <= at < run["expiresAt"]
             )
+            if "receiptPolicy" in prior or "receiptPolicy" in run:
+                _require(run.get("receiptPolicy") == RECEIPT_POLICY)
+                shared = 0
+                for before, after in zip(prior["probes"], run["probes"], strict=True):
+                    r = after["receipt"]
+                    last_reading = before.get("receipt", {})
+                    earlier = (
+                        {k: last_reading[k] for k in ("matches", "other", "digest")}
+                        if last_reading.get("available") else last_reading.get("previous")
+                    )
+                    _require(type(r["available"]) is bool)
+                    if not r["available"]:
+                        _require(r["matches"] == r["other"] == 0 and r["digest"] is None)
+                        _require(r.get("previous") == earlier and not r.get("reused"))
+                        continue
+                    _require("previous" not in r)
+                    if r.get("reused"):
+                        _require(r["reused"] is True and r["matches"] + r["other"] > 0)
+                        shared += 1
+                    if earlier:
+                        same = all(r[k] == earlier[k] for k in ("matches", "other"))
+                        changed = (r["matches"] < earlier["matches"] or r["other"] < earlier["other"]
+                                   or same != (r["digest"] == earlier["digest"]))
+                        _require(changed == bool(r.get("conflict")))
+                _require(shared in (0, len(WIDTHS)))
         elif action == "accept":
             _require(
                 previous["status"] == "verified"
@@ -144,10 +170,12 @@ def work_record(entries, *, pinned: bool):
             and p["receipt"]["matches"] == 1
             and not p["receipt"]["other"]
             and not p["receipt"].get("conflict")
+            and not p["receipt"].get("reused")
         )
         for p in run.get("probes", [])
     )
-    current = run.get("tool", {}).get("runner") == RUNNER_VERSION
+    current = (run.get("tool", {}).get("runner") == RUNNER_VERSION
+               and run.get("receiptPolicy") == RECEIPT_POLICY)
     complete = bool(
         t["attempts"]
         and t["attempts"] == costs["recordedRuns"]

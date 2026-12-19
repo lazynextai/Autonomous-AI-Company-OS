@@ -1,14 +1,20 @@
-# Lazynext | Supervised release checks and company operations
+# Lazynext | Signup reviews and private handovers
 
-Lazynext helps a delivery team answer a specific question. After a change to a form, can a keyboard user submit it and does the intended test inbox receive exactly one record?
+Lazynext helps web agencies check repaired signup forms on private previews. A team records a request and its fix, checks both the screen and the destination, then asks a separate reviewer to approve that version before handover.
 
-The first workflow is a supervised preview pilot for web agencies. The existing company OS coordinates internal work. A separate evidence service observes an approved release and records the review. A passed test cannot stand in for client acceptance.
+[Try eight examples](https://lazynext.com/replay) · [Read a handover](https://lazynext.com/sample) · [Prepare a review](https://lazynext.com/pilot) · [Owner workspace](https://dashboard.lazynext.com/workspace)
+
+An approved preview uses a keyboard at two widths. Both attempts must have distinct records in the intended test list during the same observation round. Uncertainty holds the decision. New contradictory evidence reopens the review. A human still decides whether to accept the work. [Evidence rules and compatibility](docs/delivery/paired-observations.md)
+
+The proposed agency trial costs $450 for two reviews in 30 days. A retest uses one review. Registration, the public waiting list and live payment are closed. No agency or customer information belongs in the examples.
 
 ## Prepare for a first agency
 
 The [public planner](https://lazynext.com/pilot) runs on the visitor’s device. Customer access is closed. Use **Prepare for first agency** in the [owner dashboard](https://dashboard.lazynext.com/workspace) to check the scope and save a private worksheet. Choose **Open workspace** for internal examples and earlier handovers. Keep customer details out of the practice installation.
 
 The [workspace guide](docs/workspace/README.md) covers the local rehearsal, independent review, corrections and handover. A real agency would need a [separate approved installation](docs/workspace/first-agency.md). No invitation, message, payment or live test follows from preparing a worksheet.
+
+The Mac background workers leave automatic promotion, processing of prospective buyers and routine emailed summaries off by default. A named mailbox or connected social account does not turn them on. Backup failure alerts use their own controls. These defaults do not change separate owner-initiated actions or existing cloud schedules.
 
 ## Start with a disposable agency
 
@@ -18,7 +24,7 @@ Use Node 24, Python 3.11 or 3.12, Make and a Chromium browser. In a fresh checko
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install 'playwright>=1.48,<2'
+.venv/bin/python -m pip install 'playwright>=1.66.1,<2'
 .venv/bin/python -m playwright install chromium
 npm ci --prefix worker
 make demo
@@ -61,7 +67,8 @@ Run `make local-test` from a clean checkout after installing the worker, Python 
 
 | Surface | URL | What it is |
 |---------|-----|------------|
-| Marketing site | [lazynext.com](https://lazynext.com) | Company site + status page |
+| Signup reviews | [lazynext.com](https://lazynext.com) | Product, examples, scope and status |
+| Private workspace | [Owner entry](https://dashboard.lazynext.com/workspace) | Request, work, independent review, changes and handover |
 | Product app | [checker.lazynext.com](https://checker.lazynext.com) | Accessibility Checker — scan UI and reports (installable PWA) |
 | Product API | [api.lazynext.com](https://api.lazynext.com) | Scan/report/badge API and test billing + `/mcp` + `/a2a` + `widget.js` |
 | AI Slop Checker | [slop-checker.lazynext.com](https://slop-checker.lazynext.com) | AI slop scanner — text/HTML/project + render checks, judge, `/mcp` + `/a2a` + `/rules` (279 patterns) |
@@ -69,20 +76,20 @@ Run `make local-test` from a clean checkout after installing the worker, Python 
 | Platform worker | `ai-company-os.dry-hall-6a50.workers.dev` | Internal state API — token-gated (returns 401 unauthenticated) |
 | Status | [status.lazynext.com](https://status.lazynext.com) | Redirects to lazynext.com/status |
 
-## The product — Accessibility Checker
+## Additional tools
 
-The company's first product is a WCAG accessibility scanner (`products/accessibility-checker/`, mirrored at [github.com/Lazynext-AI/accessibility-checker](https://github.com/Lazynext-AI/accessibility-checker)):
+The [Accessibility Checker](https://checker.lazynext.com) and [writing checker](https://slop.lazynext.com) are complementary free tools. The following notes apply to the accessibility scanner in the separate `products/accessibility-checker/` checkout.
 
 - The public checker is a useful first pass. Check `GET /rules` for current rule coverage. A 100 score describes the checks that ran on that state. It does not certify conformance or test an inbox.
 - Dodo is permanently in test mode. Use synthetic data only. Test licenses and checkout events never establish collected revenue.
 - **Agent surfaces**: `POST /mcp` (JSON-RPC tools `scan_url`/`scan_html`/`get_report`/`list_rules`), `POST /a2a` (`tasks/send`/`tasks/get`), `GET /.well-known/agent.json`, `GET /widget.js` (Shadow-DOM embed) — all sharing the same quota-enforced scan pipeline
 - **SDKs**: `sdk/js` (`@lazynext/accessibility-checker`), `sdk/go`, `sdk/python` (with `python -m` CLI: scan/site/report/csv/rules/badge/card)
-- The waitlist records interest without adding campaign contacts. Separate operational integrations support messages under operator controls.
+- The old public waiting list returns HTTP 410 without reading the request body. Existing subscriptions and opt-outs stay separate from this change.
 
 ## Table of Contents
 
 1. [Live platform](#live-platform)
-2. [The product — Accessibility Checker](#the-product--accessibility-checker)
+2. [Additional tools](#additional-tools)
 3. [Overview](#overview)
 4. [System Architecture](#system-architecture)
 5. [Agent Types and Roles](#agent-types-and-roles)
@@ -123,7 +130,7 @@ The owner issues `lzk_*` API keys at `/api/v1/keys` with `read`, `write` or `adm
 - **Webhooks**: `POST /api/v1/webhooks` registers an HTTPS endpoint subscribed to bus channels (`*` or csv); every bus publish + briefing insert fans out a signed POST (`x-lazynext-signature`), deliveries logged (`/api/v1/webhooks/deliveries`)
 - **Docs**: `GET /api/v1/openapi.json` + Swagger UI at `/api/v1/docs`
 - **SDKs**: `core/public_api_client.py` (Python) · `sdk/js/` (JS/TS, `npm i lazynext`) · `sdk/go/` (Go)
-- **CLI**: `lazynext` command (installed at `/opt/homebrew/bin/lazynext`) — `status`, `briefings`, `tasks`, `task "…"`, `agents`, `search`, `health`, `mcp-tools`, `waitlist`
+- **CLI**: `lazynext` command (installed at `/opt/homebrew/bin/lazynext`) — `status`, `briefings`, `tasks`, `task "…"`, `agents`, `search`, `health`, `mcp-tools`
 - **A2A**: `GET /.well-known/agent.json` (agent card, public) + `POST /a2a` — `tasks/send` (write scope) queues real work, `tasks/get` (read scope) reports true state from task_log
 - **OAuth 2.0**: `POST /oauth/token` (client_credentials + authorization_code) + `POST /oauth/authorize` (admin-mints scoped `lzk_` keys)
 - **Embeddable widget**: `<script src="https://ai-company.lazynext.com/widget.js"></script>` + `<div data-lazynext="status|chat">` — live status card / chat box on any site
@@ -137,7 +144,7 @@ The dashboard is also an installable PWA (manifest + icons) — "Add to Home Scr
 
 Operational surfaces behind the admin token (not in the public OpenAPI spec — used by the dashboard, agents, and scripts):
 
-- **CRM** — `GET|POST /api/v1/crm/leads`, `PATCH|PUT /api/v1/crm/leads/{id}` — lead capture + pipeline stage management; feeds from the product's scan/waitlist funnels
+- **CRM** — `GET|POST /api/v1/crm/leads`, `PATCH|PUT /api/v1/crm/leads/{id}` — lead capture + pipeline stage management for authorized internal users
 - **Support** — `GET|POST /api/v1/support/tickets`, `PATCH|PUT /api/v1/support/tickets/{id}` — ticket queue incl. the `support@lazynext.com` inbound route (Cloudflare email worker → API)
 - **Booking** — `GET|POST /api/v1/booking`, `PATCH|DELETE /api/v1/booking/{id}` — sales/demo call scheduling
 - **Store** — `GET|POST /api/v1/store/products`, `GET|POST /api/v1/store/orders` — internal product/order ledger
@@ -218,10 +225,10 @@ Agents build products in a **separate isolated repository**:
 
 #### Backend Agent
 - **Model**: Llama-3.3-70b
-- **Responsibilities**: FastAPI endpoints, database schemas, server logic
+- **Responsibilities**: Worker endpoints, database schemas and service logic
 - **Capabilities**: Code generation, local sandboxed test execution, file writing, git commits
 - **Channels**: Subscribes to `cto.tasks.backend`
-- **Output**: Python/FastAPI code with validation and testing
+- **Output**: Service changes with validation and tests
 
 #### Frontend Agent
 - **Model**: Llama-3.3-70b
@@ -420,17 +427,18 @@ When significant milestones are achieved (e.g., first deployment, 100 users, rev
 | Chunk Store | Cloudflare D1 | Knowledge chunk text |
 | Embeddings | sentence-transformers/all-MiniLM-L6-v2 | Free local embeddings (384 dimensions) |
 
-### LLM Model Selection (Tiered Strategy)
+### Company model settings
 
-| Agent Role | Model | Approx. Cost (per 1M tokens) | Rationale |
+| Role | Model | Cost | Decision scope |
 |------------|-------|------------------------------|-----------|
-| All roles | Llama-3.3-70b (Workers AI) | Free tier | All agent work |
+| Company agents | Workers AI, as configured | Usage depends on account limits | Optional assistance. Human approval stays separate. |
 
 ### Development Tools
 
 | Tool | Purpose |
 |------|---------|
-| FastAPI | Web framework for API endpoints |
+| TypeScript / Workers | API endpoints and evidence checks |
+| Playwright | Preview tests and local browser checks |
 | Next.js | Frontend dashboard framework |
 | Wrangler | Cloudflare Worker deployment + resource management |
 | uv / Poetry | Python dependency management |
@@ -444,14 +452,13 @@ When significant milestones are achieved (e.g., first deployment, 100 users, rev
 | Cloudflare Workers AI | LLM provider | Built-in |
 | Cloudflare (Worker + D1 + KV + Vectorize + Pages + Containers) | All persistent state and deployments | Yes |
 | GitHub | Remote repos, push triggers, Actions CI monitoring | Optional |
-| Brevo | Transactional + campaign email, product sequences, engagement tracking | Optional |
+| Brevo | Authorized service notifications and separate operator-controlled email | Optional |
 | Dodo Payments | Product subscriptions, trials, discounts, billing webhooks | Optional (test mode) |
-| SignWell | Legal-grade document signing on subscription activation | Optional |
+| SignWell | Separate document-signing integration | Optional |
 | Serper | Google search for CEO market research | Optional |
 | Cloudflare Container | Code execution sandbox | Built-in |
 
-Frontends deploy to Cloudflare Pages, backends to Workers (JS/TS) or Containers
-(Python). Briefings appear on the dashboard and optionally via email.
+The agency site and workspace use Cloudflare Workers and static assets. The dashboard uses Next.js through OpenNext. A separate container runs authorized code checks. Briefings are available on the dashboard.
 
 ## Installation
 
@@ -473,9 +480,11 @@ The following sections are for an operator preparing a separate company OS. The 
    - Account ID (`CF_ACCOUNT_ID`) from the dashboard sidebar
 
 2. **LLM brain**: Cloudflare Workers AI (Llama-3.3-70b) — runs via the company
-   worker, no separate key needed. Free tier included.
+   worker. Check usage against the account allowance before enabling it.
 
-### Installation Steps
+### Company infrastructure for a new installation
+
+Run `make setup` and `make local-test` in a clean checkout for development. Use the following infrastructure instructions only when provisioning a separate new installation. A local exercise does not require a cloud account. Preserve existing installations and their backup settings.
 
 ```bash
 # Clone repository
@@ -633,7 +642,7 @@ autonomous-ai-company/
 │   ├── operations/           Task tracker, task log persistence
 │   ├── evaluation/           Performance scorer, reward engine
 │   ├── tools/                Code writer, validator, file manager, git manager,
-│   │                         connectors.py (44-connector dispatch matrix)
+│   │                         connectors.py (see the current connector catalogue)
 │   └── watchdog/             Deadlock detector, health monitoring
 ├── worker/                    Cloudflare Worker API layer (D1 + KV + Vectorize)
 │   └── src/billing.ts         Dodo subscriptions, trials, discounts, webhooks
@@ -649,7 +658,7 @@ autonomous-ai-company/
     └── accessibility-checker/ Live product — mirrored to
                                github.com/Lazynext-AI/accessibility-checker
         ├── worker.js          Product API routes
-        ├── src/rules/         75-rule WCAG manifest + interactive checks
+        ├── src/rules/         automated rules and interactive checks
         ├── src/agent_surfaces.js  MCP / A2A / agent card / widget.js
         ├── sdk/{js,go,python} Product SDKs (+ python CLI)
         └── index.html         Scan UI (PWA)
@@ -659,16 +668,16 @@ autonomous-ai-company/
 
 ### Optimization Strategies
 
-**Model Selection**: Cost-optimized tiered model usage. Llama-3.3-70b for code generation, Llama-3.3-70b for simple tasks.
+The workspace can suggest a plan, draft or review questions on request when enabled. It cannot approve work. The evidence checks are deterministic. Measure model costs separately.
 
 **Caching**: 
-- Company brain: 60-second Workers KV cache reduces D1 reads by ~90%
+- A short cache for company status can reduce repeat database reads. Measure the hit rate under the intended load.
 - Episodic memory: D1 `episodic_events` table with lazy pruning
 
 **Message Bus**:
 - ~3-second long-poll balances responsiveness and request volume
 - Acknowledge processed messages and reconcile ambiguous effects before retrying. The bus cannot prove exactly one downstream change.
-- Horizontal scaling via multiple consumer instances
+- Multiple consumers need contention, duplicate delivery and recovery tests before increasing concurrency.
 
 **Status Updates**:
 - Throttled to maximum once per 60 seconds per agent

@@ -196,3 +196,11 @@ func TestMcpToolsSendProtocolAndUnwrap(t *testing.T) {
 		t.Fatalf("method %#v", last.body["method"])
 	}
 }
+
+func TestHostedWaitingListIsClosed(t *testing.T) {
+	client := New("")
+	client.HTTP = nil // any request would fail the test
+	if _, err := client.JoinWaitlist("test@example.invalid"); err == nil || !strings.Contains(err.Error(), "waiting list is closed") {
+		t.Fatalf("expected a local rejection, got %v", err)
+	}
+}

@@ -130,6 +130,7 @@ try {
       heads = {};
     for (const { issue, run, probes, send } of histories) {
       await send("receiver", "receipts", {
+        policy: "pair/1",
         run,
         probes: probes.map(({ width, trace }) => ({
           width,

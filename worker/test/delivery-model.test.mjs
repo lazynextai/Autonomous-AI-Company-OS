@@ -26,7 +26,10 @@ test("only one receipt and a confirmed control at both widths permit a positive 
     }
   }
   for (const a of states) for (const b of states) {
-    const answer = evaluate([{ ...a, width: 390 }, { ...b, width: 1280 }], "r1");
+    const answer = evaluate([
+      { ...a, width: 390, trace: "a".repeat(32), receipt: { ...a.receipt, digest:"a".repeat(64) } },
+      { ...b, width: 1280, trace: "b".repeat(32), receipt: { ...b.receipt, digest:"b".repeat(64) } },
+    ], "r1");
     assert.equal(answer.status === "verified", a.ok && b.ok);
     if (a.receipt.other || b.receipt.other || a.receipt.matches > 1 || b.receipt.matches > 1)
       assert.equal(answer.status, "blocked");
@@ -53,7 +56,7 @@ test("old evidence cannot qualify and pilot sign-off requires a separate visual 
   const tool = { runner: "1.2.0", browser: "Chromium-151.0" };
   assert.throws(() => transition(ticket, company, "browser", { run, probes, tool }, start + 2500), /evidence/);
   ticket = transition(ticket, company, "browser", { run, probes, tool }, start + 3000);
-  const receipt = { run, probes: pairs.map((p, i) => ({ ...p, matches: 1, available: true, other: 0,
+  const receipt = { run, policy: "pair/1", probes: pairs.map((p, i) => ({ ...p, matches: 1, available: true, other: 0,
     digest: String(i).repeat(64) })) };
   ticket = transition(ticket, company, "receipts", receipt, start + 9000);
   const decision = { reviewer: company.reviewer, run, reference: "human" };
@@ -116,7 +119,8 @@ test("a lost browser report allows late receipt reads only, never approval or an
   assert.equal(receiptWindow(latest, latest.run.leaseUntil), after);
   assert.throws(() => transition(latest, scope, "receipts", { run, probes }, after - 1), /still open/);
   assert.throws(() => transition(latest, scope, "receipts", { run:"other", probes }, after), /matching/);
-  const read = transition(latest, scope, "receipts", { run, probes }, after);
+  assert.throws(() => transition(latest, scope, "receipts", {run, probes}, after), /Update the observer/);
+  const read = transition(latest, scope, "receipts", { run, policy: "pair/1", probes }, after);
   assert.equal(read.status, "unknown");
   assert.equal(read.reason, "unobserved");
   assert.equal(read.run.reportedAt, undefined);
@@ -134,7 +138,62 @@ test("a lost browser report allows late receipt reads only, never approval or an
   assert.equal(receiptWindow(revoked, after), undefined);
   assert.throws(() => transition(revoked, scope, "receipts", { run, probes }, after), /revoked/);
   const changed = [{ ...probes[0], other:1, digest:"a".repeat(64) }, probes[1]];
-  const contradicted = transition(read, scope, "receipts", { run, probes: changed }, after + 1);
+  const contradicted = transition(read, scope, "receipts", { run, policy: "pair/1", probes: changed }, after + 1);
   assert.equal(contradicted.status,"blocked");
   assert.equal(contradicted.reason,"misrouted");
+});
+
+function observedPair() {
+  const run = allowed.run.id;
+  let t = transition(allowed, scope, "claim", { run }, start);
+  const pairs = t.run.probes;
+  for (const pair of pairs) t = transition(t, scope, "arm", { run, ...pair, release: "r1" }, start+1);
+  const probes = pairs.map(p => ({ ...p, signal: "confirmed", release: "r1", elapsedMs: 3000,
+    labelIndex: 0, fingerprint: "a".repeat(64), stableMs: 2500, displayWidths: [340,768,1440] }));
+  const tool = { runner: "1.2.0", browser: "Chromium-151.0" };
+  t = transition(t, scope, "browser", { run, probes, tool }, start+3000);
+  const record = (state, a, b, ms=9000) => transition(state, scope, "receipts", {
+    run, policy: "pair/1", probes: pairs.map((p,i) => {
+      const key=[a,b][i];
+      return { ...p, matches:key ? 1 : 0, other:0, available:!!key, digest:key ? key.repeat(64) : null };
+    })
+  },start+ms);
+  return { t, record, review:{run, reviewer:scope.reviewer, reference:"check1"} };
+}
+
+test("opposite partial observations never make a complete pair", () => {
+  const {t, record, review} = observedPair();
+  const first = record(t,"a",null);
+  assert.equal(first.status,"unknown");
+  const second = record(first,null,"b",9100);
+  assert.equal(second.status,"unknown");
+  assert.equal(second.reason,"receipt_unknown");
+  assert.equal(second.run.probes[0].receipt.available,false);
+  assert.ok(needsReconciliation(second.run));
+  assert.throws(()=>transition(second,scope,"accept",review,start+9150), /verified/);
+  assert.equal(record(second,"a","b",9200).status,"verified");
+  assert.equal(record(second,"e","b",9200).reason,"receipt_changed");
+});
+
+test("subsequent loss of visibility holds a decision and withdraws an accepted handover", () => {
+  const {t,record,review}=observedPair();
+  const good=record(t,"a","b");
+  assert.equal(record(good,"a",null,9100).status,"unknown");
+  const accepted=transition(good,scope,"accept",review,start+9200);
+  const changed=record(accepted,null,"b",9300);
+  assert.equal(changed.status,"reopened");
+  assert.equal(changed.reason,"receipt_unknown");
+  assert.equal(changed.reopenCount,1);
+  assert.ok(needsReconciliation(changed.run));
+  assert.equal(accepted.status,"accepted");
+});
+
+test("two copies of one width cannot stand in for two widths", () => {
+  const {t,record}=observedPair();
+  const {probes}=record(t,"a","b").run;
+  assert.equal(evaluate([probes[0],probes[0]],"r1").status,"unknown");
+  assert.equal(evaluate([probes[0],{...probes[1],trace:probes[0].trace}],"r1").status,"unknown");
+  assert.equal(evaluate(probes.map(p => ({...p, trace:undefined})),"r1").status,"unknown");
+  assert.equal(evaluate(probes.map(p => ({...p, receipt: {...p.receipt,digest:null}})),"r1").status,"unknown");
+  assert.equal(evaluate(probes.map(p => ({...p, receipt: {...p.receipt,digest:"c".repeat(64)}})),"r1").status,"unknown");
 });

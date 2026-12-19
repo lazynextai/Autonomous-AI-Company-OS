@@ -22,7 +22,7 @@ import { getContainer } from "@cloudflare/containers";
 export { CodeExecContainer } from "./exec_container";
 import { handleWidget } from "./widget";
 import { fanOut, handleWebhooks, publishToBus } from "./webhooks";
-import { handleServices, handleSignwellWebhook, handleBrevoWebhook, handleBrevoInbound, brevoSend, unsubscribeEmail, enrollLead, dispatchScheduledPosts, dispatchSocialPost, queueSocialPost, handleMediaServe, CONNECTOR_IDS } from "./services";
+import { handleServices, handleSignwellWebhook, handleBrevoWebhook, handleBrevoInbound, brevoSend, unsubscribeEmail, dispatchScheduledPosts, dispatchSocialPost, queueSocialPost, handleMediaServe, CONNECTOR_IDS } from "./services";
 import { handleSignApi, handleSignPublic, createSignRequest } from "./sign";
 import { handleConnect, refreshConnectorTokens } from "./connect_oauth";
 import { recordLeadEvidence, listLeadEvidence, evidenceSummary, evidenceCorroborations } from "./evidence";
@@ -413,18 +413,10 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, path: string
       return json({ ok: true, id: r.messageId });
     }
 
-    case "/leads": {
-      // A request to be listed confers no campaign or external-send permission.
-      const b = await readBody<{ email: string; source?: string }>(req);
-      if (typeof b?.email !== "string" || !b.email.includes("@")) {
-        return json({ error: "valid email required" }, 400);
-      }
-      if (b.source !== undefined && typeof b.source !== "string") {
-        throw new HttpError("source must be a string", 400);
-      }
-      const r = await enrollLead(env, b.email, b.source ?? "unknown");
-      return json(r);
-    }
+    case "/leads":
+      // A previous checker may still call this route during a rolling update.
+      // Do not inspect or save contact details, even from that older client.
+      return json({ error: "The waiting list is closed. No address was saved." }, 410);
 
     case "/unsubscribe": {
       // Internal mutation route — the product worker's public /unsubscribe

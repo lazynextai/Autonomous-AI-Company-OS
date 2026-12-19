@@ -1,43 +1,13 @@
-# Lazynext Design System (Penpot)
+# Lazynext interface guide
 
-The product brand and UI language live in the self-hosted Penpot file at
-`penpot.lazynext.com` → team `Lazynext` → file **"New File 1"** → Page 1.
-Vector snapshots are committed to `design/` in this repo.
+The public site, working board and owner dashboard meet different needs. Use the source files below for current colours, spacing and controls. Treat earlier design exports as historical references.
 
-## Palette
+| Surface | Source | Main task |
+| --- | --- | --- |
+| Public site | [Site styles](../marketing/public/site.css) and [page sources](../marketing/src/pages) | Understand the signup problem, try an invented repair and plan a check without sharing information |
+| Workspace | [Workspace styles](../workspace/public/style.css) and [screen structure](../workspace/public/index.html) | Review the current task, evidence, decision and exact handover version |
+| Dashboard | [Owner styles](../dashboard/app/globals.css) and [workspace entry](../dashboard/app/%28app%29/workspace/page.tsx) | Check readiness and open the private workspace |
 
-| Token | Hex | Use |
-|---|---|---|
-| bg | `#0A0A0B` | page background |
-| surface | `#141419` | cards, panels |
-| border | `#26262E` | card strokes, dividers |
-| accent | `#8B5CF6` | primary buttons, highlights |
-| accent-soft | `#A78BFA` | links, secondary labels |
-| text | `#FAFAFA` | headings, body |
-| text-muted | `#9C9CAA` | captions, secondary text |
-| success | `#34D399` | live status, positive deltas |
+Use visible keyboard focus, clear labels and words alongside status colours. Preserve plan choices, unsaved edits and decision history when it is safe to do so. Keep invented examples identifiable. A sample approval must never look like a customer signature.
 
-## Type scale
-
-display 56 · h1 32 · h2 24 · h3 18 · body 14 · caption 12 · label 13
-
-## Components
-
-`Button/Primary` (purple pill), `Card/Default` (surface + border, radius 16),
-`Badge/Status` (dark pill + green dot). Reusable in the Penpot library.
-
-## Screens (design source for builds)
-
-- `landing-page.svg` — marketing home
-- `pricing.svg` — 3-tier pricing
-- `onboarding-1..3.svg` — connect accounts → pick product → launch
-- `login.svg` — sign-in
-- `dashboard.svg` — founder control panel (sidebar + KPIs + live feed)
-- `mobile.svg` — phone layout
-- `api-keys.svg` — key management table
-- `email-briefing.svg` — weekly briefing email template
-
-## Usage
-
-Frontend/build agents: match this palette and spacing when generating UI.
-Penpot MCP can read/modify the file directly when the bridge is connected.
+Regenerate the agency pages using `node marketing/src/render.mjs` after source changes. Check narrow and wide screens, keyboard order, downloads and the script-free fallback. Automated checks cannot establish conformance. Record unresolved manual checks explicitly.

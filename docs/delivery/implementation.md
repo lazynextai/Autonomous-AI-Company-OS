@@ -1,6 +1,6 @@
 # What changed in Lazynext
 
-For the newer checks, offline founder kit and buyer decisions, see the [19 December update](founder-decisions.md). The notes below describe the earlier release.
+For current signup evidence and compatibility, see [paired observations](paired-observations.md). For the offline founder kit and buyer decisions, see the [founder guide](founder-decisions.md). The dated inventory below describes the earlier release.
 
 **16 December 2026 · Local implementation and verification.** The first product under test is supervised evidence for web agencies. One authorized native email form should work with a keyboard at two widths and deliver exactly one synthetic record per submission to its intended test inbox. A decision applies to the agreed preview. The agency controls acceptance and deployment.
 
@@ -35,12 +35,12 @@ The page numbers refer to the founder assessment of 16 December. The right colum
 
 ## Integration notes
 
-The OS and Accessibility Checker use separate Git repositories. The OS branch starts at `fb69ead`. Its local companion is based on `4a0b5dc` and includes `35c8d53` and `b3f1343`. The matching companion revision for the published comparison is `b3f13434844070e05f6af6abf9ef00a23198ce73`. Both branches are named `codex/verified-agency-delivery`. The OS checkout alone does not carry the companion repository.
+The OS and Accessibility Checker use separate Git repositories. The OS branch starts at `fb69ead`. Its local companion is based on `4a0b5dc` and includes `35c8d53` and `b3f1343`. The matching companion revision for that earlier comparison was `b3f13434844070e05f6af6abf9ef00a23198ce73`. Both branches are named `codex/verified-agency-delivery`. The OS checkout alone does not carry the companion repository.
 
 - For both checker suites, supply that clean checkout at `products/accessibility-checker`. The comparison command also accepts an explicit `--checker` path. The copy checker lives inside the OS repository.
 - **API migration** — `section508.conforms` is now `null` even when reading older reports. Use `section508.assessment` for automated findings. Account for a nullable Go pointer and historical clients that used booleans. CSV keeps its old columns by default. Request `?evidence=1` for the additional classification column. Review consumers and release compatibility before publishing any package.
 - The dashboard requires a separate service binding and owner-only access. Pilot databases use dedicated schemas in `db/delivery` and `db/inbox`. The optional owner installation uses `db/company`. Do not apply those schemas to a live fleet database. The inactive configuration examples contain no production bindings.
-- No customer is provisioned by selecting a profile or clicking the pilot request. Existing running agents, secrets, payment routes and marketing pages stay as they were until separately integrated and deployed.
+- No customer is provisioned by selecting a profile or using the planning checklist. Existing running agents, secrets, payment routes and marketing pages stay as they were until separately integrated and deployed.
 
 ## Local checks before release planning
 

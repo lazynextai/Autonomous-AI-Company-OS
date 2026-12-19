@@ -115,11 +115,10 @@ that a destination accepted the request.
 is now **true exactly when that ceiling exists** — both runtimes count every
 real dispatch before any provider call and refuse at the ceiling.
 
-The counter pattern is the one the platform already used for the public
-waitlist limiter (`worker/src/public_api.ts`):
+Both connector runtimes share a UTC day counter.
 
 ```
-key:  rl:conn:<connector_id>:<utc_day>     prefix `rl:conn:` — waitlist uses `rl:waitlist:`
+key:  rl:conn:<connector_id>:<utc_day>
 day:  floor(unix_ms / 86_400_000)          UTC midnight boundary
 ttl:  172_800 seconds                      2 × the window; always explicit
 ```

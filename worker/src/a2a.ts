@@ -4,9 +4,9 @@ import { Env, json, authorize, touchKey } from "./gateway";
 import { publishToBus } from "./webhooks";
 
 const AGENT_CARD = {
-  name: "Lazynext — The Autonomous AI Company",
+  name: "Lazynext operations",
   description:
-    "An autonomous company of 13 agents that research, build, test and ship software products.",
+    "Authorized task requests for the Lazynext team. Release decisions and agency handovers require human review.",
   url: "https://ai-company.lazynext.com",
   version: "1.0.0",
   capabilities: { streaming: false, pushNotifications: false },

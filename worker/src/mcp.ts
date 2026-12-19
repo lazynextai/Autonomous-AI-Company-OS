@@ -22,9 +22,9 @@ const SUPPORTED_VERSIONS = new Set([
   "2024-11-05",
 ]);
 
-const SERVER_INFO = { name: "lazynext", version: "1.0.0", title: "Lazynext AI Company" };
+const SERVER_INFO = { name: "lazynext", version: "1.0.0", title: "Lazynext operations" };
 const INSTRUCTIONS =
-  "Lazynext AI Company server. Tools expose the autonomous company's task log, " +
+  "Lazynext operations server. Authorized tools expose the task log, " +
   "briefings, knowledge base, and message bus. create_task queues work for agents.";
 
 type Json = Record<string, unknown>;

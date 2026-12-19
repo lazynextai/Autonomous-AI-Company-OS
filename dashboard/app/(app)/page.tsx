@@ -63,7 +63,7 @@ export default function DashboardPage() {
     <>
       <PageHeader
         title="Overview"
-        subtitle={brain?.product_name || "Your autonomous company"}
+        subtitle="Signup reviews, handovers and company operations"
       >
         <div className="flex items-center gap-2 text-sm text-muted">
           <span className="w-2 h-2 rounded-full bg-ok animate-pulse" />

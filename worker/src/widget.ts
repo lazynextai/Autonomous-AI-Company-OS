@@ -124,18 +124,16 @@ export async function handleWidget(
     const unavailable = () => json({ error: "No reply available." }, 503, { "cache-control": "no-store" });
     let reply = "";
     if (env.AI) {
-      const brain = await env.DB.prepare(
-        "SELECT product_name, product_description, mission FROM company_brain LIMIT 1",
-      )
-        .first<{ product_name?: string; product_description?: string; mission?: string }>()
-        .catch(() => null);
       const res = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
         messages: [
           {
             role: "system",
             content:
-              `You are the website chat for "${brain?.product_name ?? "Lazynext"}" — ${brain?.product_description ?? "an autonomous AI company"}. Mission: ${brain?.mission ?? "build and launch valuable products"}. ` +
-              "Answer the visitor's question about the product or company in 1-3 short sentences, plain text. If they ask for something you can't do here, say so and point them at the site.",
+              "Lazynext helps web agencies review a signup repair on a private preview. " +
+              "A person reviews test records and handles the handover in a private workspace. " +
+              "New customer access is closed. Offer lazynext.com/replay for an invented example. " +
+              "Do not ask for contact details, private URLs, credentials or work. " +
+              "Answer briefly in plain text. Never claim you checked a site or approved a release.",
           },
           { role: "user", content: text },
         ],

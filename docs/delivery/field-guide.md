@@ -1,6 +1,6 @@
-# The first 90 days with an agency
+# Agency evidence for a buying decision
 
-**Decision to make** — Will independent agencies give us safe access, spend less time checking releases and renew at a price that covers the work? The first sale is a supervised release review. Keep the company OS available to builders. Keep the two free tools useful on their own.
+**Decision to make** — Will independent agencies give us safe access, spend less time checking releases and renew at a price that covers the work? Offer a supervised release review with a private handover. Keep both free tools available. The software is one release. These are targets for measuring customer response over time.
 
 A blank record shows no evidence entered. Sales outside this study and any prior balances are unknown until privately reconciled. A company listed by its public services has expressed no interest. The following thresholds are management choices. Record unfavorable outcomes with the same care as favorable ones.
 
@@ -8,14 +8,14 @@ A blank record shows no evidence entered. Sales outside this study and any prior
 
 Use these [operator instructions](README.md), the [scope worksheet](pilot-scope.md), a [sample issue](issue-template.md) and the [comparison protocol](evaluation.md). Run `make release-demo`. Explain why the first review stays open even though confirmation appeared. Bring the two reports to the conversation only after learning how the buyer checks forms today.
 
-| Through | Work | Proposed decision |
+| Evidence | Work | Proposed decision |
 | --- | --- | --- |
-| Day 7 | Confirm one buyer, one supported preview contract, scope, boundaries, sample, public claims and a list of 100 organizations. | Separate permission for each real activity. If the team cannot agree to the boundaries, stay with local examples. |
-| Day 30 | Interview 20 qualified, independent organizations. Include current software users and skeptics. | Look for 8 recent costly incidents, 5 written replay permissions and 3 dated budget reviews. If access or loss is rare, revisit the problem. |
-| Day 60 | Register and compare at least 30 historical changes across at least three independent agencies. Offer a priced pilot. | Seek three signed, priced, time-limited scopes. Record counters and reasons for refusal. Count collection separately. |
-| Day 90 | Follow closed changes for 14 days. Reconcile every cost, each renewal and second releases. | Seek two independent paid renewals with accepted work, 30% median paired reviewer savings and at least 75% recurring gross margin, subject to the safety and quality requirements. |
+| Scope | Confirm one buyer, one supported preview contract, scope, boundaries, sample, public claims and a list of 100 organizations. | Separate permission for each real activity. If the team cannot agree to the boundaries, stay with local examples. |
+| Buyer need | Interview 20 qualified, independent organizations. Include current software users and skeptics. | Look for 8 recent costly incidents, 5 written replay permissions and 3 dated budget reviews. If access or loss is rare, revisit the problem. |
+| Comparison | Register and compare at least 30 historical changes across at least three independent agencies. Offer a priced pilot. | Seek three signed, priced, time-limited scopes. Record counters and reasons for refusal. Count collection separately. |
+| Repeat use | Follow closed changes for 14 days. Reconcile every cost, each renewal and second releases. | Seek two independent paid renewals with accepted work, 30% median paired reviewer savings and at least 75% recurring gross margin, subject to the safety and quality requirements. |
 
-Day one is the first actual recruitment day. Before starting, confirm the reviewer, resolve any open privacy or ownership issues, and privately reconcile earlier invoices against settlements and refunds. Set total caps for founder time and out-of-pocket spending in the [offline worksheet](../../verification/study/economics.html). Keep a private copy of the agreed limits. The calculator cannot authorize a purchase. Extend a window for incomplete follow-up. Do not advance a checkpoint on elapsed time alone.
+Start the measurement clock when recruitment actually begins. Before starting, confirm the reviewer, resolve any open privacy or ownership issues, and privately reconcile earlier invoices against settlements and refunds. Set total caps for founder time and out-of-pocket spending in the [offline worksheet](../../verification/study/economics.html). Keep a private copy of the agreed limits. The calculator cannot authorize a purchase. Extend a window for incomplete follow-up. Do not advance a checkpoint on elapsed time alone.
 
 ## Start a private record
 

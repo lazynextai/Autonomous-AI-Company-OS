@@ -87,12 +87,8 @@ export function campaignSegment(segment: unknown): { seg: string; sql?: string; 
 // not accept more today", not "the company may not speak". That distinction
 // drives the failure mode below.
 //
-// Counter pattern: the one the public `/api/v1/waitlist` limiter already ships
-// (`public_api.ts`) — a UTC day bucket `Math.floor(Date.now() / 86_400_000)`,
-// key `rl:<scope>:<…>:<day>`, written with an explicit `expirationTtl` of two
-// windows (172_800s = 2 days) so a counter outlives its own day and then dies
-// on its own. Reused exactly rather than reinvented: one KV counter shape on
-// the platform, not three. The `expirationTtl` is ALWAYS passed — `/kv/put`
+// Both connector runtimes share the UTC day counter. Always set a two-day
+// expiry so it survives the full accounting window. The generic KV helper
 // floors a missing ttl at 60s, and a 60-second counter would silently reset
 // every minute and enforce nothing.
 //
@@ -105,7 +101,7 @@ export function campaignSegment(segment: unknown): { seg: string; sql?: string; 
 // runtime can be the one that starts refusing mail over a KV blip.
 const CONNECTOR_CAP_TTL_SECONDS = 172_800; // 2 × the one-day window
 
-/** UTC day index — the same bucketing the waitlist limiter uses. */
+/** UTC day index shared with the Python dispatcher. */
 function utcDayIndex(now = Date.now()): number {
   return Math.floor(now / 86_400_000);
 }
@@ -1017,7 +1013,7 @@ export async function unsubHeaders(
 }
 
 // Single mutation path for every unsubscribe surface: KV suppression flag
-// (interest requests and campaigns check it), D1 opt-out (campaign recipient query),
+// (campaigns check it), D1 opt-out (campaign recipient query),
 // and the Brevo-side blacklist (last-resort wire block). Idempotent.
 export async function unsubscribeEmail(env: Env, email: string): Promise<void> {
   email = email.toLowerCase();
@@ -1027,7 +1023,7 @@ export async function unsubscribeEmail(env: Env, email: string): Promise<void> {
   await brevoBlacklist(env, email).catch(() => {});
 }
 
-// --- Interest requests and educational drafts -------------------------------
+// --- Educational drafts -------------------------------
 // Drafts for manual editorial review only. A waitlist entry is never
 // permission to send an email, import a contact or start a campaign.
 export const EDUCATION_DRAFTS = [
@@ -1044,17 +1040,6 @@ export const EDUCATION_DRAFTS = [
     html: "<p>Record the version, the test destination and what the reviewer still needs to check. Keep the ticket open when the destination cannot be observed.</p>",
   },
 ];
-
-export async function enrollLead(
-  env: Env, email: string, source = "unknown",
-): Promise<{ ok: boolean; suppressed?: boolean; brevo: false; seq_sent: false }> {
-  email = email.trim().toLowerCase();
-  const reply = { ok: true, brevo: false, seq_sent: false } as const;
-  if (await env.EPHEMERAL.get(`unsub:${email}`)) return { ...reply, suppressed: true };
-  const label = /^[a-zA-Z0-9_-]{1,64}$/.test(source) ? source : "product";
-  await env.DB.prepare("INSERT OR IGNORE INTO waitlist (email, source) VALUES (?, ?)").bind(email, label).run();
-  return reply;
-}
 
 // --- Brevo inbound event webhook ------------------------------------------
 // Closes the deliverability loop: when a recipient hits "Report spam", an

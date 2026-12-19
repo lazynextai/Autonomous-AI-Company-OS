@@ -26,7 +26,7 @@ export default function TeamPage() {
 
   return (
     <>
-      <PageHeader title="Team" subtitle="Your company: 1 founder + an autonomous agent crew." />
+      <PageHeader title="Team" subtitle="People review and approve work. Agents assist with tasks." />
 
       <div className="max-w-4xl space-y-5">
         {/* the human */}
@@ -45,7 +45,7 @@ export default function TeamPage() {
         <div>
           <h2 className="text-sm font-semibold text-fg mb-3">Agent crew ({agents.length})</h2>
           {agents.length === 0 && !loading ? (
-            <Empty title="No agents yet" hint="The crew registers when the runtime starts." />
+            <Empty title="No agents yet" hint="Agents appear when they start." />
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {agents.map((a) => (

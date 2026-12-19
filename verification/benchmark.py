@@ -15,7 +15,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import DISPLAY_WIDTHS, PROTOCOL, RUNNER_VERSION, STABLE_MS, WIDTHS
+from . import DISPLAY_WIDTHS, PROTOCOL, RECEIPT_POLICY, RUNNER_VERSION, STABLE_MS, WIDTHS
 from .browser import launch, run_browser
 from .fixtures import ROOT, fixture, page_html
 from .receipts import observe
@@ -163,6 +163,8 @@ def benchmark(product=None, repeat=1):
                             "qa-list",
                         )
                         review = f.client("reviewer").get("review", issue)
+                        if review.get("receiptPolicy") != RECEIPT_POLICY:
+                            raise Stopped("Every benchmark decision must use the paired observer.")
                         elapsed = round(1000 * (time.monotonic() - started))
                         axe = accessibility(browser, case)
                         submitted = f.site.observed_requests - before
@@ -197,6 +199,7 @@ def benchmark(product=None, repeat=1):
         "classification": "synthetic regression only",
         "protocol": PROTOCOL,
         "runner": RUNNER_VERSION,
+        "observation_policy": RECEIPT_POLICY,
         "chromium": engine,
         "cases_digest": checksum(CASES),
         "attempts": len(rows),
@@ -260,6 +263,7 @@ def public_snapshot(result: dict, revision: str) -> dict:
     require(
         result["classification"] == "synthetic regression only"
         and result["protocol"] == PROTOCOL
+        and result.get("observation_policy") == RECEIPT_POLICY
     )
     require(
         result["runner"] == RUNNER_VERSION and result["cases_digest"] == checksum(CASES)
@@ -345,6 +349,7 @@ def public_snapshot(result: dict, revision: str) -> dict:
                 "classification",
                 "protocol",
                 "runner",
+                "observation_policy",
                 "chromium",
                 "cases_digest",
                 "unique_cases",

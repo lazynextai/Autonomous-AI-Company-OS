@@ -127,3 +127,12 @@ def test_public_client_matches_worker_envelopes(client):
     result = client.mcp_tool_call("company_status", {})
     assert result["content"][0]["text"] == "ok"
     assert _Handler.seen[-1]["mcp"] == "2026-07-28"
+
+
+def test_closed_hosted_waitlist_never_transmits_an_address(monkeypatch):
+    def reject(*args, **kwargs):
+        pytest.fail("unexpected network request")
+
+    monkeypatch.setattr("httpx.post", reject)
+    with pytest.raises(ValueError, match="waiting list is closed"):
+        LazynextApiClient(api_key="").join_waitlist("test@example.invalid")

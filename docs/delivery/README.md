@@ -116,11 +116,22 @@ The preview's terminal operation writes a real **test** record into the client-o
 {"id":"record-42","trace":"0123456789abcdef0123456789abcdef","release":"build-101","destination":"qa-list"}
 ```
 
-The observer's independent `GET /receipts/{trace}` returns a complete set of attributable test records, including wrong destinations within this sandbox. An alternative adapter must report `complete=false` if its cursor, filters, scope, observation period or upstream connectivity leave it uncertain. It must never translate a timeout into an empty result. A destination isolated from other systems cannot detect copies sent outside its observable boundary. Enforce network isolation separately.
+The observer uses a read-only `POST /observations` with exactly two test references. The supplied inbox reads both in one database statement. An independent adapter must return the matching observation policy, both references in order and all attributable test records, including incorrect destinations within this sandbox. Use `complete=false` for any incomplete lookup. Never translate a timeout into zero matches or combine readings across different snapshots. The original single-reference GET remains available for cleanup. See [paired observations](paired-observations.md).
 
 ```json
-{"trace":"0123456789abcdef0123456789abcdef","complete":true,"events":[{"id":"record-42","destination":"qa-list","release":"build-101"}]}
+{"traces":["0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210"]}
 ```
+
+A response showing one missing record would look like this.
+
+```json
+{"policy":"pair/1","probes":[
+  {"trace":"0123456789abcdef0123456789abcdef","complete":true,"events":[{"id":"record-42","destination":"qa-list","release":"build-101"}]},
+  {"trace":"fedcba9876543210fedcba9876543210","complete":true,"events":[]}
+]}
+```
+
+An isolated destination cannot prove where copies outside its boundary went. Enforce network isolation separately. A source with limited or ambiguous record identity cannot qualify for a pass.
 
 The observer deduplicates identical record notifications and hashes the sorted IDs, destinations and releases with the trace. A second logical ID counts twice. The control store retains the digest and counts, without supplied customer text, screenshots or raw destination record IDs. The isolated test inbox holds the original opaque IDs for reconciliation. Keep production analytics and browser session capture disabled.
 

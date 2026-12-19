@@ -71,6 +71,12 @@ test('the public sample includes a blocker, verified retest and explicit unknown
 test('published comparison is reproducible from the observation rows and has no client counts', () => {
   const b = JSON.parse(get('benchmark.json'));
   assert.equal(b.external_clients+b.human_reviews,0);
+  assert.equal(b.observation_policy,'pair/1');
+  const evaluation = readFileSync(new URL('../../docs/delivery/evaluation.md', import.meta.url), 'utf8');
+  for (const figure of [b.timing.median_ms, b.timing.p90_ms]) {
+    assert.ok(evaluation.includes(figure.toLocaleString('en-US') + ' ms'));
+  }
+  assert.ok(evaluation.includes(b.checker_revision));
   assert.equal(b.unique_cases,60);
   assert.equal(new Set(b.one_run.map(x=>x.case)).size,60);
   assert.equal(b.repeats,3);
@@ -116,6 +122,7 @@ test('published comparison is reproducible from the observation rows and has no 
   for (const example of ['thin_contact','desktop_menu','small_phone','consent_field'])
     assert.equal(inspect(example),'unknown');
   const sample = JSON.parse(get('sample.json'));
+  assert.equal(sample.receiptPolicy,"pair/1");
   assert.deepEqual(sample.displayOnly,b.display_only_widths);
   assert.equal(sample.confirmationMs,b.confirmation_ms);
   assert.ok(get('index.html').includes('$450 proposed for 30 days'));

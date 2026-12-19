@@ -255,6 +255,20 @@ def run(images: Path | None = None):
         page.set_default_timeout(8000)
         errors = []
         page.on("pageerror", lambda e: errors.append(e.name))
+        # Only this private fixture receives the request. No account can be created.
+        page.goto(url + "/signup")
+        page.get_by_role("heading", name="New accounts are closed.").wait_for()
+        assert not page.locator("form, input").count()
+        assert page.get_by_role("link", name="Try a sample review").get_attribute("href") == "https://lazynext.com/replay"
+        assert page.get_by_role("link", name="Existing member sign-in").get_attribute("href") == "/login"
+        page.goto(url + "/login")
+        assert not page.locator('a[href="/signup"]').count()
+        assert page.get_by_role("button", name="Sign in", exact=True).count() == 1
+        for example in ({}, {"email": "example@example.invalid", "password": "invented-test-only"}):
+            closed = context.request.post(url + "/api/auth", data={"action": "signup", **example})
+            assert closed.status == 403 and "New accounts are closed" in closed.json()["error"]
+            assert not closed.headers.get("set-cookie")
+        print("PASS · Existing sign-in stays available. Old registration links and requests stay closed.")
         path = url + "/api/delivery"
         assert context.request.get(path + "?view=board").status == 401
         assert context.request.post(url + "/api/workspace").status == 401

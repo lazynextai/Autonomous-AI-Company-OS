@@ -12,15 +12,15 @@ from core.knowledge.ingestion import KnowledgeIngestion
 console = Console()
 
 KNOWLEDGE_BASE_SEED = [
-    ("FastAPI documentation", "engineering"),
-    ("PostgreSQL documentation", "engineering"),
-    ("Redis documentation", "engineering"),
+    ("Cloudflare Workers and D1 consistency", "engineering"),
+    ("Playwright keyboard testing and isolated browser contexts", "engineering"),
+    ("Accessible signup controls and status messages", "engineering"),
     ("Docker best practices", "engineering"),
     ("Clean Code principles", "engineering"),
     ("Zero to One key concepts", "business"),
     ("The Lean Startup key concepts", "business"),
     ("Crossing the Chasm summary", "business"),
-    ("Growth hacking fundamentals", "marketing"),
+    ("Agency maintenance contracts and review costs", "marketing"),
 ]
 
 

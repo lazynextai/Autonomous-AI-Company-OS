@@ -25,7 +25,8 @@ try {
       isolatedResourcePersistencePath: join(tmp, "isolated"),
       resourceTmpPath: join(tmp, "resources"),
       compatibilityDate: "2025-09-01",
-      compatibilityFlags: ["nodejs_compat"],
+      // This direct test bundle imports the browser library without Wrangler’s shims.
+      compatibilityFlags: ["nodejs_compat", "enable_nodejs_fs_module"],
       bindings: { SUITE_TOKEN: secret },
       d1Databases: Object.fromEntries(selected.map((x) => [x.toUpperCase(), x])),
       outboundService: () => {

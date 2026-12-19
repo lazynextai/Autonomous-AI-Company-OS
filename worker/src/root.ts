@@ -31,7 +31,7 @@ export function apiRootDescriptor(json: (data: unknown, status?: number, extra?:
     {
       name: "Lazynext Platform API",
       description:
-        "Machine-facing API for the Lazynext autonomous AI company: agents, tasks, connectors, governance and the accessibility/slop checker products.",
+        "Lazynext operations API for tasks, connectors, governance and supporting tools. Private signup reviews and handovers use separate access controls.",
       status: "ok",
       auth: "Authenticated endpoints require an API key (Authorization: Bearer lzk_...). Public endpoints live under /api/v1/.",
       urls: {

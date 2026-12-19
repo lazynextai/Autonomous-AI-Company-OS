@@ -180,7 +180,7 @@ test("breadcrumb roll-up scores freshness and staleness", async () => {
   const kv = fakeKv({
     "cron:last_tick": JSON.stringify({ at: now - 60_000 }),
     "maint:last_run": JSON.stringify({ at: now - 30 * 3_600_000 }),
-    "seq:last_run": "1234567890",
+    "ledger:last_build": "1234567890",
   });
   const crumbs = await mod.readinessBreadcrumbs({ EPHEMERAL: kv }, now);
   const cron = crumbs.find((c) => c.key === "cron:last_tick");
@@ -190,7 +190,8 @@ test("breadcrumb roll-up scores freshness and staleness", async () => {
   const missing = crumbs.find((c) => c.key === "billing:last_reconcile");
   assert.equal(missing.present, false);
   assert.equal(missing.stale, true);
-  const bare = crumbs.find((c) => c.key === "seq:last_run");
+  assert.ok(!crumbs.some((c) => c.key === "seq:last_run"));
+  const bare = crumbs.find((c) => c.key === "ledger:last_build");
   assert.equal(bare.present, true);
 });
 

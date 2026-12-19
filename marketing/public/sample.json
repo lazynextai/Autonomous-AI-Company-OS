@@ -7,6 +7,8 @@
   "windowSeconds": 1,
   "browser": "Chromium-159.0.8154.108",
   "runner": "1.2.0",
+  "receiptPolicy": "pair/1",
+  "observation": "Two distinct records required in one read. Later conflicting evidence reopens review.",
   "displayOnly": [
     340,
     768,

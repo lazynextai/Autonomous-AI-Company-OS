@@ -1,4 +1,4 @@
-"""Pydantic settings and configuration for the Autonomous AI Company OS."""
+"""Pydantic settings and configuration for Lazynext operations."""
 
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     environment: str = "development"
     founder_email: str = ""
+    # Connecting an account or restarting the local workers does not authorize
+    # publishing, sales processing or scheduled summaries. Operational failure
+    # warnings use a separate path and are not disabled by these choices.
+    allow_automatic_social_posts: bool = False
+    allow_background_prospect_processing: bool = False
+    allow_routine_report_email: bool = False
     # Outbound breaker posture for the local fleet (core/tools/outbound_breakers.py):
     # "active" arms enforcement, anything else observes. This exists because the
     # fleet entrypoint (scripts/run_agents.py) never calls load_dotenv — pydantic

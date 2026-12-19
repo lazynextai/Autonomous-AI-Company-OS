@@ -38,7 +38,9 @@ class LazynextApiClient:
         return self._get("/api/v1/status")
 
     def join_waitlist(self, email: str) -> dict:
-        # Public — no API key needed. The marketing waitlist posts here.
+        """Compatibility with independently hosted installations only."""
+        if httpx.URL(self.base_url).host == "ai-company.lazynext.com":
+            raise ValueError("The Lazynext waiting list is closed.")
         r = httpx.post(f"{self.base_url}/api/v1/waitlist", json={"email": email}, timeout=15)
         r.raise_for_status()
         return r.json()

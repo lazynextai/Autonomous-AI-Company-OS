@@ -38,13 +38,15 @@ test("bad chat input never calls AI or publishes to the company bus", async () =
 });
 
 test("one valid question produces one reply and one audit event", async () => {
-  const {post, events, calls} = harness();
+  const {post, events, calls, env} = harness();
+  env.DB = {prepare() { assert.fail("Public chat must not load private company notes"); }};
   const res = await post(JSON.stringify({text:"  Where should I start?  "}));
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("cache-control"), "no-store");
   assert.deepEqual(await res.json(), {reply: "Open the sample report."});
   assert.deepEqual(events, [["widget.chat", {text:"Where should I start?", reply:"Open the sample report.", source:"widget"}]]);
   assert.equal(calls.length, 1);
+  assert.match(calls[0].messages[0].content, /New customer access is closed/);
   assert.deepEqual(calls[0].messages.at(-1), {role:"user", content:"Where should I start?"});
 });
 

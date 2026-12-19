@@ -88,7 +88,7 @@ class WorkersAIClient:
             f"{self._settings.cloudflare_api_url.rstrip('/')}/agent/generate",
             headers={"authorization": f"Bearer {self._settings.cloudflare_api_token}"},
             json={
-                "system": system_prompt or "You are an agent inside an autonomous AI company.",
+                "system": system_prompt or "You assist the Lazynext team. Distinguish suggestions from verified results and leave decisions to the reviewer.",
                 "prompt": prompt,
                 "max_tokens": min(max_tokens, 2048),
             },

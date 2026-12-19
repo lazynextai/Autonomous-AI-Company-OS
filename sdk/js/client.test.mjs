@@ -112,3 +112,9 @@ test("searchKnowledge rejects an envelope with no results list", async () => {
     await srv.close();
   }
 });
+
+test("the hosted waiting list refuses an address before any network call", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", () => assert.fail("no request allowed"));
+  await assert.rejects(new Lazynext().joinWaitlist("test@example.invalid"), /waiting list is closed/);
+  assert.equal(mock.mock.callCount(), 0);
+});

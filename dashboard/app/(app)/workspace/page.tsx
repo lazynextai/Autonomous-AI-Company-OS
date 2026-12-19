@@ -114,6 +114,9 @@ export default function WorkspacePage() {
           </p>
         )}
         <p className="text-sm">
+          <a className="text-accentSoft underline" href="https://lazynext.com/replay">
+            Try eight repair decisions with invented records
+          </a>{" · "}
           <a className="text-accentSoft underline" href="https://lazynext.com/pilot">
             Preview the public planning checklist
           </a>

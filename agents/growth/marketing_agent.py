@@ -5,6 +5,7 @@ import time
 import uuid
 
 from agents.base_agent import BaseAgent, TaskResult
+from core.config import get_settings
 from core.messaging.channels import Channels
 from core.messaging.schemas import ReportMessage, TaskMessage
 
@@ -59,6 +60,8 @@ class MarketingAgent(BaseAgent):
         await asyncio.sleep(3)
 
     async def _run_growth_experiment_cycle(self) -> None:
+        if not get_settings().allow_automatic_social_posts:
+            return
         brain = await self.company_brain.get()
         prompt = f"""Create one high-leverage growth experiment for this product.
 Product: {brain.product_name or "Undefined"}
@@ -90,7 +93,9 @@ Return plain text with:
 
     async def _post_to_connected_socials(self, plan: str) -> None:
         """Publish the experiment to any connected social connectors — inert
-        until a conn:* credential exists (Settings → Connector library)."""
+        until both the operator setting and the connector are available."""
+        if not get_settings().allow_automatic_social_posts:
+            return
         try:
             from core.tools import call_connector, connector_status
             status = await connector_status()

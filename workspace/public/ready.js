@@ -79,6 +79,7 @@ export function preparation(state) {
         <section class="panel stack">
           <h2>What a customer would see</h2>
           <p>The customer sees their own request, scope, progress and reviewed handover. Internal notes, costs and drafts stay with the team.</p>
+          <a href="https://lazynext.com/replay" rel="noopener noreferrer" target="_blank">Try eight repair decisions</a>
           <a href="https://lazynext.com/sample" rel="noopener noreferrer" target="_blank">Read the sample handover</a>
         </section>
       </div>
@@ -127,6 +128,7 @@ export function worksheet(action) {
       "• Who owns the site and can authorize testing? Who will review the result?",
       "• Which private version, exact forms, expected reply and test list are covered?",
       "• What are the dates, time zone, submission limit and agreed fee, if any?",
+      "• Can the observer find two distinct records per form in the same reading?",
       "• Who can stop the check and handle a missing or duplicate record?",
       "• How will access end, test records be erased and deletion be confirmed?",
       "• Who is responsible for the final decision and any follow-up?",

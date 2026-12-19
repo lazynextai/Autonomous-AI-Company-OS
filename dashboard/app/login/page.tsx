@@ -123,11 +123,11 @@ export default function LoginPage() {
             {busy ? "Signing in…" : "Sign in"}
           </button>
           <p className="text-center text-xs text-muted">
-            New here? <a href="/signup" className="text-accentSoft">Create an account</a>
+            New accounts are closed. <a href="https://lazynext.com/replay" className="text-accentSoft underline">Try a sample review</a>
           </p>
         </form>
         <p className="text-center text-xs text-muted mt-6">
-          The autonomous AI company ·{" "}
+          Agency reviews and operations ·{" "}
           <a href="https://lazynext.com" className="text-accentSoft">
             lazynext.com
           </a>

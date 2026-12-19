@@ -1,7 +1,7 @@
 {
-  "name": "Lazynext - The Autonomous AI Company OS",
+  "name": "Lazynext owner dashboard",
   "short_name": "Lazynext",
-  "description": "Founder control panel for the autonomous AI company",
+  "description": "Manage signup reviews, private handovers and company operations.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

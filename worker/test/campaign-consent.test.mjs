@@ -100,22 +100,9 @@ test("send loop passes the persisted consent_basis to the footer", () => {
   assert.match(src, /consent_basis: consentBasis/); // echoed in the send response
 });
 
-test("a request for information does not grant a marketing subscription", async () => {
-  const { loadModule } = await import("./helpers/lift.mjs");
-  const { enrollLead } = loadModule("services.ts", {}, ["enrollLead"]);
-  const writes = [];
-  const env = {
-    EPHEMERAL: { get: async () => null },
-    DB: { prepare(sql) { return { bind(...params) { return { run() { writes.push({ sql, params }); } }; } }; } },
-  };
-  const result = await enrollLead(env, "TEST@example.invalid", "form");
-  assert.deepEqual(result, { ok: true, brevo: false, seq_sent: false });
-  assert.equal(writes.length, 1);
-  assert.match(writes[0].sql, /^INSERT OR IGNORE INTO waitlist/);
-  assert.deepEqual(writes[0].params, ["test@example.invalid", "form"]);
-  env.EPHEMERAL.get = async () => "1";
-  assert.equal((await enrollLead(env, "suppressed@example.invalid")).suppressed, true);
-  assert.equal(writes.length, 1);
+test("the closed list cannot record an address or start a campaign", () => {
+  assert.doesNotMatch(src, /INSERT(?: OR IGNORE)? INTO waitlist|function enrollLead/i);
+  assert.doesNotMatch(indexSrc, /enrollLead/);
   assert.doesNotMatch(indexSrc, /advanceLeadSequence|trial:reminder/);
   const publicApi = readFileSync(new URL("../src/public_api.ts", import.meta.url), "utf8");
   assert.doesNotMatch(publicApi, /enrollLead|brevoSend/);

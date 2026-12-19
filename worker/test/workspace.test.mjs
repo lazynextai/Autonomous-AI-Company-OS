@@ -482,6 +482,7 @@ for (const pilot of [false, true])
       await action(owner, "submit", {}, 409);
       await wait(pilot ? 5100 : 1050);
       await send("receiver", "receipts", revision++, {
+        policy: "pair/1",
         run,
         probes: probes.map((p, i) => ({
           width: p.width,

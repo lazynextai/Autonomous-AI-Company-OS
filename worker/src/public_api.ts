@@ -188,26 +188,9 @@ export async function handlePublicApi(
     return json({ ok: true, service: "lazynext-api", version: "1.0.0" });
   }
 
-  // A waitlist record grants no contact-list or marketing permission.
+  // Stale forms may still submit here. Never parse or save an address.
   if (req.method === "POST" && path === "/api/v1/waitlist") {
-    try {
-      const b = (await req.json()) as { email?: string };
-      const email = (b.email ?? "").trim().toLowerCase();
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
-        return json({ error: "valid email required" }, 400);
-      const ip = req.headers.get("cf-connecting-ip") ?? "anon";
-      const day = Math.floor(Date.now() / 86_400_000);
-      const rlKey = `rl:waitlist:${ip}:${day}`;
-      const used = parseInt((await env.EPHEMERAL.get(rlKey)) ?? "0", 10);
-      if (used >= 5) return json({ error: "rate limit exceeded" }, 429);
-      await env.EPHEMERAL.put(rlKey, String(used + 1), { expirationTtl: 172_800 });
-      await env.DB.prepare(
-        "INSERT OR IGNORE INTO waitlist (email, source) VALUES (?, ?)",
-      ).bind(email, "landing").run();
-      return json({ ok: true, seq_sent: false });
-    } catch (e) {
-      return json({ error: e instanceof Error ? e.message : String(e) }, 500);
-    }
+    return json({ error: "The waiting list is closed. No address was saved." }, 410);
   }
 
   if (path === "/api/v1/openapi.json") return json(OPENAPI_SPEC);
