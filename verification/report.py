@@ -10,7 +10,8 @@ import secrets
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import PROTOCOL, WIDTHS
+from . import DISPLAY_WIDTHS, PROTOCOL, RUNNER_VERSION, STABLE_MS, WIDTHS
+from .intake import identifier
 from .transport import Client, Stopped, checksum, code
 
 ORDER = (
@@ -38,6 +39,17 @@ ACTORS = {
 }
 
 
+def current_display(reading: dict) -> bool:
+    """A layout sample is separate from an approved submission."""
+    return (
+        reading.get("stableMs") == STABLE_MS
+        and type(reading.get("elapsedMs")) is int
+        and reading["elapsedMs"] >= STABLE_MS
+        and reading.get("displayWidths") == list(DISPLAY_WIDTHS)
+        and "reviewWidth" not in reading
+    )
+
+
 def verify_positive(t: dict) -> None:
     """Check the actual conditions in a snapshot, beyond the event checksum."""
     run, spec = t["run"], t["spec"]
@@ -51,6 +63,18 @@ def verify_positive(t: dict) -> None:
     ):
         raise ValueError
     readings = run["probes"]
+    version = run["tool"]["runner"]
+    if version not in ("1.0.0", "1.1.0", RUNNER_VERSION):
+        raise ValueError
+    if version == RUNNER_VERSION and spec["mode"] == "pilot":
+        safety = run["readiness"]
+        if not (
+            re.fullmatch("[a-f0-9]{64}", safety["planDigest"])
+            and all(identifier(safety[k]) for k in ("owner", "incidentOwner", "safetyRef", "erasureRef"))
+            and safety["owner"].casefold() != spec["reviewer"].casefold()
+            and all(safety[k] is True for k in ("clearance", "isolation", "cleanup"))
+        ):
+            raise ValueError
     if [p["width"] for p in readings] != list(WIDTHS):
         raise ValueError
     for p in readings:
@@ -70,6 +94,10 @@ def verify_positive(t: dict) -> None:
             and re.fullmatch("[a-f0-9]{64}", r["digest"])
         ):
             raise ValueError
+        if version == RUNNER_VERSION and (
+            not current_display(b) or run["reportedAt"] - p["armedAt"] < STABLE_MS
+        ):
+            raise ValueError
         control = checksum(
             [
                 run["tool"]["runner"],
@@ -80,6 +108,7 @@ def verify_positive(t: dict) -> None:
                 spec["button"],
                 spec["confirmation"],
                 "/_lazynext/submit/" + spec["form"],
+                *([STABLE_MS, list(DISPLAY_WIDTHS)] if version == RUNNER_VERSION else []),
             ]
         )
         if not secrets.compare_digest(control, b["fingerprint"]):
@@ -90,6 +119,8 @@ def verify_positive(t: dict) -> None:
         raise ValueError
     if t["status"] == "accepted":
         d = t["review"]
+        if version == RUNNER_VERSION and spec["mode"] == "pilot" and d.get("visualReview") is not True:
+            raise ValueError
         if not (
             d["accepted"] is True
             and d["reference"]
@@ -190,6 +221,7 @@ def decision(
     revision: int,
     reviewer: str,
     reference: str,
+    visual_review: bool = False,
 ) -> dict:
     if action not in {"accept", "reject", "reopen"}:
         raise Stopped("Unknown decision.")
@@ -202,6 +234,12 @@ def decision(
     ):
         raise Stopped("The reviewed release, reviewer or decision state has changed.")
     data = {"reference": code(reference)}
+    if action == "accept" and client.mode == "pilot":
+        if visual_review is not True:
+            raise Stopped("Check this release’s visible form and reply before accepting.")
+        data["visualReview"] = True
+    elif visual_review:
+        raise Stopped("A visual approval is only for accepting a pilot.")
     if action != "reopen":
         data.update(run=run, reviewer=reviewer)
     return client.post(issue, revision, action, data)
@@ -218,7 +256,25 @@ def esc(value) -> str:
 
 
 def human(value: str) -> str:
-    return esc(value.replace("_", " ").capitalize())
+    labels = {
+        "unsupported_form": "Outside the email-only test",
+        "contrast_unknown": "Text needs a visual check",
+        "low_contrast": "Text is hard to read",
+        "confirmation_changed": "Conflicting reply",
+        "layout_review": "Check another screen size",
+        "outside_scope": "Outside the approved test",
+        "verified": "Ready for human review",
+    }
+    return esc(labels.get(value, value.replace("_", " ").capitalize()))
+
+
+def browser_summary(b: dict) -> str:
+    label = human(b.get("signal", "unobserved"))
+    if b.get("reviewWidth") in DISPLAY_WIDTHS:
+        return f'{label} · {esc(b["reviewWidth"])} px (display only)'
+    if b.get("signal") == "confirmed" and current_display(b):
+        return f"{label} · reply held for {STABLE_MS / 1000:g} s · display checked at 340, 768 and 1440 px"
+    return label
 
 
 def handover(document: dict, trusted_head: str | None = None) -> str:
@@ -251,10 +307,21 @@ def handover(document: dict, trusted_head: str | None = None) -> str:
             if r.get("digest"):
                 key = esc(r["digest"][:12])
             rows.append(
-                f'<tr><th scope="row">{p["width"]} px</th><td>{human(b.get("signal", "unobserved"))}</td>'
+                f'<tr><th scope="row">{p["width"]} px</th><td>{browser_summary(b)}</td>'
                 f"<td>{esc(count)}</td><td><code>{key}</code></td></tr>"
             )
         label = "First check" if n == 1 else f"Recheck {n - 1}"
+        notice = ""
+        if tool.get("runner") in {"1.0.0", "1.1.0"}:
+            notice = "<p>Historical check. The extra screen sizes, text contrast and stable reply were not verified.</p>"
+        elif attempt.get("review", {}).get("visualReview"):
+            notice = f'<p>Reviewer confirmed the visible form and reply on {stamp(attempt["review"]["at"])}.</p>'
+        if run.get("readiness"):
+            ready = run["readiness"]
+            notice += (f'<p>Delivery owner {esc(ready["owner"])} · Safety record {esc(ready["safetyRef"])} · '
+                       f'Deletion plan {esc(ready["erasureRef"])}. Confirm removal separately.</p>')
+        if attempt["status"] == "accepted":
+            notice += f'<p>Review for reopened issues on {stamp(attempt["review"]["at"] + 14 * 86400000)}. Respect the original deletion date.</p>'
         blocks.append(f"""<section><p class="eyebrow">{label} · {esc(run["release"])}</p>
           <h2>{human(attempt["status"])} <span>· {human(attempt["reason"])}</span></h2>
           <div tabindex="0" role="region" aria-label="Observations for check {n}"><table>
@@ -263,7 +330,7 @@ def handover(document: dict, trusted_head: str | None = None) -> str:
           <p>Release permission <b>{esc(run["permission"])}</b> · {stamp(run.get("authorizedAt"))} to {stamp(run.get("expiresAt"))}</p>
           <p>Browser report {stamp(run.get("reportedAt"))} · Inbox observation {stamp(run.get("observedAt"))}</p>
           <p>{esc(tool.get("browser", "No browser result"))} · Runner {esc(tool.get("runner", "unknown"))}
-          · {spec["windowSeconds"]} s observation window</p></section>""")
+          · {spec["windowSeconds"]} s observation window</p>{notice}</section>""")
     stamp_label = "Synthetic walkthrough" if synthetic else "Private review copy"
     note = (
         "All checks, records, repair references and reviewer decisions here are simulated. No customer or payment was involved."
@@ -297,7 +364,9 @@ Draft repair <b>{esc(repair.get("reference", "None"))}</b></p></section>
 {"".join(blocks) or "<p>No submitted check yet.</p>"}
 <section><h2>What still needs review</h2><p>Confirm the change with the release owner. Check related journeys, assistive technology,
 messages and any processing after the observation window. A receipt hash identifies the observed set of test records.
-This check covers one path, one browser engine and two widths. It cannot establish accessibility conformance,
+This check covers one path, one browser engine and keyboard submissions at 390 and 1280 px. Additional display samples
+use the loaded page without submitting. Physical phones, other browsers, later errors and notification delivery need separate checks.
+It cannot establish accessibility conformance,
 production delivery, a sale or conversion.</p><p>Stop on any unexplained external effect. Reconcile the original test
 record before trying again. Only a designated reviewer can sign off.</p></section>
 <footer><p>Captured {stamp(when)} · Delete by {stamp(last["retainUntil"])}</p>

@@ -33,8 +33,8 @@ function Start({ configured, add }: { configured: boolean; add: () => void }) {
     <ol className="space-y-5 text-sm">
       {[
         ["Agree on the test", "Pin one preview, test inbox, reviewer and release. Choose when evidence should expire."],
-        ["Follow the submission", "Use a keyboard at two widths. Check the destination independently for exactly one record per width."],
-        ["Hand over the evidence", "Resolve missing or duplicate records. Only the designated reviewer can accept a verified change."],
+        ["Follow the submission", "Use a keyboard at two widths, inspect three more without submitting and watch the reply for 2.5 seconds. Check for one test record per submission."],
+        ["Hand over the evidence", "Resolve missing or duplicate records. The designated reviewer checks the visible form and reply before accepting this version."],
       ].map(([title, hint], i) => <li key={title} className="flex gap-3">
         <span className="w-6 h-6 rounded-full shrink-0 bg-accentBg text-accentSoft text-xs font-semibold grid place-items-center">{i + 1}</span>
         <div><h3 className="font-semibold mb-1">{title}</h3><p className="opacity-80">{hint}</p></div>
@@ -57,6 +57,7 @@ export default function DeliveryPage() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [removal, setRemoval] = useState("");
   const generation = useRef(0);
   const section = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
@@ -115,8 +116,17 @@ export default function DeliveryPage() {
     setError("");
     try {
       const erase = action === "erase";
-      await api("", erase ? { id, revision, action, confirm: data.confirm }
+      const response = await api<Record<string, unknown>>("", erase ? { id, revision, action, confirm: data.confirm }
         : { id, revision, action, data, operation: crypto.randomUUID() });
+      if (erase) {
+        const { protocol, revokedHead, deletedEvents, remaining, checkedAt } = response;
+        if (protocol !== "control-erasure/1" || revokedHead !== item?.digest ||
+            deletedEvents !== revision || remaining !== 0 || !Number.isSafeInteger(checkedAt)) {
+          await refresh(undefined, [""]);
+          throw new Error("Deletion could not be confirmed. Reconcile the saved reference before trying again.");
+        }
+        setRemoval(JSON.stringify({ protocol, revokedHead, deletedEvents, remaining, checkedAt }, null, 2));
+      } else setRemoval("");
       setCreating(false);
       await refresh(erase ? undefined : id, action === "propose" || erase ? [""] : cursors);
       setNote(erase ? "The active evidence for " + id + " was deleted." : "Recorded " + action + " for " + id + ".");
@@ -154,6 +164,12 @@ export default function DeliveryPage() {
     </Card>}
     {error && <p role="alert" className="text-sm rounded-xl p-4 bg-warnBg">{error}</p>}
     <p role="status" className={note ? "text-sm" : "sr-only"}>{busy ? "Loading release checks…" : note}</p>
+    {removal && <Card className="space-y-2 text-sm">
+      <h2 className="font-semibold">Active evidence removed</h2>
+      <p>The remaining count was zero. Save this record privately before the next change. The test list, exports, backups and access still need separate checks.</p>
+      <a className={secondary} download="control-erasure.json"
+        href={"data:application/json;charset=utf-8," + encodeURIComponent(removal)}>Save deletion record</a>
+    </Card>}
     {!board && !busy && <Card className="max-w-2xl"><Start configured={false} add={add} /></Card>}
     {board && scope && <div className="grid xl:grid-cols-[minmax(270px,1fr)_minmax(0,2.15fr)] items-start gap-5">
       <Card className="min-w-0">

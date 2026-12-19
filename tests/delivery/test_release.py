@@ -92,6 +92,24 @@ def test_no_partial_drafts_or_quiet_scope_reduction():
     assert closed["status"] == "clarify"
 
 
+@pytest.mark.parametrize("count", [1, 2, 3])
+def test_scope_matches_exact_form_count_and_checked_safety_references(count):
+    data = request(PREVIEW, "V1")
+    data["journeys"] = data["journeys"][:count]
+    data["budget"]["runSlots"] = count
+    data.update(mode="pilot", origin="https://preview.example.org", windowSeconds=30)
+    assert compile_issue(data)["status"] == "clarify"
+    data.update(safetyRef="safe1", erasureRef="erase1")
+    plan = compile_issue(data)["plan"]
+    assert plan["maxSubmissions"] == count * 2
+    assert plan["displayOnly"] == [340, 768, 1440] and plan["confirmationMs"] == 2500
+    assert len(plan["checks"]) == count and plan["authority"]["erasureRef"] == "erase1"
+    assert compile_issue(data | {"owner": data["reviewer"].upper()})["status"] == "clarify"
+    if count > 1:
+        data["journeys"].pop()
+        assert compile_issue(data)["status"] == "clarify"
+
+
 def test_stage_cannot_authorize_a_new_or_foreign_issue():
     package = compile_issue(request(PREVIEW, "V1"))
     plan = package["plan"]

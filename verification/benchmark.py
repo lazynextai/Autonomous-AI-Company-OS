@@ -15,7 +15,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import PROTOCOL, RUNNER_VERSION, WIDTHS
+from . import DISPLAY_WIDTHS, PROTOCOL, RUNNER_VERSION, STABLE_MS, WIDTHS
 from .browser import launch, run_browser
 from .fixtures import ROOT, fixture, page_html
 from .receipts import observe
@@ -77,7 +77,8 @@ def rules(checks, axe, static):
     )
     violations = any(a["violations"] for a in axe.values())
     discovery = any(
-        p["browser"]["signal"] in ("unavailable", "outside_scope", "version_mismatch", "visibility_unknown")
+        p["browser"]["signal"] in ("unavailable", "outside_scope", "version_mismatch", "visibility_unknown",
+                                    "contrast_unknown", "unsupported_form", "layout_review")
         for p in checks
     )
     simple = (
@@ -301,6 +302,11 @@ def public_snapshot(result: dict, revision: str) -> dict:
             and type(scan["scoreDropped"]) is bool
         )
         require([c["width"] for c in row["checks"]] == list(WIDTHS))
+        for check in row["checks"]:
+            if check["result"] == "layout_review":
+                require(type(check.get("reviewWidth")) is int and check["reviewWidth"] in DISPLAY_WIDTHS)
+            else:
+                require("reviewWidth" not in check)
         axe = {}
         for width in WIDTHS:
             obs = row["axe"].get(width) or row["axe"].get(str(width))
@@ -324,7 +330,8 @@ def public_snapshot(result: dict, revision: str) -> dict:
                 },
                 "axe": axe,
                 "checks": [
-                    {"width": c["width"], "result": identifier(c["result"])}
+                    {"width": c["width"], "result": identifier(c["result"]),
+                     **({"reviewWidth": c["reviewWidth"]} if "reviewWidth" in c else {})}
                     for c in row["checks"]
                 ],
             }
@@ -346,6 +353,8 @@ def public_snapshot(result: dict, revision: str) -> dict:
             )
         },
         "checker_revision": revision,
+        "display_only_widths": list(DISPLAY_WIDTHS),
+        "confirmation_ms": STABLE_MS,
         "repeats": 3,
         "counts_per_run": {name: measures(first, name) for name in PUBLIC_METHODS},
         "timing": {

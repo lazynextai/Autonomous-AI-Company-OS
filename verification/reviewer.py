@@ -11,8 +11,8 @@ import re
 import secrets
 from pathlib import Path
 
-from . import PROTOCOL, WIDTHS
-from .report import STYLE, decision, esc, human, private_file, stamp
+from . import PROTOCOL, RUNNER_VERSION, WIDTHS
+from .report import STYLE, browser_summary, current_display, decision, esc, human, private_file, stamp
 from .transport import Client, Stopped, code, token
 
 DRAFT = "review-draft/1"
@@ -51,6 +51,15 @@ SCRIPT = """(() => {
       return;
     }
     const draft = {...JSON.parse(button.dataset.review), action: choice.value, reference: ref.value};
+    if (draft.mode === "pilot" && choice.value === "accept") {
+      const visual = document.getElementById("visual");
+      if (!visual?.checked) {
+        result.textContent = "Check the visible form and reply on this release before accepting.";
+        visual?.focus();
+        return;
+      }
+      draft.visualReview = true;
+    }
     const url = URL.createObjectURL(new Blob([JSON.stringify(draft, null, 2)], {type: "application/json"}));
     const link = document.createElement("a");
     link.href = url;
@@ -94,6 +103,11 @@ def options(review: dict):
     if not choices:
         return ()
     probes = review.get("probes") or []
+    if review["status"] == "verified" and (
+        review.get("tool", {}).get("runner") != RUNNER_VERSION or
+        not all(current_display(p.get("browser", {})) for p in probes)
+    ):
+        raise Stopped("Request a new display and reply check before accepting.")
     if (
         [p["width"] for p in probes] != list(WIDTHS)
         or not review.get("observedAt")
@@ -145,7 +159,7 @@ def sheet(review: dict) -> str:
             count += " · Previous evidence changed"
         panels.append(
             f'<tr><th scope="row">{p["width"]} px</th><td>{esc(name)}</td>'
-            f"<td>{human(observed.get('signal', 'pending'))}</td><td>{esc(count)}</td></tr>"
+            f"<td>{browser_summary(observed)}</td><td>{esc(count)}</td></tr>"
         )
     table = (
         (
@@ -169,8 +183,13 @@ def sheet(review: dict) -> str:
             if sample
             else "Only the named reviewer can record a decision using a separate credential and the current evidence digest."
         )
+        visual = ""
+        if not sample and review["status"] == "verified":
+            visual = ('<label><input type="checkbox" id="visual">To accept, I checked the visible label, '
+                      'typed text, button and reply on this exact version using approved evidence. '
+                      'I found no conflicting message.</label>')
         action = f"""<p>{warning} Keep the draft private and delete it by the agreed date.</p>
-<fieldset><legend>Choose one response</legend>{radios}</fieldset>
+<fieldset><legend>Choose one response</legend>{radios}</fieldset>{visual}
 <label for="reference">Decision reference</label>
 <input id="reference" type="text" autocomplete="off" maxlength="63" spellcheck="false" aria-describedby="hint">
 <p id="hint">Use a separate record ID such as <code>decision-18</code>. Leave out personal details and secrets.</p>
@@ -197,7 +216,8 @@ def sheet(review: dict) -> str:
 <p>Tab to {esc(" or ".join(scope["labels"]))}, enter a synthetic address, then use Enter on {esc(scope["button"])}.
 Look for “{esc(scope["confirmation"])}” and one matching record per width in <b>{esc(scope["destination"])}</b>.</p>
 {table}<p>Browser result {stamp(review.get("reportedAt"))} · Inbox result {stamp(review.get("observedAt"))} · Observation window {scope["windowSeconds"]} s.</p>
-<p>Run permission ends {stamp(review.get("expiresAt"))}. Check the current version before acting.</p></section>
+<p>Only 390 and 1280 px allow a submission. Extra display samples use the same page. Real phones, other browsers, later changes and email delivery need separate checks.</p>
+<p>Run permission ends {stamp(review.get("expiresAt"))}. Check the current version before acting. Do not submit again to make your decision.</p></section>
 <section><h2>Your decision</h2>
 <p>Review any later events, assistive technology findings and other required paths. A decision covers this test only. It cannot deploy a release, authorize a payment or establish compliance.</p>
 {action}</section><footer>Evidence digest <code>{esc(review["digest"])}</code>
@@ -234,8 +254,14 @@ def record(
             "The independent digest, reviewer, space or intended decision differs."
         )
     current = client.get("review", code(draft.get("issue")))
+    visual = client.mode == "pilot" and confirm == "accept"
+    if visual and draft.get("visualReview") is not True:
+        raise Stopped("Visual review is required before pilot acceptance.")
+    expected = identity(current) | {"action": confirm, "reference": reference}
+    if visual:
+        expected["visualReview"] = True
     if (
-        draft != identity(current) | {"action": confirm, "reference": reference}
+        draft != expected
         or not secrets.compare_digest(current["digest"], head)
         or confirm not in dict(options(current))
     ):
@@ -248,6 +274,7 @@ def record(
         revision=current["revision"],
         reviewer=reviewer,
         reference=reference,
+        visual_review=visual,
     )
 
 

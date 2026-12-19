@@ -23,7 +23,10 @@ Record the exact privately approved preview origin, independent release identifi
 | Regression path 1 | | | One matching test record per width | |
 | Regression path 2 | | | One matching test record per width | |
 
-Use the three-path release tool only for a complete three-path review. For one or two forms use the [single-ticket workflow](README.md) independently for each. Never add a fictitious regression path to fill a slot.
+The [release tool](release.md) accepts one to three forms. Leave out unused regression paths and reserve one slot per approved form. Each slot covers up to two test submissions at 390 and 1280 px. Confirm separate display samples at 340, 768 and 1440 px and the 2.5-second reply check. A person must verify visibility before sign-off. This is independent of the destination observation window.
+
+- [ ] The person responsible for privacy and source ownership has confirmed that any unresolved response or rights issue has been addressed for this work.
+- [ ] The release owner and reviewer are distinct. The safety review and deletion plan each have a private record. A follow-up 14 days after acceptance can be completed using a minimal reference even if the detailed files must be deleted earlier.
 
 - [ ] Exact preview build verified independently. The preview uses the intended handler, accepts only synthetic input, supplies the required release headers and sends to one approved test destination.
 - [ ] The agency tested isolation. Real contacts, mail, analytics events, downstream campaigns, payments, customer credentials, production records and unrelated private resources are inaccessible to the test.

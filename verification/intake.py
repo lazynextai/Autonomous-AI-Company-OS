@@ -9,7 +9,7 @@ import unicodedata
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import WIDTHS
+from . import DISPLAY_WIDTHS, RUNNER_VERSION, STABLE_MS, WIDTHS
 from .transport import Stopped, origin
 
 CODES = (
@@ -37,6 +37,8 @@ FIELDS = {
     "maxRuns",
     "budget",
     "journeys",
+    "safetyRef",
+    "erasureRef",
     *CODES,
 }
 JOURNEY = {
@@ -172,8 +174,14 @@ def compile_issue(data: dict, *, now=None, reviewing=False) -> dict:
     )
     for k in CODES:
         ask(identifier(data.get(k)), "Supply the agreed reference for " + k + ".")
+    if data.get("mode") == "pilot":
+        for key in ("safetyRef", "erasureRef"):
+            ask(identifier(data.get(key)), "Record an independent reference for " + key + ".")
+    else:
+        ask(not any(k in data for k in ("safetyRef", "erasureRef")),
+            "Keep client approval and deletion records out of synthetic rehearsals.")
     ask(
-        data.get("owner") != data.get("reviewer"),
+        str(data.get("owner")).casefold() != str(data.get("reviewer")).casefold(),
         "Who can review independently of the delivery owner?",
     )
     ask(
@@ -222,26 +230,27 @@ def compile_issue(data: dict, *, now=None, reviewing=False) -> dict:
         "Limit each pilot journey to one or two runs.",
     )
     budget = data.get("budget")
+    paths = data.get("journeys")
     ask(
         isinstance(budget, dict)
         and set(budget) == {"runSlots", "humanMinutes", "directCents"}
-        and number(budget.get("runSlots"), 3, 3)
+        and number(budget.get("runSlots"), 1, 3)
+        and isinstance(paths, list) and budget["runSlots"] == len(paths)
         and number(budget.get("humanMinutes"), 1, 10080)
         and number(budget.get("directCents"), 0, 10000000),
-        "Reserve one run for each of three journeys. Set labor and non-labor limits before testing.",
+        "Reserve exactly one run per agreed form. Set labor and other cost limits before testing.",
     )
-    paths = data.get("journeys")
     if (
         not isinstance(paths, list)
-        or len(paths) != 3
+        or not 1 <= len(paths) <= 3
         or not all(isinstance(j, dict) for j in paths)
     ):
-        questions.append("Name one changed journey and two other critical paths.")
+        questions.append("Name the changed form and up to two other agreed forms.")
     else:
         ask(
             [j.get("role") for j in paths].count("changed") == 1
-            and [j.get("role") for j in paths].count("regression") == 2,
-            "Which journey changed and which two are regression checks?",
+            and [j.get("role") for j in paths].count("regression") == len(paths) - 1,
+            "Which one form changed and which other forms need rechecking?",
         )
         issues = set()
         controls = set()
@@ -285,8 +294,8 @@ def compile_issue(data: dict, *, now=None, reviewing=False) -> dict:
                 prefix + "What new confirmation should appear?",
             )
         ask(
-            len(issues) == 3 and len(controls) == 3,
-            "Use three different checks and three distinct path and form pairs.",
+            len(issues) == len(paths) and len(controls) == len(paths),
+            "Use different checks and distinct path and form pairs.",
         )
     if questions:
         return {"status": "clarify", "questions": questions}
@@ -327,7 +336,12 @@ def compile_issue(data: dict, *, now=None, reviewing=False) -> dict:
         "identity": data["identity"],
         "budget": budget,
         "widths": list(WIDTHS),
+        "displayOnly": list(DISPLAY_WIDTHS),
+        "confirmationMs": STABLE_MS,
+        "runner": RUNNER_VERSION,
         "checks": checks,
         "maxSubmissions": len(checks) * len(WIDTHS),
     }
+    if data["mode"] == "pilot":
+        proof["authority"].update(safetyRef=data["safetyRef"], erasureRef=data["erasureRef"])
     return {"status": "requires_human_review", "digest": digest(proof), "plan": proof}

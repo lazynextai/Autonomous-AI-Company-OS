@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
-from . import RUNNER_VERSION, WIDTHS
+from . import DISPLAY_WIDTHS, RUNNER_VERSION, STABLE_MS, WIDTHS
 from .transport import Client, Stopped, checksum, code, origin, request
 
 MAX_ASSETS = 12
@@ -71,33 +71,22 @@ def tab_to(page, target, deadline: float, *, before=None) -> bool:
 # Playwright's visibility test permits opacity zero and obscured controls.
 # Check the focused state, after keyboard scrolling. An uncertain hit test
 # cannot establish that a person perceived the intended control or status.
-_VISIBILITY = """(control, name) => {
-  const el = name === null ? control :
-    Array.from(control.labels || []).find(l => l.innerText.trim() === name &&
-      l.getClientRects().length && getComputedStyle(l).visibility === 'visible');
-  if (!el || !el.isConnected) return "hidden_control";
-  for (let parent = el; parent; parent = parent.parentElement) {
-    const style = getComputedStyle(parent);
-    if (style.opacity === "0" || style.display === "none" ||
-        style.contentVisibility === "hidden") return "hidden_control";
-  }
-  if (getComputedStyle(el).visibility !== "visible") return "hidden_control";
-  const rect = el.getBoundingClientRect();
-  if (rect.width <= 1 || rect.height <= 1) return "visibility_unknown";
-  for (const x of [.25, .5, .75]) {
-    for (const y of [.25, .5, .75]) {
-      const px = rect.left + x * rect.width, py = rect.top + y * rect.height;
-      if (px < 0 || py < 0 || px >= innerWidth || py >= innerHeight) continue;
-      const top = document.elementFromPoint(px, py);
-      if (top && el.contains(top)) return null;
-    }
-  }
-  return "visibility_unknown";
-}"""
+_VISIBILITY = Path(__file__).with_name("visual.js").read_text(encoding="utf-8")
 
 
-def visibility_issue(locator, *, label: str | None = None) -> str | None:
-    return locator.evaluate(_VISIBILITY, label)
+def visibility_issue(locator, *, label: str | None = None, expected: str | None = None) -> str | None:
+    return locator.evaluate(_VISIBILITY, {"label": label, "expected": expected})
+
+
+def supported_controls(form) -> str | None:
+    # Only the approved native pair may participate, even when a second field
+    # would be omitted from the serialized request (for example an unchecked box).
+    return form.evaluate("""form => {
+      const items = Array.from(form.elements).filter(e => !['FIELDSET', 'OUTPUT'].includes(e.tagName));
+      if (items.some(e => e.type === 'hidden')) return 'outside_scope';
+      return items.length === 2 && items.filter(e => e.type === 'email').length === 1 &&
+        items.filter(e => e.type === 'submit').length === 1 ? null : 'unsupported_form';
+    }""")
 
 
 class Probe:
@@ -105,7 +94,7 @@ class Probe:
         self.job, self.pair, self.mode, self.reserve = job, pair, mode, reserve
         self.address = pair["trace"] + "@lazynext.invalid"
         self.target = "/_lazynext/submit/" + job["form"]
-        self.loaded = self.pressed = self.sent = False
+        self.loaded = self.pressed = self.sent = self.display_only = False
         self.main_frame = None
         self.assets = 0
         self.blocked = None
@@ -135,7 +124,7 @@ class Probe:
             return route.abort()
         asset = ASSET.fullmatch(path) if req.method == "GET" and self.loaded else None
         try:
-            if self.blocked or not (is_doc or is_submit or asset):
+            if self.display_only or self.blocked or not (is_doc or is_submit or asset):
                 self.stop("outside_scope")
                 return route.abort()
             if time.monotonic() >= self.deadline:
@@ -183,6 +172,63 @@ class Probe:
             self.stop("unavailable")
             return route.abort()
 
+    def layouts(self, page, controls) -> str | None:
+        """Resize the same document without reloading, rearming or making requests."""
+        self.display_only = True
+        try:
+            for width in (*DISPLAY_WIDTHS, self.pair["width"]):
+                page.set_viewport_size({"width": width, "height": 844})
+                # Allow the layout to settle. This is a display sample, not a
+                # claim about all interactions or all physical devices.
+                page.wait_for_timeout(50)
+                if self.blocked:
+                    return self.blocked
+                if page.evaluate("window.innerWidth") != width:
+                    return "visibility_unknown"
+                for control, options in controls:
+                    if control.count() != 1 or not control.is_visible():
+                        problem = "hidden_control"
+                    else:
+                        control.evaluate("e => e.scrollIntoView({block:'center', behavior:'instant'})")
+                        problem = visibility_issue(control, **options)
+                    if problem:
+                        if width in DISPLAY_WIDTHS:
+                            self.details["reviewWidth"] = width
+                            return "layout_review"
+                        return problem
+            return self.blocked
+        finally:
+            self.display_only = False
+
+    def observe_confirmation(self, page, message) -> str:
+        """A matching first frame is insufficient. Detect late and transient reversals."""
+        expected = self.job["confirmation"]
+        observation = message.evaluate_handle(_VISIBILITY, {"watch": True, "expected": expected})
+        try:
+            end = time.monotonic() + STABLE_MS / 1000
+            while True:
+                if self.blocked:
+                    return self.blocked
+                if time.monotonic() >= self.deadline:
+                    return "unavailable"
+                issue = observation.evaluate("check => check(false)")
+                if issue:
+                    return "no_confirmation" if issue == "hidden_control" else issue
+                if time.monotonic() >= end:
+                    break
+                # Playwright keeps servicing the route and popup guards while waiting.
+                page.wait_for_timeout(80)
+            issue = self.layouts(page, [(message, {"expected": expected})])
+            if issue:
+                return issue
+            issue = observation.evaluate("check => check(true)")
+            if issue or page.url != self.job["origin"] + self.target or message.count() != 1:
+                return issue or "confirmation_changed"
+            self.details.update(stableMs=STABLE_MS, displayWidths=list(DISPLAY_WIDTHS))
+            return "confirmed"
+        finally:
+            observation.dispose()
+
     def interact(self, page, timeout_error) -> str:
         job = self.job
         self.main_frame = page.main_frame
@@ -222,6 +268,9 @@ class Probe:
             "el => el.type === 'submit' && !el.hasAttribute('formaction') && !el.hasAttribute('formtarget')"
         ):
             return "wrong_form"
+        unsupported = supported_controls(form)
+        if unsupported:
+            return unsupported
         if not field.is_editable():
             return "disabled"
         if not tab_to(page, field, self.deadline, before=button):
@@ -234,15 +283,24 @@ class Probe:
             return "disabled"
         if not tab_to(page, button, self.deadline, before=field):
             return "unreachable"
-        visibility = visibility_issue(button)
+        visibility = visibility_issue(button, expected=job["button"]) or visibility_issue(field)
         if visibility:
             return visibility
+        issue = self.layouts(page, [
+            (field, {"label": job["labels"][idx]}), (field, {}), (button, {"expected": job["button"]}),
+        ])
+        if issue:
+            return issue
+        # Never restore focus by script or silently refill a replaced field.
+        if (not button.evaluate("el => document.activeElement === el") or not button.is_enabled()
+                or field.input_value() != self.address or supported_controls(form)):
+            return "visibility_unknown"
         message = page.get_by_role("status").filter(has_text=re.compile(r"^\s*" + re.escape(job["confirmation"]) + r"\s*$"))
         if message.count() and message.first.is_visible():
             return "ambiguous"
         self.details.update(labelIndex=idx, fingerprint=checksum([
             RUNNER_VERSION, job["release"], self.pair["width"], job["form"], job["labels"][idx],
-            job["button"], job["confirmation"], self.target,
+            job["button"], job["confirmation"], self.target, STABLE_MS, list(DISPLAY_WIDTHS),
         ]))
         if self.blocked:
             return self.blocked
@@ -254,10 +312,7 @@ class Probe:
             return "no_confirmation"
         if (message.count() != 1 or not self.sent or page.url != job["origin"] + self.target):
             return "no_confirmation"
-        visibility = visibility_issue(message)
-        if visibility:
-            return "no_confirmation" if visibility == "hidden_control" else visibility
-        return "confirmed"
+        return self.observe_confirmation(page, message)
 
     def check(self, browser, capture_fixture=None) -> dict[str, Any]:
         from playwright.sync_api import Error
@@ -285,6 +340,11 @@ class Probe:
         elapsed = int((time.monotonic() - self.started) * 1000)
         if elapsed > MAX_SECONDS * 1000:
             self.stop("unavailable")
+        if self.blocked or signal != "confirmed":
+            self.details.pop("stableMs", None)
+            self.details.pop("displayWidths", None)
+        if self.blocked or signal != "layout_review":
+            self.details.pop("reviewWidth", None)
         return {**self.details, "elapsedMs": min(elapsed, 120000), "signal": self.blocked or signal}
 
 

@@ -8,6 +8,7 @@ import os
 import secrets
 from pathlib import Path
 
+from . import DISPLAY_WIDTHS, RUNNER_VERSION, STABLE_MS, WIDTHS
 from .intake import compile_issue, digest, from_markdown, now_ms, read_json
 from .report import STYLE, esc, human, private_file, stamp, verify
 from .transport import Client, Stopped, token
@@ -66,7 +67,19 @@ def assess(
     now = now_ms() if now is None else now
     if not secrets.compare_digest(digest(plan), plan_head):
         raise Stopped("The release digest changed.")
+    if not (
+        plan.get("runner") == RUNNER_VERSION
+        and plan.get("widths") == list(WIDTHS)
+        and plan.get("displayOnly") == list(DISPLAY_WIDTHS)
+        and plan.get("confirmationMs") == STABLE_MS
+        and 1 <= len(plan["checks"]) <= 3
+        and len(plan["checks"]) == plan["budget"]["runSlots"]
+        and plan["maxSubmissions"] == 2 * len(plan["checks"])
+    ):
+        raise Stopped("Confirm the current form count, screen sizes and observation time.")
     keys = {j["issue"] for j in plan["checks"]}
+    if len(keys) != len(plan["checks"]):
+        raise Stopped("Each approved form needs its own reference.")
     if not isinstance(heads, dict) or set(heads) - keys or set(documents) - keys:
         raise Stopped("Keep only the planned ticket references.")
     observations = []
@@ -84,6 +97,8 @@ def assess(
             "role": check["role"],
             "state": "pending",
             "reason": "missing_evidence",
+            "form": check["proposal"]["form"],
+            "expect": check["proposal"]["confirmation"],
         }
         observations.append(row)
         if issue not in documents or not heads.get(issue):
@@ -156,6 +171,21 @@ def assess(
             stops.append("Include the effort and costs for every attempt.")
         if last["status"] != "accepted":
             row.update(state=last["status"])
+            row["reviewWidths"] = sorted({
+                p["browser"]["reviewWidth"] for p in run.get("probes", [])
+                if p.get("browser", {}).get("reviewWidth") in DISPLAY_WIDTHS
+            })
+            continue
+        if plan["scope"]["mode"] == "pilot":
+            safety = run.get("readiness", {})
+            if safety.get("planDigest") != plan_head or any(
+                not safety.get(k) or safety[k] != plan["authority"].get(k)
+                for k in ("owner", "incidentOwner", "safetyRef", "erasureRef")
+            ):
+                row.update(reason="safety_record_differs")
+                continue
+        if run.get("tool", {}).get("runner") != RUNNER_VERSION:
+            row.update(reason="current_display_review_required")
             continue
         ref = last["review"]["reference"]
         if ref in reviews:
@@ -165,6 +195,7 @@ def assess(
             state="accepted",
             reason="signed_off",
             decision=ref,
+            followUpAt=last["review"]["at"] + 14 * 86400000,
             observedAt=run["observedAt"],
             widths=[p["width"] for p in run["probes"]],
         )
@@ -186,6 +217,13 @@ def assess(
                 "current_release_missing": "No matching run was registered for this build and window.",
                 "permission_outside_plan": "The run falls outside the approved window.",
                 "exact_match": "The designated reviewer has not signed off.",
+                "safety_record_differs": "Confirm the approved release plan, owner and deletion arrangements.",
+                "current_display_review_required": "Arrange a fresh approved review. Earlier display evidence is insufficient.",
+                "low_contrast": "Improve text contrast on the form or reply before retesting.",
+                "contrast_unknown": "A person needs to check readability against this background.",
+                "confirmation_changed": "Investigate the conflicting reply with the destination owner before retrying.",
+                "unsupported_form": "This form needs a different agreed test. Do not guess an answer or consent.",
+                "layout_review": "Inspect the display at " + ", ".join(map(str, case.get("reviewWidths", []))) + " px.",
             }.get(case["reason"], "Review the unresolved check before proceeding.")
             stops.append(case["id"] + " · " + explanation)
     if slots != len(plan["checks"]) or len(traces) != plan["maxSubmissions"]:
@@ -195,6 +233,10 @@ def assess(
         "result": "hold" if stops else "owner_review",
         "mode": plan["scope"]["mode"],
         "source": plan["source"],
+        "owner": plan["authority"]["owner"],
+        "reviewer": plan["scope"]["reviewer"],
+        "destination": plan["scope"]["destination"],
+        "windowSeconds": plan["scope"]["windowSeconds"],
         "release": plan["release"],
         "planDigest": plan_head,
         "asOf": now,
@@ -224,15 +266,19 @@ def render(result):
     )
     cards = []
     for case in result["checks"]:
+        follow = (f'<p>Check for a reopened issue on {stamp(case["followUpAt"])}. Keep the original deletion date.</p>'
+                  if case.get("followUpAt") else "")
         cards.append(f"""<section><p class="eyebrow">{human(case["role"])} · {esc(case["id"])}</p>
 <h2>{human(case["state"])} <span>· {human(case["reason"])}</span></h2>
+<p>Did {esc(case["form"])} show “{esc(case["expect"])}” and produce one record per try in {esc(result["destination"])}?</p>
+{follow}
 <p>Attempts in scope {case.get("attempts", "Unknown")} · Reviewer decision {esc(case.get("decision", "Pending"))}</p>
 <p>Revision {case.get("revision", "Unknown")} · Evidence <code>{esc(case.get("head", "Unknown"))}</code></p></section>""")
     reason = "".join("<li>" + esc(text) + "</li>" for text in result["stops"])
     next_steps = (
         f"<ul>{reason}</ul>"
         if reason
-        else "<p>Inspect all three records with the release owner. Check human feedback, remaining paths and any events after the observation window.</p>"
+        else "<p>Inspect every record with the release owner. Check human feedback, remaining paths and any events after the observation window.</p>"
     )
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -241,10 +287,11 @@ def render(result):
 <main><header><strong>Lazynext</strong><span>{kind}</span></header>
 <p class="eyebrow">{esc(result["source"])} · {esc(result["release"])}</p>
 <h1>{title}</h1><p class="lead">{note}</p>
+<p>Owner {esc(result["owner"])} · Reviewer {esc(result["reviewer"])} · Test list observation window {result["windowSeconds"]} s</p>
 <section class="tint"><h2>{result["accepted"]} of {result["required"]} checks accepted</h2>{next_steps}
 <p>No deployment, publication, payment or message was authorized by this report.</p></section>
 {"".join(cards)}
-<section><h2>Limits of this review</h2><p>Each accepted check covers a keyboard interaction at 390 and 1280 pixels, an observed confirmation and one matching test receipt per width. It does not determine accessibility conformance or live delivery.</p>
+<section><h2>Limits of this review</h2><p>Each accepted check covers a keyboard interaction at 390 and 1280 pixels, a confirmation observed for 2.5 seconds and one matching test receipt per width. The same page was checked visually at 340, 768 and 1440 pixels without further submissions. Other browsers, physical devices, later errors and email delivery remain untested. It does not determine accessibility conformance or live delivery.</p>
 <p>Recheck the current release and approval window before acting. A newer decision, unexpected effect or revoked permission invalidates this snapshot.</p></section>
 <footer><p>Captured {stamp(result["asOf"])} · Review window ends by {stamp(result["validUntil"])}</p>
 <p>Registered plan <code>{esc(result["planDigest"])}</code></p></footer></main></body></html>"""

@@ -116,7 +116,7 @@ async function route(req: Request, env: DeliveryEnv) {
     const b = await body(req);
     requireThat(b.confirm === id && Object.keys(b).length === 2, "Confirm the issue identifier.");
     const revision = integer(b.revision, 1, 501, "Revision");
-    return { deletedEvents: await erase(db, scope.space, id, revision) };
+    return erase(db, scope.space, id, revision);
   }
   if (area === "tickets" && req.method === "POST") {
     const command = await body(req);

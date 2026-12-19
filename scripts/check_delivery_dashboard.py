@@ -393,6 +393,11 @@ def run(images: Path | None = None):
         main.get_by_label("Type check-41 to confirm").fill("check-41")
         button("Erase permanently")
         wait("The active evidence for check-41 was deleted.")
+        with page.expect_download(timeout=4000) as saved:
+            main.get_by_role("link", name="Save deletion record").click()
+        removal = json.loads(saved.value.path().read_text())
+        assert removal["protocol"] == "control-erasure/1" and removal["remaining"] == 0
+        assert set(removal) == {"protocol", "revokedHead", "deletedEvents", "remaining", "checkedAt"}
         assert f.client("operator").get("board")["items"] == []
         assert f.site.observed_requests == 2
         # Exercise list, board and detail against a synthetic owner-only read.

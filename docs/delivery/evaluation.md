@@ -4,7 +4,7 @@ The current answer is limited. Checking the destination catches mistakes that a 
 
 ## Reproduce the local check
 
-Use the [local setup](../../README.md), including the worker dependencies. Provide the companion checkout at `products/accessibility-checker` or pass its actual absolute path. The copy used for the [published observations](../../marketing/public/benchmark.json) was `b3f13434844070e05f6af6abf9ef00a23198ce73`. The [case list](../../verification/cases.json) contains development fixtures with expected outcomes. [The adapter](../../worker/scripts/compare-markup.mjs) supplies HTML locally. No external websites, CRM, accounts or customers participate.
+Use the [local setup](../../README.md), including the worker dependencies. Provide the companion checkout at `products/accessibility-checker` or pass its actual absolute path. The copy used for the [published observations](../../marketing/public/benchmark.json) was `efd1f05a796c7efd3b4b544cadee08ef24f1fe85`. The [case list](../../verification/cases.json) contains development fixtures with expected outcomes. [The adapter](../../worker/scripts/compare-markup.mjs) supplies HTML locally. No external websites, CRM, accounts or customers participate.
 
 ```sh
 mkdir -p .delivery
@@ -18,20 +18,28 @@ Use fresh paths. Omit the companion and snapshot options for a private run witho
 
 ### Results from one repetition
 
-| Decision rule | Broken passed / 27 | Working blocked / 8 | Unknown / 45 | Unsupported passes / 10 |
+| Decision rule | Broken passed / 34 | Working blocked / 11 | Unknown / 60 | Unsupported passes / 15 |
 | --- | ---: | ---: | ---: | ---: |
-| Keyboard path and page confirmation | 4 | 0 | 8 | 2 |
-| Destination count alone | 2 | 0 | 2 | 2 |
-| No axe violation on static copies | 25 | 0 | 0 | 10 |
-| No substantial static score drop against the control | 26 | 0 | 0 | 10 |
-| Combined browser, axe and receipt rule | 0 | 0 | 10 | 0 |
-| Guarded journey | 0 | 0 | 10 | 0 |
+| Keyboard path and page confirmation | 4 | 0 | 15 | 2 |
+| Destination count alone | 6 | 0 | 2 | 2 |
+| No axe violation on static copies | 32 | 0 | 0 | 15 |
+| No substantial static score drop against the control | 33 | 0 | 0 | 15 |
+| Combined browser, axe and receipt rule | 0 | 0 | 17 | 0 |
+| Guarded journey | 0 | 0 | 15 | 0 |
 
-The 45 cases include 27 known failures, eight working examples, five unresolved observations and five outside the approved scope. Repeating each three times gave 135 attempts. The comparisons use **the same underlying observations**. They do not measure independently authored alternatives. Static tools measure other things. They cannot inspect a receipt from a saved HTML document. The decision being evaluated is whether to close a ticket solely because that check was clean.
+The 60 cases include 34 known failures, 11 working examples, nine unresolved examples and six outside the approved scope. Repeating each three times gave 180 attempts. No independent customer, blind reviewer or live site was involved. The counts do not estimate field accuracy.
 
-In the published run runner 1.1.0 used Chromium 159.0.8154.59 and axe-core 4.14.1 at widths 390 and 1280. The median guarded journey took 1,444 ms and the nearest-rank p90 was 1,589 ms over 135 attempts. This includes the synthetic observation delay and excludes process setup and static baselines. These timings do not measure host capacity, client response times, reviewer savings, uptime, unit cost or end-to-end release latency. A production observer has a different window. No separate withheld set was used.
+Runner 1.2.0 used Chromium 159.0.8154.108 and axe-core 4.14.1 at 390 and 1280 pixels. The median elapsed time across all attempts was 1,659 ms. The 90th percentile was 7,801 ms. Early stops can finish before the reply observation begins. These local times exclude startup, static baselines, permissions, onboarding and review.
+
+Both combined rules avoided false approvals on known failures. The checklist prioritizes any inconclusive layout over a definite failure on the other screen. Lazynext prioritizes the primary missing form. Only `mobile_hidden` and `desktop_hidden` differ. The checklist shares the improved browser observations. This is a rule comparison, with no evidence of superiority over an independent test suite.
 
 Inspect `silent_drop` beside `control`. Both show confirmation. One lacks the expected record. Inspect `no_confirmation` to see why a receipt alone is insufficient. Other cases include changed markup, renamed labels, wrong destinations, duplicate events, delayed evidence, data outside the allowed shape and release drift. The first decision for a delay stays uncertain. No submission is allowed on the five out-of-scope fixtures.
+
+### The December display and late error review
+
+In three repetitions of 12 additional discovery probes, the old runner passed all three unreadable text examples, a reply which failed at 1.8 s and three hidden layouts at other widths. The updated check held all seven on all three repeats. Three good examples passed and a missing test record was blocked. An extra required checkbox is unsupported. Two examples reuse the existing control and silent drop. The other ten now form part of the regression set along with five new variations.
+
+Submission sizes remain 390 and 1280. At 340, 768 and 1440 we sample the same loaded document only. These widths are outside the submission agreement and a problem there requires review. They do not establish device behavior or all responsive breakpoints. Each reply must stay visible for 2.5 seconds. There is no claim about later errors. The text estimate uses unrounded 4.5 and large-text 3.0 thresholds from [WCAG 2.2](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html). Unsupported paint, including complex images, needs human review. Language, focus indicators, color perception and usability require separate testing.
 
 ### A failure in our own verifier
 

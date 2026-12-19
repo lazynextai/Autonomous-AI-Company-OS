@@ -12,7 +12,7 @@ export type Board = {
 };
 export type Detail = Overview & {
   compatible: boolean; digest: string; now: number; reconcile: boolean;
-  checks: { width: number; result: string }[];
+  checks: { width: number; result: string; reviewWidth?: number }[];
   current: {
     spec: Scope & { path: string; form: string; labels: string[]; button: string; confirmation: string };
     run?: {
@@ -20,7 +20,7 @@ export type Detail = Overview & {
       resolvedBy?: string; startedAt?: number; reportedAt?: number; observeAfter?: number; observedAt?: number;
       tool?: { browser: string; runner: string };
       probes: {
-        width: number; browser?: { signal: string; elapsedMs: number };
+        width: number; browser?: { signal: string; elapsedMs: number; stableMs?: number; displayWidths?: number[]; reviewWidth?: number };
         receipt?: { available: boolean; matches: number; other: number; digest: string | null };
       }[];
     };
@@ -28,12 +28,17 @@ export type Detail = Overview & {
     firstFailure?: { release: string; reason: string };
     repair?: { reference: string; release: string };
     lastAccepted?: { reference: string; release: string; at: number };
-    review?: { reference: string; accepted: boolean; at: number };
+    review?: { reference: string; accepted: boolean; at: number; visualReview?: true };
   };
   events: { revision: number; at: number; action: string; actor: string; digest: string }[];
 };
 export type Command = (id: string, revision: number, action: string, data: Record<string, unknown>) => Promise<void>;
-export const words = (value: string) => value.replaceAll("_", " ");
+const signals: Record<string, string> = {
+  layout_review: "review the display", low_contrast: "hard-to-read text",
+  confirmation_changed: "conflicting reply", contrast_unknown: "readability uncertain",
+  unsupported_form: "outside the email-only test", outside_scope: "outside the approved test",
+};
+export const words = (value: string) => Object.hasOwn(signals, value) ? signals[value] : value.replaceAll("_", " ");
 export const date = (ms?: number) => !ms ? "Pending" : new Date(ms).toLocaleString(undefined, {
   month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
 });

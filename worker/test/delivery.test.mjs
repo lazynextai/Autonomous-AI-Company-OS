@@ -64,12 +64,19 @@ async function observed(p, id = "A") {
     await send("browser", { ...arm, revision, operation: randomUUID() }, 409);
   }
   const results = probes.map(({ trace, width }) => ({
-    trace, width, release: job.release, labelIndex: 0, elapsedMs: 444, signal: "confirmed", fingerprint:
-      createHash("sha256").update(JSON.stringify(["1.0.0", job.release, width, job.form, job.labels[0], job.button,
-        job.confirmation, "/_lazynext/submit/" + job.form])).digest("hex"),
+    trace, width, release: job.release, labelIndex: 0, elapsedMs: 3100, signal: "confirmed",
+    stableMs: 2500, displayWidths: [340, 768, 1440], fingerprint:
+      createHash("sha256").update(JSON.stringify(["1.2.0", job.release, width, job.form, job.labels[0], job.button,
+        job.confirmation, "/_lazynext/submit/" + job.form, 2500, [340, 768, 1440]])).digest("hex"),
   }));
-  const tool = { runner: "1.0.0", browser: "Chromium-151.0" };
+  const tool = { runner: "1.2.0", browser: "Chromium-151.0" };
   const sendPage = data => send("browser", cmd("browser", revision, { run, tool, probes: data }), 400);
+  await pause(2520);
+  for (const patch of [
+    { stableMs: 2499 }, { stableMs: undefined }, { elapsedMs: 5 }, { displayWidths: [340, 340, 1440] },
+    { displayWidths: undefined }, { reviewWidth: 768 },
+  ]) await sendPage([results[0], { ...results[1], ...patch }]);
+  await send("browser", cmd("browser", revision, { run, tool: { ...tool, runner: "1.1.0" }, probes: results }), 400);
   await sendPage([results[0]]);
   await sendPage([results[0], { ...results[1], release: "old" }]);
   await sendPage([results[0], { ...results[1], fingerprint: null }]);
@@ -211,7 +218,10 @@ test("pilot isolation, daily limit, revocation and scoped deletion", async t => 
   assert.equal((await read(a.request("operator", "board"))).runs24h, 1);
   await erase("B", 4, 400);
   await erase("A", 2, 409);
-  assert.equal((await erase("A", 4)).deletedEvents, 4);
+  const removed = await erase("A", 4);
+  assert.equal(removed.deletedEvents, 4);
+  assert.equal(removed.remaining, 0);
+  assert.ok(removed.checkedAt <= Date.now());
   assert.equal((await read(a.request("operator", "board"))).runs24h, 1);
   await second.send("browser", cmd("claim", 2, { run: second.run }), 409);
   await read(a.request("operator", "export/A"), 404);

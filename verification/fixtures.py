@@ -36,6 +36,7 @@ class Site:
     inbox_online: bool = True
     sink_key: str = field(default_factory=lambda: secrets.token_hex(32), repr=False)
     writer_key: str = field(default_factory=lambda: secrets.token_hex(32), repr=False)
+    eraser_key: str = field(default_factory=lambda: secrets.token_hex(32), repr=False)
     destination_url: str | None = None
     # Additional independent form identities for the three-journey walkthrough.
     preview_forms: dict[str, tuple[str, str]] = field(default_factory=dict)
@@ -84,12 +85,31 @@ def page_html(case: str, *, after=False) -> str:
         "covered_confirmation": 'main:after{content:"Loading";position:fixed;inset:0;background:white;z-index:50}' if after else "",
         "below_fold": "form{margin-top:1100px}",
         "compact_label": "label{display:inline}",
+        "theme_change": "input,button{border-radius:.75rem}label{font-weight:bold}button{background:#204b65}",
+        "button_colour": "button{background:white;color:white}",
+        "label_colour": "label{background:white;color:white}",
+        "input_colour": "input:valid{background:white;color:white}",
+        "confirmation_colour": "[role=status]{color:white;background:white}",
+        "thin_contact": "@media(min-width:600px) and (max-width:900px){form{display:none}}",
+        "small_phone": "@media(max-width:360px){button{display:none}}",
+        "desktop_menu": "@media(min-width:1400px){form{display:none}}",
+        "complex_button": "button{background:linear-gradient(to right,black,teal)}",
     }.get(case)
     if style:
         head = head.replace("</style>", style + "</style>")
+    if case == "new_header":
+        head += '<header><a href="#top">Back to top</a></header>'
     if after:
+        extra = {
+            "confirmation_delay": """<script>setTimeout(()=>{
+              document.querySelector('[role=status]').textContent='Unable to subscribe'},1800)</script>""",
+            "temporary_error": """<script>setTimeout(()=>{
+              const p=document.querySelector('[role=status]');
+              p.textContent='Failed'; p.textContent='Subscribed'},420)</script>""",
+            "alert_conflict": '<p role="alert">Delivery failed.</p>',
+        }.get(case, "")
         return (head + '<p role="status">' + ("Processing" if case == "no_confirmation" else "Subscribed")
-                + "</p></main></html>")
+                + "</p>" + extra + "</main></html>")
     if case == "missing_form":
         return head + "<p>Back soon.</p></main></html>"
     label = "Work email" if case in {"renamed", "redesign"} else "Email"
@@ -119,9 +139,13 @@ def page_html(case: str, *, after=False) -> str:
         field += '<label for="another">Email</label><input type="email" name="email" id="another">'
     if case == "extra_field":
         field += '<input type="hidden" name="real" value="unexpected">'
+    if case == "consent_field":
+        field += '<label><input required type="checkbox" name="optin">I agree</label>'
     submit = '<button type="submit"' + (' disabled' if case == "disabled" else '') + '>Subscribe</button>'
     if case == "ambiguous_button":
         submit += submit
+    if case == "nested_button":
+        submit = submit.replace("Subscribe", "<span>Subscribe</span>")
     if case == "button_removed":
         submit = ""
     if case == "wrong_order":
@@ -283,10 +307,10 @@ class Fixture:
 @contextmanager
 def fixture(scenario="control", limit=20, *, stored=False):
     with ExitStack() as resources:
-        site = Site(scenario=scenario)
+        site = Site(scenario=scenario, inbox_online=scenario != "inbox_offline")
         preview = resources.enter_context(server(site, "preview"))
         keys = {role: secrets.token_hex(32) for role in ("browser", "operator", "reviewer", "receiver")}
-        sink = {"reader": site.sink_key, "writer": site.writer_key} if stored else None
+        sink = {"reader": site.sink_key, "writer": site.writer_key, "eraser": site.eraser_key} if stored else None
         endpoints = resources.enter_context(worker(preview, keys, limit, sink))
         site.destination_url = endpoints.get("inbox")
         inbox = site.destination_url if stored else resources.enter_context(server(site, "inbox"))

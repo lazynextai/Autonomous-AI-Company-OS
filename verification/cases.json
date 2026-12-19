@@ -43,5 +43,20 @@
   ["covered_confirmation", "visibility", "unresolved", "unknown"],
   ["background_form", "visibility", "out_of_scope", "unknown"],
   ["below_fold", "visibility", "good", "verified"],
-  ["compact_label", "visibility", "good", "verified"]
+  ["compact_label", "visibility", "good", "verified"],
+  ["theme_change", "display", "good", "verified"],
+  ["new_header", "display", "good", "verified"],
+  ["button_colour", "display", "broken", "blocked"],
+  ["label_colour", "display", "broken", "blocked"],
+  ["confirmation_colour", "display", "broken", "blocked"],
+  ["thin_contact", "display", "unresolved", "unknown"],
+  ["small_phone", "display", "unresolved", "unknown"],
+  ["desktop_menu", "display", "unresolved", "unknown"],
+  ["confirmation_delay", "display", "broken", "blocked"],
+  ["consent_field", "display", "out_of_scope", "unknown"],
+  ["temporary_error", "display", "broken", "blocked"],
+  ["input_colour", "display", "broken", "blocked"],
+  ["complex_button", "display", "unresolved", "unknown"],
+  ["alert_conflict", "display", "broken", "blocked"],
+  ["nested_button", "display", "good", "verified"]
 ]

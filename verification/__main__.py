@@ -46,7 +46,7 @@ def run(args):
         return client.get("review", issue)
     if args.command == "decide":
         return decision(client, issue, args.action, run=args.run, revision=args.revision,
-                        reviewer=args.reviewer, reference=args.reference)
+                        reviewer=args.reviewer, reference=args.reference, visual_review=args.visual_review)
     if args.command == "export":
         document = client.get("export", issue)
         content = handover(document, args.head)
@@ -79,6 +79,8 @@ def main():
             cmd.add_argument("--no-wait", action="store_true")
         if name == "decide":
             cmd.add_argument("action", choices=["accept", "reject", "reopen"])
+            cmd.add_argument("--visual-review", action="store_true",
+                             help="For pilot acceptance only. Confirm you checked the visible form and reply on this build.")
             for arg in ("run", "reviewer", "reference"):
                 cmd.add_argument("--" + arg, required=True)
             cmd.add_argument("--revision", type=int, required=True)

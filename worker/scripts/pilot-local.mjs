@@ -12,7 +12,8 @@ try {
     if (runtime) break;
     const { origin, keys, limit, window, sink } = JSON.parse(line);
     if (sink)
-      destination = await inbox({ TEST_INBOX_READ_TOKEN: sink.reader, TEST_INBOX_WRITE_TOKEN: sink.writer });
+      destination = await inbox({ TEST_INBOX_READ_TOKEN: sink.reader, TEST_INBOX_WRITE_TOKEN: sink.writer,
+        ...(sink.eraser ? { TEST_INBOX_ERASE_TOKEN: sink.eraser } : {}) });
     if (sink?.reference) {
       if (!["qa-list", "other-list"].includes(sink.reference) || origin !== null)
         throw Error("Unsupported rehearsal");

@@ -14,6 +14,15 @@ interface Env {
   TEST_INBOX_DAYS?: string;
 }
 
+// A short-lived marker prevents an in-flight retry from recreating an erased
+// record. Keep only a digest of the random test trace. This is not a permanent
+// deletion register and cannot prevent imports from old database snapshots.
+async function marker(trace: string) {
+  const value = new TextEncoder().encode("test-inbox/closed/" + trace);
+  const sum = await crypto.subtle.digest("SHA-256", value);
+  return Array.from(new Uint8Array(sum), b => b.toString(16).padStart(2, "0")).join("");
+}
+
 function configure(env: Env) {
   const keys = { writer: env.TEST_INBOX_WRITE_TOKEN, reader: env.TEST_INBOX_READ_TOKEN, eraser: env.TEST_INBOX_ERASE_TOKEN };
   const values = Object.values(keys);
@@ -40,10 +49,16 @@ async function serve(req: Request, env: Env) {
     const release = code(b.release, "Release");
     const destination = code(b.destination, "Destination");
     const now = Date.now();
+    const closed = await marker(b.trace);
     const row = await db.prepare(
-      "INSERT OR IGNORE INTO test_records(event_id,trace,destination,release,created_at,expires_at) VALUES(?,?,?,?,?,?) RETURNING event_id",
-    ).bind(id, b.trace, destination, release, now, now + days * 86400000).first();
+      `INSERT OR IGNORE INTO test_records(event_id,trace,destination,release,created_at,expires_at)
+       SELECT ?,?,?,?,?,?
+       WHERE NOT EXISTS (SELECT 1 FROM closed_test_traces WHERE trace_digest=? AND expires_at>?)
+       RETURNING event_id`,
+    ).bind(id, b.trace, destination, release, now, now + days * 86400000, closed, now).first();
     if (!row) {
+      requireThat(!await db.prepare("SELECT 1 FROM closed_test_traces WHERE trace_digest=? AND expires_at>?")
+        .bind(closed, now).first(), "This test has been erased. Do not retry.", 410);
       const replay = await db.prepare(
         "SELECT 1 FROM test_records WHERE event_id=? AND trace=? AND destination=? AND release=? AND expires_at>?",
       ).bind(id, b.trace, destination, release, now).first();
@@ -57,8 +72,22 @@ async function serve(req: Request, env: Env) {
   if (req.method === "DELETE") {
     requireThat(actor === "eraser", "An erasure credential is required.", 403);
     requireThat(req.headers.get("x-confirm-trace") === trace, "Confirm the exact test trace.");
-    const r = await db.prepare("DELETE FROM test_records WHERE trace=?").bind(trace).run();
-    return { deleted: r.meta.changes };
+    const now = Date.now();
+    const closed = await marker(trace);
+    // The marker, deletion and immediate count commit together. Repeating an
+    // erasure within the window never extends retention.
+    const [, removed, checked] = await db.batch<{ remaining: number; until_ms: number }>([
+      db.prepare(`INSERT INTO closed_test_traces(trace_digest,expires_at) VALUES(?,?)
+        ON CONFLICT(trace_digest) DO UPDATE SET expires_at=excluded.expires_at
+        WHERE closed_test_traces.expires_at<=?`).bind(closed, now + 86400000, now),
+      db.prepare("DELETE FROM test_records WHERE trace=?").bind(trace),
+      db.prepare(`SELECT (SELECT COUNT(*) FROM test_records WHERE trace=?) AS remaining,
+        expires_at AS until_ms FROM closed_test_traces WHERE trace_digest=?`).bind(trace, closed),
+    ]);
+    const row = checked.results[0];
+    requireThat(row?.remaining === 0 && typeof row.until_ms === "number", "Confirm cleanup separately.", 503);
+    return { protocol: "inbox-erasure/1", marker: closed, deleted: removed.meta.changes,
+      remaining: 0, checkedAt: now, retryBlockedUntil: row.until_ms };
   }
   requireThat(actor === "reader", "A read-only credential is required.", 403);
   requireThat(req.method === "GET" || req.method === "HEAD", "GET or HEAD required.", 405);
@@ -82,6 +111,12 @@ export default {
     }
   },
   async scheduled(_event: ScheduledController, env: Env) {
-    if (env.INBOX_DB) await env.INBOX_DB.prepare("DELETE FROM test_records WHERE expires_at<=?").bind(Date.now()).run();
+    if (env.INBOX_DB) {
+      const now = Date.now();
+      await env.INBOX_DB.batch([
+        env.INBOX_DB.prepare("DELETE FROM test_records WHERE expires_at<=?").bind(now),
+        env.INBOX_DB.prepare("DELETE FROM closed_test_traces WHERE expires_at<=?").bind(now),
+      ]);
+    }
   },
 } satisfies ExportedHandler<Env>;

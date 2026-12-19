@@ -17,7 +17,8 @@ const allowed = transition(proposed, scope, "authorize", approval, start);
 
 test("only one receipt and a confirmed control at both widths permit a positive result", () => {
   const states = [];
-  for (const signal of ["confirmed", "version_mismatch", "outside_scope", "missing_field", "unavailable", "hidden_control", "visibility_unknown", "no_confirmation"]) {
+  for (const signal of ["confirmed", "version_mismatch", "outside_scope", "missing_field", "unavailable", "hidden_control",
+    "visibility_unknown", "no_confirmation", "low_contrast", "contrast_unknown", "unsupported_form", "layout_review", "confirmation_changed"]) {
     for (const r of [null, [0,0], [1,0], [1,1], [2,0], [0,1], [2,3]]) {
       const browser = { signal, release: "r1" };
       const receipt = { available: Boolean(r), matches: r?.[0] ?? 0, other: r?.[1] ?? 0 };
@@ -30,6 +31,41 @@ test("only one receipt and a confirmed control at both widths permit a positive 
     if (a.receipt.other || b.receipt.other || a.receipt.matches > 1 || b.receipt.matches > 1)
       assert.equal(answer.status, "blocked");
   }
+});
+test("old evidence cannot qualify and pilot sign-off requires a separate visual check", () => {
+  const company = { ...scope, mode: "pilot", origin: "https://preview.example" };
+  let ticket = transition(null, company, "propose", criteria, start);
+  const readiness = { planDigest: "a".repeat(64), owner: "delivery", incidentOwner: "ops", safetyRef: "scope1",
+    erasureRef: "erase1", clearance: true, isolation: true, cleanup: true };
+  assert.throws(() => transition(null, company, "propose", { ...criteria, maxRuns: 3 }, start));
+  assert.throws(() => transition(ticket, company, "authorize", approval, start));
+  for (const patch of [{ owner: "CLIENT1" }, { safetyRef: "UNSET" }, { isolation: false },
+    { clearance: false }, { cleanup: false }, { planDigest: "short" }, { erasureRef: "" }, { email: "extra" }]) {
+    assert.throws(() => transition(ticket, company, "authorize", { ...approval, readiness: { ...readiness, ...patch } }, start));
+  }
+  ticket = transition(ticket, company, "authorize", { ...approval, readiness }, start);
+  const run = ticket.run.id;
+  ticket = transition(ticket, company, "claim", { run }, start);
+  const pairs = ticket.run.probes;
+  for (const pair of pairs) ticket = transition(ticket, company, "arm", { run, ...pair, release: "r1" }, start + 1);
+  const probes = pairs.map(p => ({ ...p, signal: "confirmed", release: "r1", elapsedMs: 3000,
+    labelIndex: 0, fingerprint: "a".repeat(64), stableMs: 2500, displayWidths: [340, 768, 1440] }));
+  const tool = { runner: "1.2.0", browser: "Chromium-151.0" };
+  assert.throws(() => transition(ticket, company, "browser", { run, probes, tool }, start + 2500), /evidence/);
+  ticket = transition(ticket, company, "browser", { run, probes, tool }, start + 3000);
+  const receipt = { run, probes: pairs.map((p, i) => ({ ...p, matches: 1, available: true, other: 0,
+    digest: String(i).repeat(64) })) };
+  ticket = transition(ticket, company, "receipts", receipt, start + 9000);
+  const decision = { reviewer: company.reviewer, run, reference: "human" };
+  assert.throws(() => transition(ticket, company, "accept", decision, start + 9500), /visible/);
+  assert.throws(() => transition(ticket, company, "accept", { ...decision, visualReview: 1 }, start + 9500), /visible/);
+  assert.equal(transition(ticket, company, "reject", decision, start + 9500).status, "blocked");
+  const signed = transition(ticket, company, "accept", { ...decision, visualReview: true }, start + 9500);
+  assert.equal(signed.review.visualReview, true);
+  const legacy = structuredClone(ticket);
+  legacy.run.tool.runner = "1.1.0";
+  assert.equal(effective(legacy, start + 9500), "unknown");
+  assert.throws(() => transition(legacy, company, "accept", { ...decision, visualReview: true }, start + 9500), /verified/);
 });
 test("interrupted lease, expiry, release changes and the run allowance fail closed", () => {
   const run = allowed.run.id;

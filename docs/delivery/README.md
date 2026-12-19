@@ -67,7 +67,7 @@ Provision only after the owner approves the specific infrastructure, location an
 | Component | Setup and authority |
 | --- | --- |
 | Control service | Copy [worker/wrangler.delivery.toml.example](../../worker/wrangler.delivery.toml.example) to a private config. Use [db/delivery/001_pilot.sql](../../db/delivery/001_pilot.sql) on a new dedicated D1 database bound only as `DELIVERY_DB`. Use `src/delivery-worker.ts`. |
-| Client test inbox | Use [worker/wrangler.inbox.toml.example](../../worker/wrangler.inbox.toml.example) with [db/inbox/001_inbox.sql](../../db/inbox/001_inbox.sql) on a second dedicated database, `INBOX_DB`. Use `src/inbox-worker.ts`. |
+| Client test inbox | Use [worker/wrangler.inbox.toml.example](../../worker/wrangler.inbox.toml.example) with [001_inbox.sql](../../db/inbox/001_inbox.sql) then [002_closed_traces.sql](../../db/inbox/002_closed_traces.sql) on a second dedicated database, `INBOX_DB`. Use `src/inbox-worker.ts`. |
 | Owner dashboard | Use an isolated deployment with existing owner authentication. Add a `DELIVERY_API` service binding to this control service. Set `DELIVERY_MODE=pilot` and its operator secret. Owner APIs never require reviewer, inbox or browser secrets. |
 | Browser | Run under client control in a disposable, nonprivileged environment. Restrict egress to the approved origin and control service. Deny access to internal networks, metadata services, real systems and other clients. Use an empty browser profile and no ambient credentials. |
 | Destination observer | Use a separate process and isolated credentials that can read the named test destination and report counts. Keep the production CRM and mailbox unavailable. |
@@ -127,15 +127,15 @@ The observer deduplicates identical record notifications and hashes the sorted I
 The commands use an activated Python environment and illustrative identifiers. Each role runs only its step. Keep the client build and the separately approved test controls fixed.
 
 1. In **Release checks**, choose **New check**. Save the source issue, form and control names, maximum runs and evidence retention. Use a pseudonymous ID such as `check-41`. Never insert a real customer's email or a sensitive path. The only supported fields are short IDs and interface labels. The booking, support and inquiry categories refer only to email request forms.
-2. Review the pinned scope. Authorize one release with a fresh permission reference and 5–1,440 minutes. Leave enough time for two browser checks, the observation window and the separate review. A changed destination, window, reviewer or origin needs a new scope.
+2. Review the pinned scope. Use the current [release plan](release.md) for one to three forms. Enter its digest and the separate delivery owner, stop contact, safety and erasure references. Confirm permissions, privacy clearance, isolation and removal arrangements. These are operator declarations. Check the actual records independently. Authorize one release with a fresh permission reference and 5–1,440 minutes. Leave enough time for two browser checks, the observation window and the separate review. A changed destination, window, reviewer or origin needs a new scope.
 3. The browser holder runs `python -m verification browser check-41`. The control service leases one job per workspace and checks each one-time reservation. Do not retry a lost write response. Read the current evidence first.
 4. The observer runs `python -m verification receive check-41`. It waits for the approved window and queries both traces. `--no-wait` exits early if the observation window is still open. If the inbox was unavailable, repeat only this read step within the permission window after recovery.
 5. The reviewer runs `python -m verification review check-41`. Compare the scope, observations, release, timestamps and digest with the agreed criteria. Independently confirm the issue and relevant adjacent paths, including human assistive-technology checks as appropriate. Save the digest in an authorized separate system.
 6. A blocked result includes a repair suggestion. Inspect any preceding effects before recording reconciliation. Attach a draft ID, record all effort and get a fresh release permission after a human approves the change. Do not change the original criteria to obtain a pass.
-7. For a verified run the reviewer records `accept` or `reject`. Use the actual inspected run and revision, the reviewer code and a separate decision reference. A later `reopen` needs the latest accepted revision. A second receipt observation can reopen an accepted issue while the read permission remains valid.
+7. For a verified run check the label, typed text, button and reply visually on this exact version using approved evidence, without submitting again. Confirm this with the independent review sheet or the acceptance flag below. A reviewer records `accept` or `reject`. Use the actual inspected run and revision, the reviewer code and a separate decision reference. A later `reopen` needs the latest accepted revision. A second receipt observation can reopen an accepted issue while the read permission remains valid.
 
 ```sh
-python -m verification decide check-41 accept --run "$REVIEWED_RUN_ID" \
+python -m verification decide check-41 accept --visual-review --run "$REVIEWED_RUN_ID" \
   --reviewer "$REVIEWER_CODE" --reference "$DECISION_ID" --revision "$REVIEWED_REVISION"
 ```
 
@@ -172,9 +172,15 @@ Store the page and any downloads privately. Browser downloads may land outside t
 
 ## 6. Review a complete release
 
-Use the [issue and release procedure](release.md) to register the full set of three required forms. A change to the identity or count of previously observed receipts can reopen a review. Read the original and latest records and reconcile the cause before another test.
+Use the [issue and release procedure](release.md) to register the exact set of one to three approved forms. A change to the identity or count of previously observed receipts can reopen a review. Read the original and latest records and reconcile the cause before another test.
+
+### What runner 1.2 checks
+
+Keyboard submissions use 390 and 1280 px only. Flat colors are tested for contrast. The new reply must remain visible for 2.5 seconds. A conflicting message blocks acceptance. Uncertain paint or a problem on the resized 340, 768 or 1440 px document calls for review. A required second answer or consent checkbox is unsupported and the runner stops without a submission. The observation is time limited and uses one browser. Older snapshots remain readable, but cannot qualify for a new acceptance. Reconcile any open jobs before changing runner or service versions.
 
 ## 7. Stop, erase and recover
+
+Use the [removal register procedure](closeout.md) to compare control and test list receipts locally. Do this only for a signed scope and an independently authorized removal. Test the process with disposable data using `make closeout-demo`.
 
 - Revoke from the owner board immediately on a scope change, a suspected live effect or withdrawn authority. Also stop the runner and revoke destination access at the client. A reservation already in transit cannot be recalled. Reconcile the original trace and inform the incident owner through the approved process. No automated customer alert is sent.
 - Each one-use reservation renews a 90-second browser lease. Stop the runner if its report is lost. After the lease expires, the operator sees an unknown result. If at least one submission was reserved and the original permit still allows observation, the observer can run `python -m verification receive check-41` again. The service waits for the lease plus the agreed receipt window, then reuses the two original traces. The observer reads the test destination and appends only the counts and digests to the control history. It cannot create browser evidence or approve the ticket.
