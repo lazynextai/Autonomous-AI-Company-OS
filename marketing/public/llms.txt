@@ -9,7 +9,7 @@
 - [Sample handover](https://lazynext.com/sample)
 - [Synthetic JSON example](https://lazynext.com/sample.json)
 - [Synthetic comparison and limitations](https://lazynext.com/benchmark)
-- [Pilot request](https://lazynext.com/pilot)
+- [Private planning checklist. Customer access is closed.](https://lazynext.com/pilot)
 - [Pricing and usage limits](https://lazynext.com/pricing)
 
 - [Site](https://lazynext.com)
@@ -17,7 +17,7 @@
 - [Product: Slop Checker](https://slop.lazynext.com/)
 - [Docs](https://lazynext.com/docs)
 - [Dashboard](https://dashboard.lazynext.com)
-- [Private job workspace](https://workspace.lazynext.com/) · Invitation required. Signup checks use a practice form.
+- [Private job workspace](https://workspace.lazynext.com/) · Owner preparation only. Guest access is closed. Signup checks use a practice form.
 - [Changelog](https://lazynext.com/changelog)
 - [Status](https://lazynext.com/status)
 - [OpenAPI 3.1](https://api.lazynext.com/openapi.json)

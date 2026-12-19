@@ -332,6 +332,12 @@ def run(images: Path | None = None):
 
         page.goto(url + "/workspace")
         wait("Open workspace")
+        wait("Prepare for first agency")
+        assert page.get_by_text("Open separate agency workspace", exact=True).count() == 0
+        assert page.get_by_text("Open a single job", exact=True).count() == 0
+        assert context.request.post(url + "/api/workspace", headers={
+            "Origin": "https://dashboard.lazynext.com", "x-workspace-action": "open-agency"
+        }).status == 403
         check_view("workspace")
         page.goto(url + "/delivery#job=LN-" + "1" * 32 + "&check=LN-" + "2" * 32)
         wait("Prepare linked proposal")

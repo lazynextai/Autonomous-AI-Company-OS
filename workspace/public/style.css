@@ -1501,3 +1501,25 @@ dialog [role="alert"] {
     margin-top: 15px;
   }
 }
+
+.closed-strip,.readiness-state {
+  background: var(--pale);
+  border: 1px solid #c8ddf6;
+  padding: 16px 19px;
+  border-radius: 14px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.closed-strip { justify-content: space-between; margin-bottom: 24px; flex-wrap:wrap; }
+.closed-strip p,.readiness-state p { color: #334e71; margin-top:4px; font-size:.94rem; }
+.readiness-state { align-items:flex-start; padding:22px; }
+.readiness-state .icon{color:var(--blue);margin-top:3px}
+#safeguards .verify {margin:0; padding:16px 0; border-top:1px solid var(--line);align-items:flex-start}
+#safeguards .hint {display:block;margin-top:5px;font-size:.95rem}
+#brief-ref { text-transform: uppercase; font-variant-numeric: tabular-nums; }
+#brief-result:empty {display:none}
+.review-steps {list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:20px;padding:0;}
+.review-steps li {border-top:3px solid #407ac6; padding-top:15px;}
+.review-steps p {color:var(--muted);font-size:.95rem;margin-top:6px;}
+@media print{.closed-strip {display:none}}

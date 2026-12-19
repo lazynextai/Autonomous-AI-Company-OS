@@ -18,6 +18,9 @@ export interface DeliveryEnv {
   DELIVERY_REVIEWER?: string;
   DELIVERY_WINDOW_SECONDS?: string;
   DELIVERY_RUN_LIMIT?: string;
+  // Only the dedicated agency controller supplies this upper bound.
+  // Zero permits reconciliation and removal but no new work.
+  approvedUntil?: number;
 }
 
 const disabled = "No isolated delivery workspace is configured.";
@@ -124,6 +127,13 @@ async function route(req: Request, env: DeliveryEnv) {
       Object.keys(command).length === 4, "Provide action, revision, operation and data.");
     const action = command.action as Action;
     requireThat(actors[action] === actor, "Wrong credential for this action.", 403);
+    if(env.approvedUntil !== undefined && ["propose","authorize","claim","arm","accept"].includes(action)) {
+      requireThat(now < env.approvedUntil,"The agency access window is closed.",403);
+      if(action==="authorize") {
+        const minutes=integer(object(command.data).minutes,5,1440,"Authorization minutes");
+        requireThat(now+minutes*60000 <= env.approvedUntil,"Choose a shorter time within the written permission.",403);
+      }
+    }
     const op = code(command.operation, "Operation");
     requireThat(op.length >= 16, "Use a fresh operation identifier.");
     // A private practice workspace may sit idle without scheduled cleanup.
@@ -139,6 +149,8 @@ async function route(req: Request, env: DeliveryEnv) {
   if (area === "jobs" || area === "review") {
     requireThat(area === "review" ? actor === "reviewer" : actor === "browser" || actor === "receiver",
       "Wrong reader role.", 403);
+    if(actor==="browser" && env.approvedUntil!==undefined)
+      requireThat(now<env.approvedUntil,"The agency access window is closed.",403);
     const row = await current(db, scope.space, id, now);
     requireThat(row, "Ticket not found.", 404);
     const t = snapshot(row);

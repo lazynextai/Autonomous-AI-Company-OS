@@ -1,5 +1,6 @@
 import { integer, object, requireThat } from "../delivery/model";
 import type { Payload } from "../delivery/model";
+import { accessMode, guestJob, guestLimit, setupMessage } from "./policy";
 import { check, invite, live, pilotCompany } from "./access";
 import type { WorkspaceEnv } from "./access";
 import {
@@ -18,7 +19,7 @@ import {
   seats,
   transition,
 } from "./model";
-import type { Actor, Project, Space } from "./model";
+import type { Actor, Project, Space, Seat } from "./model";
 import type { ReceiptSummary } from "./receipts";
 
 function changed(result: D1Result) {
@@ -68,7 +69,11 @@ export async function saveSpace(db: D1Database, user: Actor, data: Payload, id?:
       )
       .bind(id, c.revision, id, user.id, now)
       .run();
-    requireThat(row.meta.changes === 1, "Only an empty company can be removed. Refresh and check its jobs.", 409);
+    requireThat(
+      row.meta.changes === 1,
+      "Only an empty company can be removed. Refresh and check its jobs.",
+      409,
+    );
     return { erased: true };
   }
   exact(data, "action", "revision", "name", "goal");
@@ -76,7 +81,9 @@ export async function saveSpace(db: D1Database, user: Actor, data: Payload, id?:
   const next = company({ name: data.name, goal: data.goal, template: c.template });
   changed(
     await db
-      .prepare("UPDATE work_spaces SET name=?,goal=?,revision=revision+1 WHERE id=? AND revision=? AND " + live)
+      .prepare(
+        "UPDATE work_spaces SET name=?,goal=?,revision=revision+1 WHERE id=? AND revision=? AND " + live,
+      )
       .bind(next.name, next.goal, id, c.revision, user.id, now)
       .run(),
   );
@@ -99,10 +106,14 @@ export async function create(env: WorkspaceEnv, user: Actor, data: Payload) {
   const db = env.WORK_DB;
   allowed(user.role === "owner");
   exact(data, "space", "request");
+  if (accessMode(env) === "prepare") requireThat(data.request !== null, setupMessage, 403);
   const c = await spaceById(db, reference(data.space));
   const now = Date.now();
   const p = newProject(c.id, user, data.request === null ? undefined : brief(object(data.request)), now);
-  if (p.brief?.kind === "pilot") allowed(pilotCompany(env) === p.space);
+  if (env.WORKSPACE_MODE === "agency") {
+    allowed(pilotCompany(env) === p.space && (!p.brief || p.brief.kind === "pilot"));
+    p.audience = "agency";
+  } else allowed(p.brief?.kind !== "pilot");
   const record = JSON.stringify(p);
   const row = await db
     .prepare(
@@ -112,11 +123,16 @@ export async function create(env: WorkspaceEnv, user: Actor, data: Payload) {
     )
     .bind(p.id, c.id, ...index(p, now), record, await hash(record), user.id, now)
     .run();
-  requireThat(row.meta.changes === 1, "Could not create this job. Check your access and the 500 job limit.", 409);
+  requireThat(
+    row.meta.changes === 1,
+    "Could not create this job. Check your access and the 500 job limit.",
+    409,
+  );
   return { id: p.id, revision: p.revision };
 }
 
-export async function project(db: D1Database, user: Actor, id: string) {
+export async function project(env: WorkspaceEnv, user: Actor, id: string) {
+  const db = env.WORK_DB;
   check(user, reference(id));
   const row = await db
     .prepare("SELECT revision,space,record,checksum FROM work_projects WHERE id=? AND " + live)
@@ -133,6 +149,9 @@ export async function project(db: D1Database, user: Actor, id: string) {
     "The stored record could not be confirmed. No changes were made.",
     503,
   );
+  if (env.WORKSPACE_MODE === "agency") allowed(p.audience === "agency" && p.space === env.PILOT_COMPANY);
+  else allowed(p.audience !== "agency" && p.brief?.kind !== "pilot");
+  if (user.role !== "owner") guestJob(env, p);
   await Promise.all(
     p.versions.map(async (v, index) => {
       requireThat(
@@ -183,10 +202,18 @@ export async function update(env: WorkspaceEnv, user: Actor, id: string, input: 
   requireThat(typeof action === "string", "Choose a job action.");
   const data = object(input.data);
   const seen = integer(input.revision, 1, 501, "Revision");
-  const current = await project(db, user, id);
+  const current = await project(env, user, id);
+  if (accessMode(env) === "prepare")
+    requireThat(!["submit", "share", "clarify"].includes(action), setupMessage, 403);
   // A customer can be typing while the owner invites a reviewer. Only ignore
   // intervening access events, never edits. The write still requires the
   // current revision AND the same live seat in a single statement.
+  if (current.audience === "agency" || env.WORKSPACE_MODE === "agency") {
+    if (!["cancel", "revoke", "erase"].includes(action)) {
+      allowed(current.audience === "agency" && pilotCompany(env) === current.space);
+      if (action === "request") allowed(data.kind === "pilot");
+    }
+  }
   const revision = current.revision;
   fresh(
     seen === revision ||
@@ -212,13 +239,32 @@ export async function update(env: WorkspaceEnv, user: Actor, id: string, input: 
   }
   const managing = action === "invite" || action === "revoke";
   let p: Project;
-  let seat;
+  let seat: Seat | undefined;
   if (managing) {
     allowed(user.role === "owner");
     fresh(current.stage !== "cancelled");
-    exact(data, "role");
     seat = choice(data.role, seats);
     p = current;
+    if (action === "invite") guestJob(env, p);
+    if (action === "invite" && env.WORKSPACE_MODE === "agency") {
+      exact(data, "role", "verified", "recipient");
+      requireThat(
+        data.verified === true &&
+          typeof data.recipient === "string" &&
+          /^[a-zA-Z][a-zA-Z0-9_-]{2,39}$/.test(data.recipient),
+        "Confirm the intended person and use a short private role reference.",
+      );
+      const recipient = data.recipient.toLowerCase();
+      const people = (p.participants ??= {});
+      requireThat(
+        Object.entries(people).every(([role, person]) =>
+          role === seat ? person === recipient : person !== recipient,
+        ),
+        "Each role needs a different verified person. Keep the original reference when replacing a code.",
+        409,
+      );
+      people[seat] = recipient;
+    } else exact(data, "role");
     mark(p, user, action, seat, Date.now());
   } else {
     const space = await spaceById(db, current.space);
@@ -226,8 +272,13 @@ export async function update(env: WorkspaceEnv, user: Actor, id: string, input: 
     if (action === "release" && current.brief?.kind === "signup" && env.PRACTICE_BUILD) {
       requireThat(data.release === env.PRACTICE_BUILD, "Use the current private practice version.", 409);
     }
-    const proof = ["submit", "approve", "share", "accept"].includes(action) ? await proofFor(env, current) : null;
+    const proof = ["submit", "approve", "share", "accept"].includes(action)
+      ? await proofFor(env, current)
+      : null;
     p = await transition(current, user, action, data, Date.now(), space, proof);
+  }
+  if (p.audience === "agency" && !["cancel", "revoke", "erase"].includes(action)) {
+    allowed(pilotCompany(env) === p.space);
   }
   const record = JSON.stringify(p);
   const checksum = await hash(record);
@@ -244,7 +295,7 @@ export async function update(env: WorkspaceEnv, user: Actor, id: string, input: 
   const batch = [stmt];
   let pass: string | undefined;
   if (seat && action === "invite") {
-    const result = await invite(db, id, seat, checksum, now);
+    const result = await invite(db, id, seat, checksum, now, guestLimit(env));
     pass = result.pass;
     batch.push(result.statement);
   } else if (action === "revoke" || action === "cancel") {

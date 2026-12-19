@@ -1,3 +1,9 @@
+// Public routing only. Never put an agency identity or credential here.
+// Keep the allowed origin as narrow as the owner pass destination.
+const agencyHost = process.env.NEXT_PUBLIC_AGENCY_HOST || "";
+if (agencyHost && !/^agency-[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?\.lazynext\.com$/.test(agencyHost))
+  throw new Error("Invalid dedicated agency host");
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   async headers() {
@@ -47,7 +53,8 @@ const nextConfig = {
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob:",
               "font-src 'self' data:",
-              "connect-src 'self' https://ai-company.lazynext.com https://api.lazynext.com https://checker.lazynext.com https://penpot.lazynext.com https://workspace.lazynext.com/api/open",
+              "connect-src 'self' https://ai-company.lazynext.com https://api.lazynext.com https://checker.lazynext.com https://penpot.lazynext.com https://workspace.lazynext.com/api/open" +
+              (agencyHost ? " https://" + agencyHost + "/api/open" : ""),
               "frame-ancestors 'none'",
               "base-uri 'self'",
               "form-action 'self'",

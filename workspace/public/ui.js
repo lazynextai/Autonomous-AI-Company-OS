@@ -14,7 +14,8 @@ const show = (item) =>
       : item == null || item === false
         ? ""
         : String(item).replace(/[&<>"']/g, (c) => entities[c]);
-export const h = (parts, ...values) => new Markup(parts.reduce((s, part, i) => s + part + show(values[i]), ""));
+export const h = (parts, ...values) =>
+  new Markup(parts.reduce((s, part, i) => s + part + show(values[i]), ""));
 export function render(node, markup) {
   if (!(markup instanceof Markup)) throw Error("Expected view");
   node.innerHTML = markup.value;
@@ -118,4 +119,4 @@ export const heading = (eyebrow, title, desc, action) => h`<header class="headin
 export const dialog = (title, body) => h`<div class="dialog-head"><h2 id="modal-title">${title}</h2>
   ${button("close", "Close", "close", "quiet")}</div><div class="stack">${body}</div>`;
 export const prose = (label, value) => h`<div><h3>${label}</h3><p class="prose">${value}</p></div>`;
-export const privacy = h`<p class="hint">Use approved, non-sensitive details. Leave out passwords, personal information and private links.</p>`;
+export const privacy = h`<p class="hint">Use short references. Leave out passwords, personal information and web links.</p>`;

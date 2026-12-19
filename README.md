@@ -4,9 +4,11 @@ Lazynext helps a delivery team answer a specific question. After a change to a f
 
 The first workflow is a supervised preview pilot for web agencies. The existing company OS coordinates internal work. A separate evidence service observes an approved release and records the review. A passed test cannot stand in for client acceptance.
 
-## Run a private job
+## Prepare for a first agency
 
-Start in the [owner dashboard](https://dashboard.lazynext.com/workspace). Choose **Open workspace**, set up a company and start a request. Invited customers, workers and reviewers can [open their job](https://workspace.lazynext.com/) with a one-time code. The [workspace guide](docs/workspace/README.md) covers roles, on-demand AI, signup practice, corrections, handover and saving a private copy. The workspace never sends invitations, publishes changes or takes payments.
+The [public planner](https://lazynext.com/pilot) runs on the visitor’s device. Customer access is closed. Use **Prepare for first agency** in the [owner dashboard](https://dashboard.lazynext.com/workspace) to check the scope and save a private worksheet. Choose **Open workspace** for internal examples and earlier handovers. Keep customer details out of the practice installation.
+
+The [workspace guide](docs/workspace/README.md) covers the local rehearsal, independent review, corrections and handover. A real agency would need a [separate approved installation](docs/workspace/first-agency.md). No invitation, message, payment or live test follows from preparing a worksheet.
 
 ## Start with a disposable agency
 

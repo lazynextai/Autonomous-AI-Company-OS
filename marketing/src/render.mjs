@@ -119,7 +119,7 @@ function connectorRows() {
 const pages = {
   index: ['Form release checks for web agencies', 'See whether a repaired signup reaches the right test list. Two supervised reviews on a private preview, proposed at $450 for 30 days.'],
   sample: ['A newsletter release report', 'Compare a missing test receipt with a verified retest at two widths. Both show a confirmation. Synthetic demonstration.'],
-  pilot: ['Request a supervised pilot', 'Plan two release reviews on a private preview. Check eligibility and prepare a request with no customer data or checkout.'],
+  pilot: ['Plan a signup review', 'Check whether a private signup review fits your agency. Save a preparation checklist on your device. Customer access is closed.'],
   pricing: ['Pilot scope and pricing', 'Review the proposed one-time pilot fee, support boundaries and free tools. No recurring charges or paid self-service plans.'],
   docs: ['How the checks work', 'Run a local example, understand the evidence rules, explore the company OS and find the separate checker APIs.'],
   benchmark: ['What the fixtures show', 'Compare six decision rules on published synthetic examples. See the misses, unknowns and limits of the comparison.'],
@@ -175,7 +175,7 @@ export function render(name) {
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
 <link rel="stylesheet" href="/site.css">
-<script defer src="/site.js"></script>
+<script defer src="/site.js"></script>${name === 'pilot' ? '\n<script type="module" src="/planner.js"></script>' : ''}
 ${name === 'index' ? '<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Lazynext","url":"https://lazynext.com/","logo":"https://lazynext.com/favicon.png"},{"@type":"WebSite","name":"Lazynext","url":"https://lazynext.com/","publisher":{"@type":"Organization","name":"Lazynext"}}]}</script>' : ''}
 </head>
 <body>
@@ -185,8 +185,8 @@ ${name === 'index' ? '<script type="application/ld+json">{"@context":"https://sc
     ${link('/sample','Sample report',path)}
     ${link('/pricing','Pricing',path)}
     ${link('/docs','How it works',path)}
-    ${link('/pilot','Request a pilot',path)}
-    <a href="https://workspace.lazynext.com/">Open workspace</a>
+    ${link('/pilot','Check pilot fit',path)}
+    <a href="https://dashboard.lazynext.com/workspace">Owner sign-in</a>
   </nav>
 </header>
 <main class="wrap" id="main" tabindex="-1">
@@ -215,6 +215,7 @@ ${body}
 }
 export const pageNames = Object.keys(pages);
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  writeFileSync(new URL('../public/brief.js',import.meta.url), readFileSync(new URL('../../workspace/public/brief.js',import.meta.url)));
   writeFileSync(new URL('../public/connectors.json', import.meta.url), JSON.stringify(connectorCatalogue(),null,2)+'\n');
   for (const page of pageNames) writeFileSync(new URL('../public/' + page + '.html', import.meta.url), render(page));
 }

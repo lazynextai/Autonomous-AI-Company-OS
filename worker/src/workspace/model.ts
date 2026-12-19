@@ -1,3 +1,4 @@
+import { screenText } from "./policy";
 import { blockingFindings, lintCopy } from "../copygate";
 import { code, integer, object, requireThat } from "../delivery/model";
 import type { Payload } from "../delivery/model";
@@ -71,6 +72,8 @@ export type Project = {
   ticket?: string;
   release?: string;
   planDigest?: string;
+  audience?: "practice" | "agency";
+  participants?: Partial<Record<Seat, string>>;
   versions: Revision[];
   history: Timeline[];
   minutes: number;
@@ -88,9 +91,12 @@ export function text(v: unknown, label: string, min = 1, max = 500) {
   requireThat(typeof v === "string", "Enter " + label + ".");
   const s = v.replace(/\r\n?/g, "\n").trim();
   requireThat(
-    s.length >= min && s.length <= max && !/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(s),
+    s.length >= min &&
+      s.length <= max &&
+      !/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(s),
     "Use " + min + " to " + max + " characters for " + label + ".",
   );
+  screenText(s);
   return s;
 }
 function line(v: unknown, label: string, min: number, max: number) {
@@ -231,6 +237,7 @@ export function mark(p: Project, user: Actor, action: string, detail: string, no
 export function newProject(space: string, user: Actor, request: Brief | undefined, now: number): Project {
   allowed(user.role === "owner");
   const p: Project = {
+    audience: "practice",
     id: ref(),
     space,
     revision: 0,
@@ -248,6 +255,7 @@ export const latest = (p: Project) => p.versions.at(-1);
 export const needsCheck = (p: Project) => p.brief?.kind === "signup" || p.brief?.kind === "pilot";
 export const locked = (p: Project) => ["review", "approved", "shared", "accepted"].includes(p.stage);
 export function ready(p: Project, proof?: ReceiptSummary | null) {
+  if (p.audience === "agency" && p.brief?.kind !== "pilot") return false;
   if (!needsCheck(p)) return true;
   return (
     !!proof &&
@@ -379,11 +387,13 @@ export async function transition(
           typeof data.planDigest === "string" && /^[a-f0-9]{64}$/.test(data.planDigest),
           "Use the approved plan reference from the private pilot.",
         );
+        if (p.planDigest) fresh(p.planDigest !== data.planDigest);
         p.planDigest = data.planDigest;
       } else exact(data, "release");
       if (p.release) {
         fresh(data.release !== p.release);
-        p.ticket = ref();
+        // A pilot retest must retain the issue, past observations and lifetime run cap.
+        if (p.brief?.kind === "signup") p.ticket = ref();
       }
       p.release = detail = code(data.release, "Preview version");
       break;
@@ -471,7 +481,8 @@ export async function transition(
     case "changes": {
       check(["shared"], "client");
       const reply = decision();
-      if (action === "accept") requireThat(ready(p, proof), "The check has changed. Ask for a correction.", 409);
+      if (action === "accept")
+        requireThat(ready(p, proof), "The check has changed. Ask for a correction.", 409);
       version!.response = { ...reply, accepted: action === "accept" };
       detail = reply.note;
       if (action === "accept") p.stage = "accepted";

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import secrets
 from pathlib import Path
 
@@ -326,11 +327,54 @@ def draft(result):
     )
 
 
-def write_review(dest: Path, result):
+def workspace_review(plan: dict, result: dict) -> dict | None:
+    """A compact pin set for a private controller. Never a grant of access."""
+    checks = plan["checks"]
+    entries = result["checks"]
+    workspace_id = r"LN-[a-f0-9]{32}"
+    project = checks[0]["proposal"]["task"]
+    if not (
+        result["result"] == "owner_review"
+        and result["mode"] == plan["scope"]["mode"] == "pilot"
+        and result["release"] == plan["release"]
+        and result["planDigest"] == digest(plan)
+        and not result["stops"]
+        and plan["validFrom"] <= result["asOf"] < result["validUntil"] <= plan["expiresAt"]
+        and 1 <= len(entries) == len(checks) == result["accepted"] == result["required"] <= 3
+        and re.fullmatch(workspace_id, project)
+        and re.fullmatch(workspace_id, checks[0]["issue"])
+        and len({c["issue"].lower() for c in checks} | {project.lower()}) == len(checks) + 1
+        and all(
+            row["id"] == check["issue"]
+            and check["role"] == ("changed" if n == 0 else "regression")
+            and check["proposal"]["task"] == project
+            and row["state"] == "accepted"
+            and row["attempts"] == 1
+            and re.fullmatch(r"[a-f0-9]{64}", row["head"])
+            for n, (check, row) in enumerate(zip(checks, entries, strict=True))
+        )
+    ):
+        return None
+    return {
+        "format": "workspace-review/1",
+        "project": project,
+        "planDigest": result["planDigest"],
+        "release": plan["release"],
+        "asOf": result["asOf"],
+        "validUntil": result["validUntil"],
+        "required": result["required"],
+        "heads": [[row["id"], row["head"]] for row in entries],
+    }
+
+
+def write_review(dest: Path, result, *, plan=None):
     dest.mkdir(mode=0o700, parents=True)
     private_file(dest / "Review.html", render(result))
     private_file(dest / "Draft.md", draft(result))
     private_file(dest / "Costs-and-evidence.json", json.dumps(result, indent=2))
+    review = workspace_review(plan, result) if plan else None
+    if review:
+        private_file(dest / "Workspace-review.json", json.dumps(review, separators=(",", ":")))
 
 
 def main(argv=None):
@@ -388,7 +432,7 @@ def main(argv=None):
                 if path.is_file():
                     docs[j["issue"]] = read_json(path, LIMIT)
             result = assess(plan, args.plan_head, heads, docs)
-            write_review(args.out, result)
+            write_review(args.out, result, plan=plan)
             print(result["result"])
             if result["result"] == "hold":
                 parser.exit(3, "Release remains on hold.\n")

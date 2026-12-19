@@ -25,6 +25,7 @@ entrypoint = "WorkspaceReceipts"
 binding = "AI"
 
 [vars]
+WORKSPACE_MODE = "prepare"
 WORKSPACE_AI = "disabled"
 # Optional. Set to the exact synthetic preview version confirmed by the owner.
 # PRACTICE_BUILD = "build-101"

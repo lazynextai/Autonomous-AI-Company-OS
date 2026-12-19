@@ -4,13 +4,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Request a supervised pilot | Lazynext</title>
-<meta name="description" content="Plan two release reviews on a private preview. Check eligibility and prepare a request with no customer data or checkout.">
+<title>Plan a signup review | Lazynext</title>
+<meta name="description" content="Check whether a private signup review fits your agency. Save a preparation checklist on your device. Customer access is closed.">
 <link rel="canonical" href="https://lazynext.com/pilot">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/favicon.png">
-<meta property="og:title" content="Request a supervised pilot | Lazynext">
-<meta property="og:description" content="Plan two release reviews on a private preview. Check eligibility and prepare a request with no customer data or checkout.">
+<meta property="og:title" content="Plan a signup review | Lazynext">
+<meta property="og:description" content="Check whether a private signup review fits your agency. Save a preparation checklist on your device. Customer access is closed.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lazynext.com/pilot">
 <meta property="og:image" content="https://lazynext.com/signup-review.png">
@@ -21,10 +21,11 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://lazynext.com/signup-review.png">
 <meta name="twitter:image:alt" content="Sample signup report. The first check found no test records. After repair, both arrived and the result is ready for review.">
-<meta name="twitter:title" content="Request a supervised pilot | Lazynext">
-<meta name="twitter:description" content="Plan two release reviews on a private preview. Check eligibility and prepare a request with no customer data or checkout.">
+<meta name="twitter:title" content="Plan a signup review | Lazynext">
+<meta name="twitter:description" content="Check whether a private signup review fits your agency. Save a preparation checklist on your device. Customer access is closed.">
 <link rel="stylesheet" href="/site.css">
 <script defer src="/site.js"></script>
+<script type="module" src="/planner.js"></script>
 
 </head>
 <body>
@@ -34,22 +35,21 @@
     <a href="/sample">Sample report</a>
     <a href="/pricing">Pricing</a>
     <a href="/docs">How it works</a>
-    <a href="/pilot" aria-current="page">Request a pilot</a>
-    <a href="https://workspace.lazynext.com/">Open workspace</a>
+    <a href="/pilot" aria-current="page">Check pilot fit</a>
+    <a href="https://dashboard.lazynext.com/workspace">Owner sign-in</a>
   </nav>
 </header>
 <main class="wrap" id="main" tabindex="-1">
 <div class="intro">
-  <p class="eyebrow">Supervised pilot · 30 days</p>
-  <h1>Bring one release <em>you had to recheck.</em></h1>
-  <p class="lead">This review is for agencies that maintain 20 to 100 sites, have at least ten similar forms and make weekly or monthly changes. Start with a recent repair your team had to repeat at its own cost.</p>
-  <p><a href="/pricing">See the proposed $450 scope</a> or <a href="/sample">read a sample report</a>. It costs nothing to ask. A request gives us no access.</p>
-  <p>Already have a job code? <a href="https://workspace.lazynext.com/">Open your private request</a>. Keep the code out of email drafts and the form below.</p>
+  <p class="eyebrow">Agency planner · No signup</p>
+  <h1>Is a second check <em>worth it?</em></h1>
+  <p class="lead">Think of a signup repair your team had to check twice. See what a reviewer would need and <a href="#value">compare the cost</a> with doing it yourself.</p>
+  <p><strong>Customer access is closed.</strong> Your answers stay on your device. Nothing is sent, tested or charged.</p>
 </div>
-<div class="section two">
+<div class="section two planner-layout">
   <section aria-labelledby="plan">
     <h2 id="plan">Check fit</h2>
-    <p>What went wrong in the last 60 days? Who checked the fix and who can approve the fee? Consider the time spent on unpaid rework. Keep client names, links and private records out of your message.</p>
+    <p>Start with one form that changed. You can include up to two others on the same private test site.</p>
     <div id="planner" hidden>
       <label for="need" class="choice-label">Which decision do you need to make?</label>
       <select id="need">
@@ -57,6 +57,13 @@
         <option value="monitor">Is the form usually online?</option>
         <option value="mail">Did a real email or sales lead arrive?</option>
         <option value="enough">Our current check already answers this</option>
+      </select>
+      <label for="forms" class="choice-label">How many email-only forms need checking?</label>
+      <select id="forms">
+        <option value="1">1 changed form</option>
+        <option value="2">2 forms in total</option>
+        <option value="3">3 forms in total</option>
+        <option value="X">More forms or other fields</option>
       </select>
       <fieldset>
         <legend>What can you provide?</legend>
@@ -67,24 +74,33 @@
       </fieldset>
       <div role="status" class="note" id="fit"></div>
     </div>
-    <noscript><p>We need a private preview and a separate test inbox. We also need written approval and an independent reviewer. If any are missing, ask about a local copy with private data removed.</p></noscript>
+    <noscript><p>Prepare a private preview, a separate test list, written approval and an independent reviewer. Turn on JavaScript for the optional download.</p></noscript>
   </section>
-  <section class="request" aria-labelledby="request">
-    <h2 id="request">Request a supervised pilot</h2>
-    <p>One private preview, one test list and up to three email-only signup forms. Two reviews and a closing conversation. Rechecking a repair uses one review. No automatic renewal.</p>
-    <label for="draft">Your email draft</label>
-    <textarea id="draft" readonly rows="6" spellcheck="false">I would like to discuss a form release check. Please help me assess the preview, test destination and review requirements. No access or submissions are authorized.</textarea>
-    <a id="email" class="button" href="mailto:support@lazynext.com?subject=Supervised%20pilot%20discussion">Open my email app <span aria-hidden="true">↗</span></a>
-    <p>You can also send the draft to <a href="mailto:support@lazynext.com">support@lazynext.com</a>. You decide whether to send it. We use your request to discuss the pilot.</p>
+  <section class="request" id="summary" hidden aria-labelledby="outcome">
+    <p class="eyebrow">Your preparation sheet</p>
+    <h2 id="outcome">Still to prepare</h2>
+    <p id="scope"></p>
+    <h3>Next steps</h3>
+    <ul id="remaining"></ul>
+    <p>Two reviews over 30 days. A retest uses one review. <a href="/pricing">Proposed fee of $450</a>.</p>
+    <div class="brief-tag">Planning reference <strong id="plan-code"></strong></div>
+    <p class="fine">The reference describes your answers. It grants no permission or access.</p>
+    <button id="save-plan" class="button" type="button">Save checklist (.txt) <span aria-hidden="true">↓</span></button>
+    <button type="button" id="reset-plan">Reset choices</button>
   </section>
 </div>
+<section class="section split" aria-labelledby="example">
+  <h2 id="example">What would you receive?</h2>
+  <div><p>Read a <a href="/sample">sample handover</a> with a missing test record and the result after a repair. See which questions the agency still has to answer.</p>
+  <p>A correct test record tells you what reached a separate list. Live emails and sales follow-up remain untested.</p></div>
+</section>
 <section class="section two" aria-labelledby="value">
   <div>
     <p class="eyebrow">Private estimate · USD</p>
     <h2 id="value">Is the review worth $450?</h2>
     <p>Compare the same two reviews both ways. Count setup, meetings and checking the results in your team’s hours. Include any agreed resale fee or separately avoided cost only once. Leave guessed sales at zero.</p>
     <p>At $60 per hour, the fee takes 7½ hours of savings to recover. If your own checklist is enough, keep using it.</p>
-    <p>Your numbers stay on this page and out of the draft.</p>
+    <p>Your numbers stay on this page and out of the checklist.</p>
   </div>
   <div class="estimate" id="estimate" hidden>
     <fieldset>
@@ -100,7 +116,7 @@
   <noscript><p>Example · Reducing ten hours to seven saves $180 at $60 per hour. After a $450 fee, you would still be $270 short.</p></noscript>
 </section>
 <section class="section split" aria-labelledby="stop">
-  <h2 id="stop">No isolated inbox?</h2><p>Ask us to check an approved HTML copy by keyboard. Remove private data first. Scripts stay off and we submit nothing. We need a safe test inbox to check delivery.</p>
+  <h2 id="stop">No isolated inbox?</h2><p>You can still review labels, tab order and keyboard focus on a private copy. Leave delivery marked unknown until a separate test list is available.</p>
 </section>
 </main>
 <footer>

@@ -66,7 +66,16 @@ async function job(t, type = "document", settings) {
     if (changes.revision) revision = changes.revision;
     return changes;
   };
-  const grant = async (role) => w.login((await action(owner, "invite", { role })).pass);
+  const grant = async (role) =>
+    w.login(
+      (
+        await action(
+          owner,
+          "invite",
+          settings?.pilotCompany ? { role, verified: true, recipient: "test-" + role } : { role },
+        )
+      ).pass,
+    );
   return { ...w, space, id, owner, post, path, show, action, grant, revision: () => revision };
 }
 
@@ -84,7 +93,10 @@ test("only the private dashboard binding can open an owner session and a pass wo
   const r = both.find((r) => r.ok);
   assert.equal(r.headers.get("access-control-allow-origin"), dashboard);
   const header = r.headers.get("set-cookie");
-  assert.match(header, /^__Host-ln_work=[0-9a-f]{64}; Path=\/; HttpOnly; SameSite=Strict; Secure; Max-Age=28800$/);
+  assert.match(
+    header,
+    /^__Host-ln_work=[0-9a-f]{64}; Path=\/; HttpOnly; SameSite=Strict; Secure; Max-Age=28800$/,
+  );
   const cookie = header.split(";")[0];
   const access = await w.db.prepare("SELECT * FROM work_access").first();
   assert.notEqual(access.token_hash, code);
@@ -147,7 +159,12 @@ test("a customer originates a request, clarifies it and sees no other job or pri
   await action(owner, "erase", { confirm: j.id });
   await show(owner, 404);
   await post("/api/spaces/" + space, { action: "erase", revision: 1, confirm: "Willow Works" }, 409);
-  await post("/api/spaces/" + j.space, { action: "edit", revision: 1, name: "Birch Books", goal: company.goal });
+  await post("/api/spaces/" + j.space, {
+    action: "edit",
+    revision: 1,
+    name: "Birch Books",
+    goal: company.goal,
+  });
   await post("/api/spaces/" + j.space, { action: "erase", revision: 1, confirm: "Birch Books" }, 409);
   await post("/api/spaces/" + j.space, { action: "erase", revision: 2, confirm: "Birch Books" });
 });
@@ -251,7 +268,9 @@ test("stale edits, concurrent seat changes, expired invitations and sign-out fai
   await get(call("/api/logout", client, {}));
   await show(client, 401);
   const revision = j.revision();
-  const plans = await Promise.all([0, 1].map(() => call(path, owner, { action: "plan", revision, data: plan })));
+  const plans = await Promise.all(
+    [0, 1].map(() => call(path, owner, { action: "plan", revision, data: plan })),
+  );
   assert.deepEqual(plans.map((r) => r.status).sort(), [200, 409]);
   const current = await show();
   assert.equal(current.revision, revision + 1);
@@ -268,7 +287,12 @@ test("AI requires owner confirmation, takes only the displayed text and reserves
   const { owner, call, path, show, post } = j;
   const maker = await j.grant("maker");
   const before = await show();
-  const data = { mode: "plan", text: "This is the only approved text.", revision: before.revision, confirm: true };
+  const data = {
+    mode: "plan",
+    text: "This is the only approved text.",
+    revision: before.revision,
+    confirm: true,
+  };
   const endpoint = path + "/assist";
   await get(call(endpoint, maker, data), 403);
   await post(endpoint, { ...data, confirm: false }, 400);
@@ -346,8 +370,14 @@ const readiness = {
 
 test("another company, plan or release cannot be used as pilot evidence", async (t) => {
   const j = await job(t, "pilot", { pilotCompany: dedicated });
-  const other = await j.post("/api/spaces", company, 201);
-  await j.post("/api/jobs", { space: other.id, request: { ...brief, kind: "pilot" } }, 403);
+  await j.post("/api/spaces", company, 403);
+  const another = "LN-" + "b".repeat(32);
+  await j.db
+    .prepare("INSERT INTO work_spaces VALUES(?,?,?,?,1,?)")
+    .bind(another, company.name, company.template, company.goal, Date.now())
+    .run();
+  await j.post("/api/jobs", { space: another, request: { ...brief, kind: "pilot" } }, 403);
+  await j.post("/api/jobs", { space: j.space, request: brief }, 403);
   await j.action(j.owner, "plan", plan);
   await j.action(j.owner, "release", { release: "version-a" }, 400);
   await j.action(j.owner, "release", { release: "version-a", planDigest });
@@ -474,6 +504,26 @@ for (const pilot of [false, true])
         reference: "witness-check",
         ...(pilot ? { visualReview: true } : {}),
       });
+      if (pilot) {
+        assert.equal((await show()).checkReady, false);
+        const receipt = await send("operator", "cost", revision++, { run, humanMinutes: 10, directCents: 5 });
+        assert.equal((await show()).checkReady, false);
+        const review = {
+          format: "workspace-review/1",
+          required: 1,
+          project: j.id,
+          planDigest,
+          release,
+          asOf: Date.now(),
+          validUntil: Date.now() + 60000,
+          heads: [[ticket, receipt.digest]],
+        };
+        await j.configure({ ...review, required: 2, heads: [...review.heads, ["missing", "b".repeat(64)]] });
+        assert.equal((await show()).checkReady, false);
+        await j.configure({ ...review, validUntil: review.asOf });
+        assert.equal((await show()).checkReady, false);
+        await j.configure(review);
+      }
       assert.equal((await show()).checkReady, true);
       await action(owner, "submit");
       await action(reviewer, "approve", note);
@@ -491,8 +541,156 @@ for (const pilot of [false, true])
       assert.equal((await show(client)).blocked, true);
       assert.equal((await show(client)).handover, null);
       await action(owner, "reopen", note);
-      await action(owner, "release", { release: "build-102", ...approval });
-      assert.notEqual((await show()).ticket, ticket);
+      if (pilot) {
+        await action(owner, "release", { release: "build-102", ...approval }, 409);
+        await action(owner, "release", { release: "build-102", planDigest: "b".repeat(64) });
+        assert.equal((await show()).ticket, ticket);
+      } else {
+        await action(owner, "release", { release: "build-102" });
+        assert.notEqual((await show()).ticket, ticket);
+      }
       await action(owner, "submit", {}, 409);
     },
   );
+
+test("a closed workspace denies even previously issued links and active guests while preserving the owner's records", async (t) => {
+  const j = await job(t);
+  const old = await j.grant("client");
+  const code = (await j.action(j.owner, "invite", { role: "reviewer" })).pass;
+  const before = await j.show();
+  for (const state of ["prepare", "typo", ""]) {
+    await j.configure(null, state);
+    assert.deepEqual(await get(j.call("/api/availability")), { mode: "prepare" });
+    await get(j.call("/api/home", old), 403);
+    await j.show(old, 403);
+    await get(j.call("/api/join", null, { code }), 403);
+    await j.action(j.owner, "invite", { role: "maker" }, 403);
+    await j.action(j.owner, "submit", {}, 403);
+    await j.action(j.owner, "share", {}, 403);
+    await j.post("/api/jobs", { space: j.space, request: null }, 403);
+    await j.post("/api/jobs", { space: j.space, request: { ...brief, kind: "pilot" } }, 403);
+    assert.equal((await j.show()).revision, before.revision);
+  }
+  await j.action(j.owner, "revoke", { role: "client" });
+  await j.action(j.owner, "revoke", { role: "reviewer" });
+  assert.equal((await j.show()).seats.length, 0);
+  assert.equal((await j.show()).audience, "practice");
+});
+
+test("accidental addresses, links and access details are rejected before saving or spending model quota", async (t) => {
+  const j = await job(t, "document", { mode: "prepare" });
+  for (const input of [
+    "guest@example.invalid",
+    "https://example.invalid/private",
+    "api_key=example-value",
+    "x".repeat(10) + " " + "f".repeat(64),
+  ]) {
+    const text = "Use the private reference " + input;
+    const error = await j.post("/api/jobs", { space: j.space, request: { ...brief, request: text } }, 400);
+    assert.equal(error.error.includes(input), false);
+    await j.post(j.path + "/assist", { mode: "plan", text, confirm: true, revision: j.revision() }, 400);
+  }
+  const data = await get(j.call("/api/home", j.owner));
+  assert.equal(data.jobs.length, 1);
+  assert.equal(data.ai.used, 0);
+});
+
+test("only a time-limited dedicated agency can invite, using confirmed, distinct and stable role references", async (t) => {
+  const until = Date.now() + 45000;
+  const j = await job(t, null, { pilotCompany: dedicated, accessUntil: until });
+  const { owner, action, show, call } = j;
+  const invite = (data, status = 400) => action(owner, "invite", data, status);
+  await invite({ role: "client" });
+  await invite({ role: "client", verified: false, recipient: "case-01" });
+  await invite({ role: "client", verified: true, recipient: "user@example.invalid" });
+  const client = await j.grant("client");
+  await invite({ role: "reviewer", verified: true, recipient: "Test-CLIENT" }, 409);
+  await invite({ role: "client", verified: true, recipient: "case-02" }, 409);
+  const reviewer = await j.grant("reviewer");
+  await action(client, "request", brief, 403);
+  await action(client, "request", { ...brief, kind: "pilot" });
+  const v = await show();
+  assert.equal(v.audience, "agency");
+  assert.equal(v.seats.length, 2);
+  assert.ok(v.seats.every((s) => s.expires <= until));
+  assert.equal((await show(reviewer)).participants, undefined);
+  assert.equal((await show(client)).participants, undefined);
+  assert.equal((await get(call("/api/home", owner))).ai.enabled, false);
+  await action(owner, "revoke", { role: "client" });
+  await invite({ role: "maker", verified: true, recipient: "test-client" }, 409);
+  await show(client, 401);
+});
+
+test("agency setup stays closed with an invalid time window or a rehearsal binding", async (t) => {
+  for (const settings of [
+    { accessUntil: Date.now() - 1 },
+    { accessFrom: Date.now() + 60000 },
+    { accessUntil: Date.now() + 31 * 86400000 },
+    { practiceBuild: "build-101" },
+    { permission: false },
+    { controlCompany: "LN-" + "b".repeat(32) },
+  ]) {
+    const w = await instance(t, { pilotCompany: dedicated, ...settings });
+    assert.deepEqual(await get(w.call("/api/availability")), { mode: "prepare" });
+    await get(w.call("/api/join", null, { code: "f".repeat(64) }), 403);
+  }
+});
+
+test("an expired agency can be reconciled but cannot take new work or allow an old session to continue", async (t) => {
+  const j = await job(t, "pilot", { pilotCompany: dedicated });
+  const member = await j.grant("client");
+  const { pass } = await j.action(j.owner, "invite", {
+    role: "reviewer",
+    recipient: "review-2",
+    verified: true,
+  });
+  assert.equal((await j.show(member)).audience, "agency");
+  await j.configure(null, "agency", Date.now() - 100);
+  await j.show(member, 403);
+  await get(j.call("/api/join", null, { code: pass }), 403);
+  const home = await get(j.call("/api/home", j.owner));
+  assert.equal(home.account.archived, true);
+  assert.equal(home.account.mode, "prepare");
+  assert.equal(home.jobs.length, 1);
+  await j.post("/api/jobs", { space: j.space, request: { ...brief, kind: "pilot" } }, 403);
+  await j.action(j.owner, "plan", plan, 403);
+  await j.action(j.owner, "invite", { role: "client", recipient: "test-client", verified: true }, 403);
+  await j.action(j.owner, "revoke", { role: "client" });
+  await j.action(j.owner, "cancel", note);
+  assert.equal((await j.show()).seats.length, 0);
+  const { archive } = await get(j.call(j.path + "/archive", j.owner));
+  assert.equal(archive.job.stage, "cancelled");
+  await j.action(j.owner, "erase", { confirm: j.id });
+  await j.show(j.owner, 404);
+});
+
+test("a controller without permission cannot authorize a real preview", async (t) => {
+  const w = await instance(t, { pilotCompany: dedicated, permission: false });
+  await assert.rejects(w.delivery("operator", "example", "propose", 0, {}), /403.*window is closed/);
+});
+
+test("permission cannot outlast an agency's end time", async (t) => {
+  const w = await instance(t, { pilotCompany: dedicated, accessUntil: Date.now() + 360000 });
+  await w.delivery("operator", "example", "propose", 0, {
+    task: "Example",
+    kind: "newsletter",
+    path: "/landing",
+    form: "newsletter",
+    labels: ["Email"],
+    button: "Subscribe",
+    confirmation: "Subscribed",
+    reviewer: "review-1",
+    maxRuns: 1,
+    retainDays: 1,
+  });
+  await assert.rejects(
+    w.delivery("operator", "example", "authorize", 1, {
+      release: "build-101",
+      permission: "fresh-authorization",
+      minutes: 10,
+      sandboxConfirmed: true,
+      readiness,
+    }),
+    /403.*shorter time/,
+  );
+});

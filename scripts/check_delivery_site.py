@@ -133,10 +133,13 @@ def check(images: Path | None = None):
             page.set_default_timeout(5000)
             page.on("pageerror", lambda error: failures.append(error.name))
             calls = []
+            network = []
 
-            def respond(route, _request=None, *, calls=calls):
+            def respond(route, _request=None, *, calls=calls, network=network):
                 request = route.request
                 url = urlsplit(request.url)
+                if url.scheme in ("http", "https"):
+                    network.append(request.url)
                 if url.hostname == "lazynext.com" and request.method == "GET":
                     target = PUBLIC / (url.path.lstrip("/") or "index")
                     if url.path.endswith("/") and url.path != "/":
@@ -207,6 +210,8 @@ def check(images: Path | None = None):
                     if page.evaluate("document.documentElement.scrollWidth>window.innerWidth+1"):
                         failures.append((width, path, "open connector list overflow"))
                 elif path == "pilot":
+                    page.wait_for_load_state("networkidle")
+                    resources = network.copy()
                     assert "0 of 4" in page.locator("#fit").inner_text()
                     boxes = page.get_by_role("checkbox")
                     assert boxes.count() == 4
@@ -216,9 +221,12 @@ def check(images: Path | None = None):
                         assert f"{n+1} of 4" in page.locator("#fit").inner_text()
                         if n < 3:
                             page.keyboard.press("Tab")
-                    assert "a supervised pilot" in page.locator("#draft").input_value()
-                    assert page.locator("#email").get_attribute("href").startswith("mailto:support@lazynext.com?")
-                    before = page.locator("#email").get_attribute("href")
+                    assert page.locator("#outcome").inner_text() == "Possible fit"
+                    assert not page.locator("main :is(form,textarea,a[href^='mailto:'])").count()
+                    page.locator("#forms").select_option("3")
+                    assert "12 across two reviews" in page.locator("#scope").inner_text()
+                    assert page.locator("#plan-code").inner_text() == "LN-R3-1111"
+                    initial_url = page.url
                     assert "$270.00 short" in page.locator("#savings").inner_text()
                     page.locator("#benefit").fill("270")
                     assert "breaks even" in page.locator("#savings").inner_text()
@@ -228,15 +236,29 @@ def check(images: Path | None = None):
                     assert "zero or more" in page.locator("#savings").inner_text()
                     page.locator("#reset-values").click()
                     assert "$270.00 short" in page.locator("#savings").inner_text()
-                    assert page.locator("#email").get_attribute("href") == before
+                    with page.expect_download() as file:
+                        page.locator("#save-plan").click()
+                    assert file.value.suggested_filename == "Lazynext-preparation.txt"
+                    text = file.value.path().read_text()
+                    assert "LN-R3-1111" in text and "Customer access is closed" in text
+                    assert "312.25" not in text and "270.00" not in text
+                    assert page.url == initial_url
+                    assert resources == network, network[len(resources):]
+                    assert page.evaluate("!localStorage.length && !sessionStorage.length")
+                    page.locator("#forms").select_option("X")
+                    assert "Outside" in page.locator("#scope").inner_text()
+                    page.locator("#forms").select_option("1")
                     for option, guidance in [("monitor", "simple monitoring"), ("mail", "cannot prove"),
                                               ("enough", "already trust")]:
                         page.locator("#need").select_option(option)
                         assert guidance in page.locator("#fit").inner_text()
-                        assert "a supervised pilot" not in page.locator("#draft").input_value()
+                        assert "Different scope" in page.locator("#outcome").inner_text()
                     page.locator("#need").select_option("review")
                     boxes.first.uncheck()
-                    assert "front-end review" in page.locator("#draft").input_value()
+                    assert "private copy" in page.locator("#remaining").inner_text()
+                    page.locator("#reset-plan").click()
+                    assert page.locator("#plan-code").inner_text() == "LN-R1-0000"
+                    assert page.locator("#need").evaluate("el=>el===document.activeElement")
                 # Embedded axe is test-only. No browser fetches third-party scripts.
                 if width in [390,1440]:
                     page.add_script_tag(path=str(AXE))
@@ -273,7 +295,7 @@ def check(images: Path | None = None):
         context = browser.new_context(java_script_enabled=False, service_workers="block")
         context.route("**/*", respond)
         page = context.new_page()
-        for path, needle in (("pilot", "support@lazynext.com"), ("sample","0 matches"), ("","Blocked")):
+        for path, needle in (("pilot", "Customer access is closed"), ("sample","0 matches"), ("","Blocked")):
             page.goto(ORIGIN + "/" + path)
             assert needle in page.locator("main").inner_text()
             assert not page.locator(".switch, #planner").is_visible()
