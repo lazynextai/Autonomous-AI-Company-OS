@@ -62,7 +62,7 @@
 
   function validate(data) {
     if (!sameColumns(data, Object.keys(empty)) || data.schema !== empty.schema ||
-        data.start !== empty.start || data.purpose !== empty.purpose ||
+        (empty.start ? data.start !== empty.start : !validStart(data.start)) || data.purpose !== empty.purpose ||
         !sameColumns(data.tables, groups)) return false;
     for (const section of groups) {
       const rows = data.tables[section];
@@ -71,7 +71,8 @@
       for (const row of rows) {
         const columns = Object.keys(fields[section]);
         // Old voluntary records carry no reliable organizational attribution.
-        if (section === 'channels' && sameColumns(row, config.legacyChannels)) {
+        if ((section === 'channels' && sameColumns(row, config.legacyChannels)) ||
+            sameColumns(row, config.legacyFields[section])) {
           for (const k of columns) if (!Object.hasOwn(row,k)) row[k] = '';
         }
         if (!sameColumns(row, columns) || !columns.every(k => check(row[k], fields[section][k]))) return false;
@@ -97,6 +98,11 @@
     byId('heading').focus();
   }
   function edit(section, index, initial = {}) {
+    if (!book.start) {
+      notify('Choose the first day of recruiting before adding a record.', true);
+      byId('startDay').focus();
+      return;
+    }
     const rows = book.tables[section];
     const old = index >= 0 ? rows[index] : initial;
     const controls = new Map();
@@ -280,6 +286,7 @@
       if (revision !== before || editor.open) throw new Error();
       if (dirty && !confirm('Replace unsaved records with this file?')) return;
       book = data;
+      reflectStart();
       revision++;
       dirty = false;
       navigate(groups.find(g => book.tables[g].length) || 'interviews');
@@ -289,6 +296,7 @@
     }
   };
   byId('save').onclick = () => {
+    if (!book.start) return;
     const link = element('a');
     const url = URL.createObjectURL(new Blob([JSON.stringify(book)], {type:'application/json'}));
     link.href = url;
@@ -303,5 +311,40 @@
   window.addEventListener('beforeunload', e => {
     if (dirty || pending) { e.preventDefault(); e.returnValue = true; }
   });
+  const today = new Date();
+  const latest = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  function validStart(value) {
+    return check(value, 'date') && value <= latest;
+  }
+  function reflectStart() {
+    byId('save').disabled = !book.start;
+    if (!byId('startBox')) return;
+    byId('startBox').hidden = Boolean(book.start);
+    if (book.start) {
+      byId('startCaption').textContent = 'Program begins ' + book.start;
+      for (const slot of document.querySelectorAll('time[data-day]')) {
+        const date = new Date(book.start + 'T00:00:00Z');
+        date.setUTCDate(date.getUTCDate() + Number(slot.dataset.day) - 1);
+        slot.textContent = date.toISOString().slice(0,10);
+      }
+    }
+  }
+  if (byId('startBox')) {
+    byId('startDay').max = latest;
+    byId('startStudy').onclick = () => {
+      if (book.start || !validStart(byId('startDay').value)) {
+        notify('Choose the day you started recruiting, up to today.', true);
+        byId('startDay').focus();
+        return;
+      }
+      book.start = byId('startDay').value;
+      reflectStart();
+      dirty = true;
+      revision++;
+      notify('Date set for this session. Download records to keep this start date.');
+      byId('heading').focus();
+    };
+  }
+  reflectStart();
   render();
 })();

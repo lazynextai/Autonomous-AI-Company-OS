@@ -117,7 +117,7 @@ function connectorRows() {
 }
 
 const pages = {
-  index: ['Form release checks for web agencies', 'Check keyboard access and trace each approved test submission to the right destination. Explore a synthetic report or request a supervised pilot.'],
+  index: ['Form release checks for web agencies', 'See whether a repaired signup reaches the right test list. Two supervised reviews on a private preview, proposed at $450 for 30 days.'],
   sample: ['A newsletter release report', 'Compare a missing test receipt with a verified retest at two widths. Both show a confirmation. Synthetic demonstration.'],
   pilot: ['Request a supervised pilot', 'Plan two release reviews on a private preview. Check eligibility and prepare a request with no customer data or checkout.'],
   pricing: ['Pilot scope and pricing', 'Review the proposed one-time pilot fee, support boundaries and free tools. No recurring charges or paid self-service plans.'],
@@ -136,8 +136,17 @@ export function render(name) {
   const path = canonical === 'index' ? '/' : '/' + canonical;
   const url = 'https://lazynext.com' + path;
   const title = subject + ' | Lazynext';
+  // A new URL keeps the signup sample separate from historical campaign artwork.
+  const preview = canonical !== 'legal';
+  const image = 'https://lazynext.com/' + (preview ? 'signup-review.png' : 'favicon.png');
+  const alt = preview
+    ? 'Sample signup report. The first check found no test records. After repair, both arrived and the result is ready for review.'
+    : 'Lazynext';
   const body = source(canonical).replaceAll('{{report}}', source('report')).replaceAll('{{legal-title}}', subject)
     .replace('{{comparison}}', comparison).replace('{{connectors}}', connectorRows)
+    .replace('{{engineVersion}}', comparisonData.chromium)
+    .replace('{{axeVersion}}', comparisonData.one_run[0].axe['390'].version)
+    .replace('{{checkerRevision}}', comparisonData.checker_revision.slice(0,7))
     .replace(/\{\{count-([A-Za-z]+)\}\}/g, comparisonValue);
   const logo = '<a class="wordmark" href="/" aria-label="Lazynext home"><img src="/favicon.svg" alt="" width="34" height="34">Lazynext</a>';
   return `<!doctype html>
@@ -155,8 +164,14 @@ export function render(name) {
 <meta property="og:description" content="${description}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="${url}">
-<meta property="og:image" content="https://lazynext.com/favicon.png">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="${image}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="${preview ? 1200 : 128}">
+<meta property="og:image:height" content="${preview ? 630 : 128}">
+<meta property="og:image:alt" content="${alt}">
+<meta name="twitter:card" content="${preview ? 'summary_large_image' : 'summary'}">
+<meta name="twitter:image" content="${image}">
+<meta name="twitter:image:alt" content="${alt}">
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
 <link rel="stylesheet" href="/site.css">

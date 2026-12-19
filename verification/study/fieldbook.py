@@ -12,7 +12,16 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..report import private_file
-from .schema import FIELDS, GROUPS, KEYS, LIMIT, PREVIOUS_CHANNELS, need
+from .evaluation import planned_order
+from .schema import (
+    FIELDS,
+    GROUPS,
+    KEYS,
+    LIMIT,
+    PREVIOUS_CHANNELS,
+    PREVIOUS_FIELDS,
+    need,
+)
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (
@@ -42,7 +51,6 @@ CAPTIONS = {
     "ticket": "Unique study ticket",
     "repeat": "Planned attempt number",
     "reviewer": "Reviewer code",
-    "operator": "Test author code",
     "scope_ref": "Permission reference",
     "criteria_ref": "Acceptance criteria reference",
     "amount_usd": "Amount in USD",
@@ -69,6 +77,22 @@ CAPTIONS = {
     "closed": "Closed",
     "basis": "Evidence for incident cost",
     "buyer_role": "Role interviewed",
+    "group": "Interview group (8 care, 6 repair, 6 integration)",
+    "budget_meeting_date": "Date the budget discussion actually happened",
+    "budget_meeting_ref": "Completed budget discussion reference",
+    "reset_ref": "Unique record of a clean reset before this attempt",
+    "blinded": "Labeled without seeing test predictions?",
+    "position": "Position in the registered order for this ticket",
+    "review_minutes": "Reviewer minutes excluding setup and handover",
+    "maintenance_minutes": "Minutes spent updating the check",
+    "handover_minutes": "Time explaining the result in minutes",
+    "first_report_minutes": "Minutes from permission to the first useful report",
+    "cleanup_ref": "Independent cleanup record",
+    "avoided_or_resold_usd": "Separate documented benefit, counted once in USD",
+    "specific_need": "Code for the same requested connection and action",
+    "funding_ref": "Unique settled extension funding reference",
+    "operator": "Who did the work? Use a code for the test operator",
+    "new_permission_ref": "New written permission reference",
 }
 
 
@@ -84,6 +108,53 @@ def make_csv(directory, book):
         writer.writeheader()
         writer.writerows(book["tables"][name])
         private_file(directory / (name + ".csv"), output.getvalue())
+
+
+def comparison_packs(directory, tables, frozen):
+    """Different local files for independent people. No answers or agency IDs."""
+    directory.mkdir(parents=True, mode=0o700)
+    blind = sorted(
+        (t for t in tables["tickets"] if t["split"] == "blind"),
+        key=lambda t: t["sequence"],
+    )
+    for role in ("primary", "second", "attempts"):
+        output = io.StringIO()
+        fields = FIELDS["attempts" if role == "attempts" else "labels"]
+        writer = csv.DictWriter(output, fieldnames=list(fields))
+        writer.writeheader()
+        for t in blind:
+            ticket = t["ticket"]
+            if role == "attempts":
+                order = planned_order(frozen["digest"], ticket)
+                for position, (method, repeat) in enumerate(order, 1):
+                    writer.writerow(
+                        {
+                            "ticket": ticket,
+                            "position": position,
+                            "method": method,
+                            "repeat": repeat,
+                            **{
+                                k: t[k]
+                                for k in ("scope_ref", "release", "criteria_ref")
+                            },
+                        }
+                    )
+            elif role == "primary" or ticket in frozen["second_labels"]:
+                writer.writerow({"ticket": ticket, "role": role})
+        private_file(directory / f"{role}.csv", output.getvalue())
+    private_file(
+        directory / "Instructions.txt",
+        (
+            "Keep these files separate and private. Nothing is sent automatically.\n"
+            "1. Hold the register digest independently. Supply each reviewer only their blank label sheet, "
+            "approved case and agreed criteria. Do not show method results or other labels.\n"
+            "2. Resolve disagreements with a third person. Add their label as adjudicator. Keep unknowns.\n"
+            "3. Operators get only their own work and matching permissions. Confirm a clean test copy "
+            "before every scheduled attempt. Record position and unique reset evidence. Stop on a safety event.\n"
+            "4. Include all failures, setup, repairs, maintenance, review, handover and recovery. "
+            "Use zero only when observed. Copy results into the private study. Never upload these files.\n"
+        ),
+    )
 
 
 def candidates(source):
@@ -133,12 +204,19 @@ def _page(title, body, script=""):
 </body></html>"""
 
 
-def fieldbook(book, path=None):
+def fieldbook(book, path=None, *, unstarted=False):
     items = candidates(path)
+    if unstarted:
+        need(
+            not any(book["tables"].values()),
+            "Only an empty study can await recruitment.",
+        )
+        book = {**book, "start": ""}
     package = {
         "empty": book,
         "fields": FIELDS,
         "legacyChannels": PREVIOUS_CHANNELS,
+        "legacyFields": PREVIOUS_FIELDS,
         "sections": GROUPS,
         "keys": KEYS,
         "captions": CAPTIONS,
@@ -158,7 +236,7 @@ def fieldbook(book, path=None):
         + (ROOT / "editor.js").read_text()
         + "</script>"
     )
-    start = date.fromisoformat(book["start"])
+    start = date.fromisoformat(book["start"]) if book["start"] else None
     windows = [
         (7, "Scope and sample"),
         (30, "Interviews"),
@@ -166,8 +244,19 @@ def fieldbook(book, path=None):
         (90, "Paid renewals"),
     ]
     dates = "".join(
-        f"<li><b>Day {d}</b><span>{task}</span><time>{(start + timedelta(days=d - 1)).isoformat()}</time></li>"
+        f"<li><b>Day {d}</b><span>{task}</span><time data-day='{d}'>{(start + timedelta(days=d - 1)).isoformat() if start else 'Pending'}</time></li>"
         for d, task in windows
+    )
+    begin = (
+        ""
+        if start
+        else """
+    <section class="panel" id="startBox">
+      <h2>Start when recruiting begins</h2>
+      <p>You can browse the candidates now. Choose the day you actually begin recruiting before adding records. Open a saved file to resume an existing study.</p>
+      <div class="row"><label>First recruitment date <input id="startDay" type="date" required></label>
+      <button class="primary" id="startStudy">Set start date</button></div>
+    </section>"""
     )
     return _page(
         "Private fieldbook",
@@ -179,9 +268,10 @@ def fieldbook(book, path=None):
 </header>
 <div id="message" role="status">Offline · No automatic saving. Download a snapshot before closing.</div>
 <main id="main" tabindex="-1">
-  <p class="kicker">{"Training only" if book["purpose"] == "training" else "Field study"} · Program begins {book["start"]}</p>
+  <p class="kicker">{"Training only" if book["purpose"] == "training" else "Field study"} · <span id="startCaption">{"Program begins " + book["start"] if start else "Recruitment has not started"}</span></p>
   <h1>What happened on the last release?</h1>
   <p class="lead">Ask for a redacted example before showing the product. Use anonymous reference codes. Keep real tickets, names, contact details and client records in a separate authorized system.</p>
+  {begin}
   <ol class="dates">{dates}</ol>
   <div class="layout">
     <nav id="nav" aria-label="Fieldbook sections"></nav>
@@ -271,8 +361,8 @@ def report(result):
             rec["false_approval"],
             rec["false_alarm"],
             rec["critical_false_approval_attempts"],
-            rec["review_minutes"]["median"],
-            rec["review_minutes"]["p90"],
+            rec["total_minutes"]["median"],
+            rec["total_minutes"]["p90"],
             rec["reopened_14d"],
         ]
         rows.append(
@@ -292,6 +382,10 @@ def report(result):
             "one_time_pilot_cash_usd",
             "independent_paid_renewals",
             "qualified_signed_pilots",
+            "agreed_450_pilots",
+            "collected_450_pilots",
+            "accepted_450_pilots_with_cleanup",
+            "qualified_recurring_margin",
             "qualified_renewals_with_accepted_work",
             "returning_qualified_payers_with_delivery",
             "current_payers",
@@ -330,7 +424,7 @@ def report(result):
 <div class="scroll" role="region" aria-label="Comparison table" tabindex="0"><table>
 <thead><tr><th scope="col">Method</th><th scope="col">Attempts</th><th scope="col">Coverage</th><th scope="col">Broken passed</th><th scope="col">Good blocked</th><th scope="col">Critical misses</th><th scope="col">Median min</th><th scope="col">P90 min</th><th scope="col">Reopened</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div>
-<p>Median paired reviewer time saved against current practice <strong>{f"{savings:.1%}" if savings is not None else "Unknown"}</strong>.</p>
+<p>Median time saved on matched cases <strong>{f"{savings:.1%}" if savings is not None else "Unknown"}</strong>. Minutes include setup, maintenance, review, repair, handover and recovery. Incomplete breakdowns cannot earn a time advantage.</p>
 <p>Reopens use only accepted cases with complete 14-day follow-up. Missing and immature cases appear below. A zero-event bound requires representative, independent cases. Repeat runs on the same template cannot establish that assumption.</p></section>
 <div class="pair"><section class="panel"><h2>Test requirements</h2>{_rows(c["gates"])}</section><section class="panel"><h2>Agency economics</h2>{_rows(finances)}</section></div>
 <p>Collections are net of recorded refunds. Gross margin excludes acquisition and company overhead. Annualized current cash is a scenario, not a contract forecast. An unavailable denominator stays unknown.</p>

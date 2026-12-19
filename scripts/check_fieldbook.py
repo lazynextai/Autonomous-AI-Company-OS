@@ -59,7 +59,12 @@ def check(images: Path | None, candidates: Path | None):
         form.write_text(fieldbook(study, candidates))
         blank = root / "blank.html"
         blank.write_text(fieldbook(study))
+        unstarted = root / "unstarted.html"
+        unstarted.write_text(fieldbook(study, candidates, unstarted=True))
         decision = root / "decision.html"
+        calculator = (
+            Path(__file__).resolve().parents[1] / "verification/study/economics.html"
+        )
         decision.write_text(report(analyze(study, date(2026, 12, 17))))
         browser = launch(pw)
         checks = []
@@ -96,6 +101,26 @@ def check(images: Path | None, candidates: Path | None):
                     page.screenshot(path=images / f"{title}-{width}.png")
                 checks.append((title, width))
 
+            page.goto(unstarted.as_uri())
+            audit("not-started")
+            assert page.locator("#save").is_disabled()
+            page.locator("article button").first.click()
+            assert page.locator("#startDay").evaluate("e=>e===document.activeElement")
+            page.locator("#startDay").fill("2999-12-31")
+            page.locator("#startStudy").click()
+            assert page.locator("#save").is_disabled()
+            page.locator("#startDay").fill("2024-02-01")
+            page.locator("#startStudy").click()
+            assert page.locator("time[data-day='30']").inner_text() == "2024-03-01"
+            with page.expect_download() as started:
+                page.locator("#save").click()
+            saved = root / f"started-{width}.json"
+            started.value.save_as(saved)
+            assert read(saved)["start"] == "2024-02-01"
+            page.reload()
+            page.locator("#source").set_input_files(saved)
+            page.locator("#startBox").wait_for(state="hidden")
+            assert page.locator("time[data-day='30']").inner_text() == "2024-03-01"
             page.goto(form.as_uri())
             assert page.locator("article").count() == 8
             audit("research")
@@ -167,6 +192,45 @@ def check(images: Path | None, candidates: Path | None):
             page.goto(decision.as_uri())
             assert "Training example" in page.locator("h1").inner_text()
             audit("report")
+            page.goto(calculator.as_uri())
+            audit("economics")
+
+            def value(key, page=page):
+                return page.locator("#" + key).inner_text()
+
+            assert value("buyerResult") == "-$270.00" and "118.5" in value("budget")
+            assert value("ourResult") == "$296.50" and value("arr") == "$5,094,960"
+            assert value("buyers") == "55,742" and value("yr1") == "$216,942"
+            assert "386,218" in value("stay") and "113.33" in value("capacityResult")
+            page.locator("#leaving").fill("0")
+            assert value("yr1") == "$233,220"
+            page.locator("#leaving").fill("5")
+            assert value("yr1") == "$195,357"
+            page.locator("#small").click()
+            assert value("buyerResult") == "$181.00" and "68.67" in value("budget")
+            page.locator("#large").click()
+            assert value("buyerResult") == "$221.00"
+            page.locator("#fee").fill("")
+            assert page.locator("#unit").is_hidden()
+            assert "Hold" in value("limitDecision")
+            for field, number in {
+                "hoursCap": "10",
+                "cashCap": "75",
+                "hoursUsed": "3",
+                "cashUsed": "60",
+                "hoursNext": "6",
+                "cashNext": "16",
+            }.items():
+                page.locator("#" + field).fill(number)
+            assert "Stop" in value("limitDecision")
+            page.locator("#cashNext").fill("14.98")
+            assert "fits" in value("limitDecision") and "$0.02" in value("remaining")
+            page.locator("#reset").click()
+            assert (
+                "fits" in value("limitDecision") and value("buyerResult") == "-$270.00"
+            )
+            page.reload()
+            assert "Hold" in value("limitDecision")
             page.context.close()
         browser.close()
     assert not errors and not blocked, (errors, blocked)

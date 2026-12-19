@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' file:">
+<title>Signup checks for web agencies | Lazynext</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; width: 1200px; height: 630px; color: #101d2d; background: #fcfcfa;
+    font-family: Arial, sans-serif; display: grid; grid-template-columns: 640px 1fr }
+  section { padding: 66px 0 66px 74px; display: flex; flex-direction: column; justify-content: space-between }
+  header { display: flex; align-items: center; gap: 15px; font: 750 42px/1 Arial, sans-serif; letter-spacing: -2.1px }
+  header img { width: 62px; height: 62px }
+  h1 { margin: 0; font-size: 76px; letter-spacing: -4.5px; line-height: 1.02 }
+  em { display: block; color: #034bb9; font: italic 89px/1.14 Georgia, serif; letter-spacing: -5px }
+  footer { font-size: 31px; letter-spacing: -.9px; color: #405269 }
+  aside { margin: 50px 60px 50px 0; color: white; background: #09223f; border-radius: 32px; padding: 49px;
+    display: flex; flex-direction: column; justify-content: space-between }
+  .label { display: flex; gap: 14px; align-items: center; color: #92e7ff;
+    font: bold 23px/1.3 'Courier New', monospace; text-transform: uppercase; letter-spacing: 1.3px }
+  .label::before { content: ''; width: 13px; height: 13px; border-radius: 100%; background: #75dfff }
+  p { margin: 0; color: #bccde4; font-size: 27px; letter-spacing: -.5px }
+  strong { display: block; margin: 7px 0 10px; font-size: 42px; line-height: 1.1; letter-spacing: -1.8px }
+  div { font: 600 26px/1.2 Arial, sans-serif; display: flex; align-items: center; gap: 12px }
+  hr { width: 100%; border: 0; border-top: 2px dashed #45627c; margin: 0 }
+  svg { width: 29px; height: 29px; stroke: currentColor; fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round }
+  .hold { color: #ffce8b }
+  .ready { color: #7de8cb }
+</style>
+<section>
+  <header><img alt="" src="../public/favicon.svg">Lazynext</header>
+  <h1>The form says<br>“Subscribed.”<em>Did it arrive?</em></h1>
+  <footer>Signup checks for web agencies</footer>
+</section>
+<aside>
+  <span class="label">Sample report</span>
+  <article>
+    <p>First check</p>
+    <strong>0 of 2 records</strong>
+    <div class="hold"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12"/><path d="M8 14h12"/></svg>Blocked</div>
+  </article>
+  <hr>
+  <article>
+    <p>After repair</p>
+    <strong>2 of 2 records</strong>
+    <div class="ready"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12"/><path d="m8 14 4 4 8-9"/></svg>Ready for review</div>
+  </article>
+</aside>
+</html>

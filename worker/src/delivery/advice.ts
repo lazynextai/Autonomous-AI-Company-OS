@@ -8,7 +8,13 @@ const steps: Record<string, [string, string]> = {
   browser_pending: ["Browser claimed", "Wait for the runner. Never repeat an uncertain submission."],
   unobserved: ["Browser report missing", "Only the inbox was observed. Reconcile these traces with the owner before arranging another check."],
   receipt_pending: ["Waiting for receipts", "Let the observation window close. Check each trace in the test destination."],
-  exact_match: ["Ready for review", "Both sizes passed. Record the designated reviewer’s decision for this exact run."],
+  exact_match: ["Ready for review", "Check the visible form and reply on this exact release before recording the reviewer’s decision."],
+  legacy_review: ["Earlier check", "Arrange a fresh approved check with the current display and reply tests."],
+  low_contrast: ["Text is hard to read", "Check the label, typed address, button and reply against their backgrounds. Improve the text contrast and retest."],
+  contrast_unknown: ["Text needs a visual check", "A background or visual effect prevented a reliable contrast reading. Ask a person to inspect it."],
+  layout_review: ["Another screen size needs review", "Inspect the noted width for hidden or unreadable controls or replies. No extra submission was made at that width."],
+  confirmation_changed: ["Conflicting reply", "Compare the changed success message with the test records. Resolve any error before a fresh review."],
+  unsupported_form: ["Outside the email-only test", "This form has extra controls. Check it manually without guessing consent or adding a real address."],
   signed_off: ["Accepted", "Retain the review reference and retest on the next approved change."],
   missing_form: ["Form missing", "Restore the agreed form on this preview or request a new scope if the journey moved."],
   wrong_form: ["Unexpected form", "Compare the form identifier and approved action with this release before testing."],
@@ -36,10 +42,12 @@ export function guidance(t: Ticket, now: number) {
   const reconcile = needsReconciliation(t.run) && !["running", "awaiting"].includes(status);
   const [title, next] = status === "revoked" ? ["Access revoked", "No further submissions are permitted."]
     : status === "expired" ? ["Approval expired", "Obtain fresh permission for another check."]
+    : status === "unknown" && t.status === "verified" ? steps.legacy_review
     : status === "unknown" && status !== t.status ? ["Observation timed out", "Stop the runner. If the permit is open, check the original receipts. Reconcile any effects before reauthorizing."]
     : status === "unknown" && t.run?.resolvedBy ? ["Reconciled, result still unknown", "Retain the reconciliation reference. Obtain fresh approval for any further run."]
     : steps[t.reason] ?? ["Review required", "Inspect this run before proceeding."];
   return { status, title, next, reconcile, checks: t.run?.probes.map(p => ({
     width: p.width, result: verdict(p, t.run!.release),
+    ...(p.browser?.reviewWidth ? { reviewWidth: p.browser.reviewWidth } : {}),
   })) ?? [] };
 }

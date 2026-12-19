@@ -1,9 +1,10 @@
 # Lazynext release checks for web agencies
 
 > Supervised pilot for an approved email-only signup on a private preview.
-> Check keyboard access, confirmation and exactly one test receipt per width.
-> The agency decides whether to accept a result. Examples use synthetic data.
-> A proposed pilot fee is subject to agreement. Billing demos are test-only.
+> The proposed $450 fee covers 30 days, two reviews, one isolated test list and up to three email-only signup forms.
+> Each review uses the keyboard at 390 and 1280 px. The reply is observed for 2.5 seconds. Display-only samples at 340, 768 and 1440 px make no submissions.
+> Each submission needs one matching test record. The agency reviewer checks the visible form and reply before accepting. Live emails, sales and accessibility conformance remain untested.
+> Examples use synthetic data. No automatic renewal. Billing demos are test-only.
 
 - [Sample handover](https://lazynext.com/sample)
 - [Synthetic JSON example](https://lazynext.com/sample.json)

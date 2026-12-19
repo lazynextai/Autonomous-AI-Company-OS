@@ -6,8 +6,8 @@ import json
 import time
 from pathlib import Path
 
-from . import WIDTHS
-from .browser import launch, tab_to, visibility_issue
+from . import DISPLAY_WIDTHS, WIDTHS
+from .browser import launch, supported_controls, tab_to, visibility_issue
 from .transport import Stopped, checksum, code
 
 
@@ -18,7 +18,7 @@ def inspect_copy(browser, html: str, form_id: str, label: str, button: str) -> d
     if len(html.encode()) > 524288 or not label.strip() or not button.strip():
         raise Stopped("Supply a small, approved HTML copy and the exact control names.")
     results = []
-    for width in WIDTHS:
+    for width in (*WIDTHS, *DISPLAY_WIDTHS):
         context = browser.new_context(
             java_script_enabled=False, service_workers="block", accept_downloads=False,
             viewport={"width": width, "height": 844}, permissions=[],
@@ -41,12 +41,14 @@ def inspect_copy(browser, html: str, form_id: str, label: str, button: str) -> d
             if form.count() == box.count() == send.count() == 1 and box.is_visible() and send.is_visible():
                 deadline = time.monotonic() + 6
                 observed = "review_tab_order"
-                if tab_to(page, box, deadline, before=send):
+                if supported_controls(form):
+                    observed = "unsupported_form"
+                elif tab_to(page, box, deadline, before=send):
                     visibility = visibility_issue(box) or visibility_issue(box, label=label)
                     if visibility:
                         observed = visibility
                     elif tab_to(page, send, deadline, before=box):
-                        observed = visibility_issue(send) or "controls_reachable"
+                        observed = visibility_issue(send, expected=button) or "controls_reachable"
         except Error:
             observed = "unknown"
         finally:
@@ -54,7 +56,8 @@ def inspect_copy(browser, html: str, form_id: str, label: str, button: str) -> d
         results.append({"width": width, "keyboard": observed, "resources_skipped": len(blocked)})
     return {
         "mode": "offline front-end review", "document_digest": checksum([html]), "browser": browser.version,
-        "states": results, "scripts": "disabled", "submission": "never attempted",
+        "states": results[:len(WIDTHS)], "additional_samples": results[len(WIDTHS):],
+        "scripts": "disabled", "submission": "never attempted",
         "delivery": "unknown", "client_acceptance": "unavailable",
         "limitations": "A saved copy can omit live styles and interactions. Review the actual environment separately.",
     }

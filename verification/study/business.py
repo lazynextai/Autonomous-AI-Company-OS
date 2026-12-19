@@ -14,6 +14,11 @@ def discovery(rows, as_of):
     interested, qualified, costly, replays, budget, measured = (set() for _ in range(6))
     values = []
     current = Counter()
+    scheduled, segments = set(), Counter()
+    no_incident = recurring = refused_access = 0
+    preview_candidates = 0
+    priorities = 0
+    references = set()
     for r in rows:
         done = r["contact_state"] == "interviewed"
         when = r["date"]
@@ -37,8 +42,21 @@ def discovery(rows, as_of):
             "Replay permission needs a safe preview and test destination.",
         )
         agency = r["agency"]
+        meeting = r["budget_meeting_date"]
+        need(
+            not meeting or (done and when <= meeting <= as_of),
+            "Use a past discussion date. Put appointments under next date.",
+        )
+        for ref in (r["budget_meeting_ref"], r["replay_approval"]):
+            if ref:
+                need(
+                    ref not in references,
+                    "Each permission and budget discussion needs its own reference.",
+                )
+                references.add(ref)
         if done:
             interested.add(agency)
+            no_incident += r["incident"] == "none"
         if not done or r["qualified"] != "yes":
             continue
         if not (
@@ -46,15 +64,22 @@ def discovery(rows, as_of):
             and 20 <= (r["site_count"] or 0) <= 100
             and (r["similar_forms"] or 0) >= 10
             and r["release_frequency"] in {"weekly", "monthly"}
-            and r["preview_available"] == "yes"
-            and r["test_destination"] == "yes"
             and r["stack"]
             and r["buyer_role"] in {"owner", "delivery", "qa", "developer"}
         ):
             continue
+        preview_candidates += 1
+        if "no" in (r["preview_available"], r["test_destination"]):
+            refused_access += 1
+        if not (
+            r["preview_available"] == r["test_destination"] == r["email_only"] == "yes"
+            and r["reviewer_ref"]
+        ):
+            continue
         qualified.add(agency)
+        segments[r["group"] or "unspecified"] += 1
         current[r["existing_tool"]] += 1
-        if r["replay_approval"]:
+        if r["replay_approval"] and r["stop_owner_ref"]:
             replays.add(agency)
         if (
             r["budget_review"] == "yes"
@@ -63,14 +88,31 @@ def discovery(rows, as_of):
             and r["next_date"]
             and r["next_date"] >= when
         ):
+            scheduled.add(agency)
+        if (
+            meeting
+            and r["budget_meeting_ref"]
+            and r["budget_owner_ref"]
+            and r["budget_review"] == "yes"
+            and r["offered_usd"] == 45000
+        ):
             budget.add(agency)
         if (
             r["incident_date"]
             and 0 <= (when - r["incident_date"]).days <= 60
-            and ((r["extra_cost_usd"] or 0) > 0 or (r["incident_minutes"] or 0) > 0)
+            and any(
+                r[k]
+                for k in ("extra_cost_usd", "incident_minutes", "unpaid_rework_minutes")
+            )
             and r["basis"] in {"measured", "estimated"}
         ):
             costly.add(agency)
+            recurring += r["repeat_incident"] == "yes"
+            priorities += (
+                r["fixed_fee"] == r["repeat_incident"] == "yes"
+                and agency in replays
+                and bool(r["budget_owner_ref"])
+            )
             if r["basis"] == "measured" and r["evidence_seen"] == "yes":
                 measured.add(agency)
         if all(
@@ -87,12 +129,22 @@ def discovery(rows, as_of):
         "states": dict(Counter(r["contact_state"] for r in rows)),
         "interviewed": len(interested),
         "qualified": len(qualified),
+        "sample_by_group": dict(segments),
+        "suggested_mix_reached": segments["care"] >= 8
+        and segments["repair"] >= 6
+        and segments["integration"] >= 6,
+        "without_incident_all_interviews": no_incident,
+        "in_segment_before_access": preview_candidates,
+        "preview_or_destination_unavailable": refused_access,
+        "repeated_recent_costly_incidents": recurring,
+        "priority_for_review": priorities,
         "outside_segment_or_incomplete": len(interested - qualified),
         "alternatives": dict(current),
         "recent_costly_incidents": len(costly),
         "measured_incidents_with_artifact": len(measured),
         "authorized_replays": len(replays),
         "dated_budget_reviews": len(budget),
+        "appointments_without_confirmed_discussion": len(scheduled - budget),
         "refusals": dict(
             Counter(r["decline_reason"] for r in rows if r["decline_reason"])
         ),
@@ -170,6 +222,15 @@ def channel_evidence(rows):
             bool(r["signed_pilot_ref"] and r["authorized_replay_ref"]) for r in group
         )
         result[key] = {
+            "returned_with_two_payment_references": sum(
+                bool(
+                    r["return_release"]
+                    and r["first_paid_work_ref"]
+                    and r["second_paid_work_ref"]
+                    and r["first_paid_work_ref"] != r["second_paid_work_ref"]
+                )
+                for r in group
+            ),
             "observed_organizations": len(group),
             "discussions": discussions,
             "authorized_replays": replays,
@@ -185,6 +246,50 @@ def channel_evidence(rows):
             "minutes": round(sum(r["minutes"] for r in group), 2),
             "nonlabor_usd": sum(r["other_spend_usd"] for r in group) / 100,
         }
+    result["specialist_reviews"] = {
+        "checker_expert_review_and_paid_participation": sum(
+            bool(
+                r["channel"] == "checker"
+                and r["expert_review_ref"]
+                and r["participant_payment_ref"]
+            )
+            for r in confirmed
+        ),
+        "checker_repeat_paid_retests": sum(
+            bool(
+                r["channel"] == "checker"
+                and r["expert_review_ref"]
+                and r["participant_payment_ref"]
+                and r["return_release"]
+                and r["first_paid_work_ref"]
+                and r["second_paid_work_ref"]
+            )
+            for r in confirmed
+        ),
+        "writing_teams_accepting_edits": sum(
+            bool(r["channel"] == "copy_review" and r["accepted_edit_ref"])
+            for r in confirmed
+        ),
+        "writing_teams_reusing_policy": sum(
+            bool(
+                r["channel"] == "copy_review"
+                and r["policy_ref"]
+                and r["return_release"]
+            )
+            for r in confirmed
+        ),
+        "writing_policy_repeat_paid_teams_accepting_edits": sum(
+            bool(
+                r["channel"] == "copy_review"
+                and r["policy_ref"]
+                and r["return_release"]
+                and r["accepted_edit_ref"]
+                and r["first_paid_work_ref"]
+                and r["second_paid_work_ref"]
+            )
+            for r in confirmed
+        ),
+    }
     result["partner_checkpoint"] = (
         "pending"
         if result["partner"]["discussions"] < 5
@@ -256,6 +361,7 @@ def _entries(rows, as_of):
                 "setup_minutes",
             )
         )
+        minutes += r["recovery_minutes"] or 0
         r["minutes"] = minutes
         r["cost"] = (
             sum(r[k] for k in ("infrastructure_usd", "other_direct_usd", "fees_usd"))
@@ -270,7 +376,34 @@ def _entries(rows, as_of):
             and r["loaded_hourly_usd"] > 0
             and (r["attempted_runs"] > 0 or stage == "churn")
             and r["cost"] > 0
+            and (
+                stage == "churn"
+                or all(
+                    r[k] is not None
+                    for k in (
+                        "sites",
+                        "failed_setups",
+                        "unsupported_forms",
+                        "recovery_minutes",
+                    )
+                )
+            )
         )
+        r["buyer_net"] = None
+        if (
+            r["paid"]
+            and r["existing_minutes"] is not None
+            and r["buyer_minutes"] is not None
+            and r["buyer_hourly_usd"]
+            and r["benefit_ref"]
+        ):
+            r["buyer_net"] = (
+                (r["existing_minutes"] - r["buyer_minutes"])
+                * r["buyer_hourly_usd"]
+                / 60
+                + (r["avoided_or_resold_usd"] or 0)
+                - r["paid"]
+            )
         entries.append(r)
     return sorted(entries, key=lambda x: x["month"])
 
@@ -330,9 +463,23 @@ def commercial(rows, as_of, *, qualified_replays=frozenset()):
     # The cash ledger covers all observations. Only buyers with matching
     # discovery, scope, payment and accepted work may support expansion.
     segment = signed & qualified_replays
+    target = {
+        r["agency"]
+        for r in entries
+        if r["agency"] in segment
+        and r["stage"] == "pilot"
+        and r["agreement_usd"] == 45000
+        and r["term_days"] == 30
+    }
+    fully_paid = {
+        r["agency"]
+        for r in entries
+        if r["agency"] in target and r["stage"] == "pilot" and r["paid"] == 45000
+    }
+    accepted = set()
     delivered_renewals = set()
     multiple_releases = set()
-    for agency in segment:
+    for agency in fully_paid:
         services = by_account[agency]
         completed = {
             m
@@ -341,8 +488,12 @@ def commercial(rows, as_of, *, qualified_replays=frozenset()):
             and r["complete"]
             and r["accepted_tickets"]
             and r["release_count"]
+            and r["cleanup_ref"]
+            and r["accepted_work_ref"]
         }
         pilots_paid = {m for m in completed if services[m]["stage"] == "pilot"}
+        if pilots_paid:
+            accepted.add(agency)
         if any(
             services[m]["stage"] == "renewal"
             and m - 1 in completed
@@ -350,9 +501,35 @@ def commercial(rows, as_of, *, qualified_replays=frozenset()):
             for m in completed
         ):
             delivered_renewals.add(agency)
-        if latest in completed and any(m < latest for m in completed):
+        if latest in completed and any(m < latest for m in pilots_paid):
             multiple_releases.add(agency)
     recurring = [r for r in entries if r["stage"] in {"recurring", "renewal", "churn"}]
+    same_group = [r for r in recurring if r["agency"] in fully_paid]
+    comparable_margin = (
+        margin(sum(r["paid"] for r in same_group), sum(r["cost"] for r in same_group))
+        if (same_group and all(r["complete"] for r in same_group))
+        else None
+    )
+    benefit = [
+        r["buyer_net"]
+        for r in entries
+        if r["buyer_net"] is not None and r["agency"] in fully_paid
+    ]
+    longitudinal = []
+    for agency in multiple_releases & active:
+        observed = [
+            r
+            for r in by_account[agency].values()
+            if r["complete"]
+            and r["accepted_tickets"]
+            and r["paid"]
+            and r["stage"] in {"renewal", "recurring"}
+        ]
+        if len(observed) > 1:
+            longitudinal.append(
+                observed[-1]["cost"] / observed[-1]["accepted_tickets"]
+                - observed[0]["cost"] / observed[0]["accepted_tickets"]
+            )
     cash = sum(r["paid"] for r in recurring)
     costs = sum(r["cost"] for r in recurring)
     accepts = sum(r["accepted_tickets"] for r in recurring)
@@ -422,11 +599,63 @@ def commercial(rows, as_of, *, qualified_replays=frozenset()):
     delivered = [
         r for r in entries if r["stage"] in {"pilot", "renewal", "recurring", "churn"}
     ]
+    measured = [
+        r for r in delivered if r["stage"] != "churn" and r["agency"] in fully_paid
+    ]
+
+    def recorded(key):
+        return [r[key] for r in measured if r[key] is not None]
+
     return (
         {
             "recorded_pilots": len(pilots),
             "priced_signed_pilots": len(signed),
             "qualified_signed_pilots": len(segment),
+            "agreed_450_pilots": len(target),
+            "collected_450_pilots": len(fully_paid),
+            "accepted_450_pilots_with_cleanup": len(accepted),
+            "qualified_recurring_margin": comparable_margin,
+            "buyer_value_after_fee_usd": quantiles(money(v) for v in benefit),
+            "periods_with_no_observed_buyer_gain": sum(x <= 0 for x in benefit),
+            "permission_to_report_minutes": quantiles(recorded("first_report_minutes")),
+            "measured_periods": len(measured),
+            "failed_setups": sum(recorded("failed_setups")),
+            "unsupported_forms": sum(recorded("unsupported_forms")),
+            "support_minutes_per_site": quantiles(
+                r["support_minutes"] / r["sites"] for r in measured if r["sites"]
+            ),
+            "setup_minutes_per_site": quantiles(
+                r["setup_minutes"] / r["sites"] for r in measured if r["sites"]
+            ),
+            "failure_to_verify": ratio(
+                sum(r["attempted_runs"] - r["verified_runs"] for r in measured),
+                sum(r["attempted_runs"] for r in measured),
+            ),
+            "recovery_minutes": quantiles(recorded("recovery_minutes")),
+            "sites_in_current_period": sum(
+                r["sites"] or 0 for r in measured if month_key(r["month"]) == latest
+            ),
+            "pilot_subsidy_usd": money(
+                sum(
+                    max(0, r["cost"] - r["paid"])
+                    for r in measured
+                    if r["stage"] == "pilot"
+                )
+            ),
+            "returning_buyers_set_up_without_founder": len(
+                {
+                    r["agency"]
+                    for r in measured
+                    if r["stage"] == "pilot"
+                    and r["agency"] in multiple_releases
+                    and r["operator"] in {"agency", "specialist"}
+                }
+            ),
+            "change_in_repeat_cost_per_acceptance_usd": quantiles(
+                money(v) for v in longitudinal
+            ),
+            "falling_repeat_costs": len(longitudinal) >= 10
+            and median(longitudinal) < 0,
             "qualified_renewals_with_accepted_work": len(delivered_renewals),
             "returning_qualified_payers_with_delivery": len(multiple_releases & active),
             "paid_pilots": len(collected_pilots),
@@ -484,13 +713,13 @@ def commercial(rows, as_of, *, qualified_replays=frozenset()):
                 for a in active
             ),
         },
-        active,
+        multiple_releases & active,
         renewal,
     )
 
 
-def alternatives(owners, studio, as_of, owner_renewals):
-    founders = [o for o in owners if o["backlog"] == "yes"]
+def alternatives(owners, studio, as_of, owner_paid_months):
+    founders = [o for o in owners if o["backlog"] == o["independent_owner"] == "yes"]
     done, returned, paired = set(), set(), []
     for o in founders:
         need(o["date"] <= as_of, "Check the owner test date.")
@@ -511,9 +740,24 @@ def alternatives(owners, studio, as_of, owner_renewals):
             o["current_minutes"]
             and o["review_minutes"] is not None
             and o["quality"] in {"equal", "better"}
+            and o["accepted_job_ref"]
+            and o["alternative_ref"]
+            and o["rollback_minutes"] is not None
+            and o["baseline_cost_usd"] is not None
+            and o["reviewed_cost_usd"] is not None
+            and o["reviewed_cost_usd"] <= o["baseline_cost_usd"]
         ):
-            paired.append(1 - o["review_minutes"] / o["current_minutes"])
-    matching = {o["owner"] for o in founders} & owner_renewals
+            paired.append(
+                1 - (o["review_minutes"] + o["rollback_minutes"]) / o["current_minutes"]
+            )
+    # A monthly ledger cannot establish the order of two events in the same
+    # month. When the exact payment day is unknown, require a later period.
+    matching = {
+        o["owner"]
+        for o in founders
+        if o["owner"] in returned
+        and owner_paid_months.get(o["owner"], 0) > month_key(o["real_return_date"])
+    }
     products = defaultdict(lambda: Counter(cash=0, cost=0, opportunity=0, missing=0))
     for r in studio:
         need(
@@ -522,7 +766,12 @@ def alternatives(owners, studio, as_of, owner_renewals):
             "Owned products require dated external receipts for any collected amount.",
         )
         data = products[r["product"]]
-        data["cash"] += r["outside_cleared_usd"]
+        need(
+            (r["refunds_usd"] or 0) <= r["outside_cleared_usd"],
+            "Apply a refund against its original collection.",
+        )
+        data["cash"] += r["outside_cleared_usd"] - (r["refunds_usd"] or 0)
+        data["cost"] += (r["sales_usd"] or 0) + (r["failed_launch_usd"] or 0)
         data["cost"] += sum(
             r[k]
             for k in (
@@ -535,12 +784,17 @@ def alternatives(owners, studio, as_of, owner_renewals):
         data["cost"] += r["operator_hours"] * r["loaded_hourly_usd"]
         data["opportunity"] += r["reinvestment_comparison_usd"] or 0
         data["missing"] += int(
-            r["reinvestment_comparison_usd"] is None or not r["loaded_hourly_usd"]
+            r["reinvestment_comparison_usd"] is None
+            or not r["loaded_hourly_usd"]
+            or any(
+                r[k] is None for k in ("refunds_usd", "sales_usd", "failed_launch_usd")
+            )
         )
     comparison = {
         p: {
             "external_usd": money(s["cash"]),
             "all_cost_usd": money(s["cost"]),
+            "incomplete_months": s["missing"],
             "contribution_usd": money(s["cash"] - s["cost"]),
             "increment_vs_reinvestment_usd": None
             if s["missing"]
@@ -552,7 +806,7 @@ def alternatives(owners, studio, as_of, owner_renewals):
         "owners_with_backlog": len(founders),
         "unassisted_30m": len(done),
         "authorized_14d_return": len(returned),
-        "paid_owner_renewals": len(matching),
+        "returning_owners_paying_in_a_later_month": len(matching),
         "equal_or_better_savings": quantiles(paired),
         "owner_counts_met": len(founders) >= 10
         and len(done) >= 7
@@ -560,7 +814,7 @@ def alternatives(owners, studio, as_of, owner_renewals):
         and len(matching) >= 3,
         "studio_by_product": comparison,
         "studio_net_usd": money(sum(s["cash"] - s["cost"] for s in products.values()))
-        if products
+        if products and not any(s["missing"] for s in products.values())
         else None,
     }
 
@@ -586,6 +840,11 @@ def model(
     new_minutes=12,
     buyer_rate=50,
     alternative=49,
+    documented_value=0,
+    population=71000,
+    eligible_fraction=0.2,
+    won_fraction=0.1,
+    available_hours=120,
     cash_reserve=None,
     monthly_burn=None,
 ):
@@ -610,6 +869,11 @@ def model(
         new_minutes,
         buyer_rate,
         alternative,
+        documented_value,
+        population,
+        eligible_fraction,
+        won_fraction,
+        available_hours,
     ):
         need(
             type(value) in (int, float)
@@ -625,7 +889,7 @@ def model(
         and buyer_rate > 0
         and type(months) is int
         and 1 <= months <= 120
-        and max(churn, processing, target_margin) <= 1,
+        and max(churn, processing, target_margin, eligible_fraction, won_fraction) <= 1,
         "Check planning rates, margins and terms.",
     )
     variable = fee * processing
@@ -633,8 +897,12 @@ def model(
     profit = fee - cost
     budget = (fee * (1 - target_margin) - other - variable) * 60 / labor_rate
     accounts = starting
+    account_months = 0
     for _ in range(months):
         accounts = accounts * (1 - churn) + new_customers
+        account_months += accounts
+    eligible = math.floor(population * eligible_fraction)
+    wins = math.floor(eligible * won_fraction)
     target_arr = valuation_target / multiple
     benefit = (old_minutes - new_minutes) * review_volume * buyer_rate / 60
     if cash_reserve is not None or monthly_burn is not None:
@@ -660,6 +928,18 @@ def model(
         if profit > 0
         else None,
         "modeled_months": months,
+        "modeled_sales_usd": round(account_months * fee, 2),
+        "acquisition_spend_usd": round(months * new_customers * acquisition, 2),
+        "after_delivery_and_acquisition_usd": round(
+            account_months * profit - months * new_customers * acquisition, 2
+        ),
+        "end_delivery_hours_per_month": round(accounts * minutes / 60, 2),
+        "end_month_hours_available_after_delivery": round(
+            available_hours - accounts * minutes / 60, 2
+        ),
+        "eligible_organizations": eligible,
+        "assumed_wins": wins,
+        "yearly_sales_if_retained_usd": round(fee * wins * 12, 2),
         "end_accounts": round(accounts, 3),
         "annualized_run_rate_usd": round(accounts * fee * 12, 2),
         "steady_state_accounts": round(new_customers / churn, 2) if churn else None,
@@ -671,7 +951,10 @@ def model(
             math.ceil(target_arr / (fee * 12)) * churn, 2
         ),
         "buyer_time_value_usd": round(benefit, 2),
-        "buyer_value_less_fee_usd": round(benefit - fee, 2),
+        "buyer_value_less_fee_usd": round(benefit + documented_value - fee, 2),
+        "additional_value_needed_usd": round(
+            max(0, fee - benefit - documented_value), 2
+        ),
         "additional_hours_needed_vs_alternative": round(
             max(0, fee - alternative) / buyer_rate, 2
         ),
@@ -689,10 +972,22 @@ def analyze_business(tables, as_of):
         for r in tables[name]
         if r["settlement_ref"]
     ]
+    refs.extend(r["funding_ref"] for r in tables["requests"] if r["funding_ref"])
     need(
         len(refs) == len(set(refs)),
         "A settlement reference is repeated across accounts or products.",
     )
+    for name, columns in [
+        ("accounts", ("cleanup_ref", "accepted_work_ref", "benefit_ref")),
+        ("channels", ("first_paid_work_ref", "second_paid_work_ref")),
+        ("requests", ("request_ref", "new_permission_ref")),
+        ("owners", ("accepted_job_ref", "approval_ref")),
+    ]:
+        identifiers = [r[key] for r in tables[name] for key in columns if r[key]]
+        need(
+            len(identifiers) == len(set(identifiers)),
+            "A payment, permission or work reference was reused. Check each record.",
+        )
     pilot_refs = [
         r["agreement_ref"] for r in tables["accounts"] if r["stage"] == "pilot"
     ]
@@ -741,12 +1036,25 @@ def analyze_business(tables, as_of):
         as_of,
         qualified_replays=replays,
     )
-    owner, _, owner_renewals = commercial(
-        [r for r in tables["accounts"] if r["business"] == "owner"], as_of
-    )
-    other = alternatives(tables["owners"], tables["studio"], as_of, owner_renewals)
+    owner_rows = [r for r in tables["accounts"] if r["business"] == "owner"]
+    owner, _, _ = commercial(owner_rows, as_of)
+    paid_months = {
+        r["agency"]: month_key(r["month"])
+        for r in _entries(owner_rows, as_of)
+        if r["paid"]
+    }
+    other = alternatives(tables["owners"], tables["studio"], as_of, paid_months)
     needs = defaultdict(set)
+    funded = defaultdict(set)
     for r in tables["requests"]:
+        if r["funded_usd"]:
+            need(
+                r["funding_ref"]
+                and r["funding_reconciled"] == "yes"
+                and r["budget_ref"]
+                and r["funded_usd"] <= r["budget_usd"],
+                "Record separately reconciled funds against the agreed extension budget.",
+            )
         if r["agency"] in active & replays and r["budget_ref"] and r["budget_usd"] > 0:
             if r["extension"] == "internal_team" and not all(
                 r[k]
@@ -761,6 +1069,20 @@ def analyze_business(tables, as_of):
             if r["extension"] == "common_policy" and r["independent_departments"] < 2:
                 continue
             needs[r["extension"]].add(r["agency"])
+            if (
+                r["funded_usd"]
+                and r["specific_need"]
+                and r["new_permission_ref"]
+                and (
+                    r["extension"] != "internal_team"
+                    or r["independent_trust_review_ref"]
+                )
+            ):
+                funded[(r["extension"], r["specific_need"])].add(r["agency"])
+    matches = {
+        ext: max(len(v) for (topic, _), v in funded.items() if topic == ext)
+        for ext, _ in funded
+    }
     return {
         "discovery": found,
         "channels": channel_evidence(tables["channels"]),
@@ -768,4 +1090,5 @@ def analyze_business(tables, as_of):
         "owner": owner,
         "alternatives": other,
         "current_budgeted_requests": {k: len(v) for k, v in needs.items()},
+        "funded_matching_requests": matches,
     }

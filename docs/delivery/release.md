@@ -7,7 +7,7 @@ Open `build-101/summary/Review.html` first. The changed newsletter form and a se
 ## Register the scope
 
 1. Copy [the Markdown template](issue-template.md) to a private issue in the agency's tracker. Export the issue body locally as `.delivery/issue.md`. This is a file-based exchange with one issue and a draft reply. There is no tracker credential, webhook or automatic posting.
-2. Identify the change and two other critical journeys. Each is an individual issue in the release board. Keep the issue code, source task, kind, path, form, permitted labels, button, confirmation, reviewer, run cap and retention unchanged across the two reviews. A newly agreed target needs a new issue. Never silently relax a condition.
+2. Identify one changed form and up to two other agreed forms. Remove unused entries and match the number of reserved slots exactly. Each is an individual issue in the release board. Keep the issue code, source task, kind, path, form, permitted labels, button, confirmation, reviewer, run cap and retention unchanged across the two reviews. A newly agreed target needs a new issue. Never silently relax a condition.
 3. Separate the designated reviewer from the delivery owner. Verify the written scope, release manifest, approved synthetic destination, stop contact, expiry, rollback record and operator authority independently. Use one release window of at most 24 hours. Set its start before the first authorization and after all previous runs. Contain each ticket's permission within this window. Keep budget limits inside the signed agreement.
 4. Compile the redacted request.
 
@@ -27,7 +27,7 @@ For a newly scoped issue only, an authorized operator can use the following comm
 python -m verification.release stage .delivery/issue.md --plan-head "$PLAN_HEAD" --check-id check-1
 ```
 
-Alternatively, enter each proposal on the owner board by hand and compare it to the plan. For subsequent reviews of an existing issue, use a fresh authorization after the previous decision, reconciliation and cost entry. The board retains prior evidence. Never create extra issues to bypass a cap.
+Alternatively, enter each proposal on the owner board by hand and compare it to the plan. Enter the plan digest, owner, incident contact, safety and erasure references exactly as agreed. Each release report compares the approval to that plan. For subsequent reviews of an existing issue, use a fresh authorization after the previous decision, reconciliation and cost entry. The board retains prior evidence. Never create extra issues to bypass a cap.
 
 1. Check the exact preview build and the remaining time and cost allowance. Run the changed path first. Follow the separate [browser, receiver and reviewer steps](README.md#5-operate-a-single-ticket). The preview must already implement the isolated destination contract. One authorized run allows one event at each of two widths.
 2. Stop immediately if authority is withdrawn, a live effect might have occurred, a wrong version is served or a previous result needs reconciliation. If no destination is safe, use the offline front-end review instead. No partial evidence can certify the full release.

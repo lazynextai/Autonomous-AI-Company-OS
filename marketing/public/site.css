@@ -131,6 +131,19 @@ fieldset label{display:flex;align-items:flex-start;gap:.8rem;margin-top:.95rem}
 input[type=checkbox]{width:1.35rem;height:1.35rem;flex:none;margin:.15rem 0 0;accent-color:var(--blue)}
 textarea{font-size:1rem;padding:.9rem;width:100%;border:1px solid var(--faded);border-radius:.65rem;background:var(--paper);resize:vertical;line-height:1.5}
 .note{background:var(--muted);border-left:3px solid var(--blue);padding:1rem}
+#headline{font-size:clamp(2.36rem,4.15vw,3.95rem);line-height:1.09}
+.offer-line{font-size:1rem;max-width:30rem;color:var(--faded)}
+.choice-label{display:block;margin:1.5rem 0 .45rem;font-weight:650}
+#need,.estimate input{box-sizing:border-box;font:inherit;color:inherit;background:var(--paper);padding:.6rem .75rem;
+  border:1px solid var(--faded);border-radius:.55rem;width:100%;min-height:44px}
+#need{font-size:1rem}
+.estimate{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(1rem,3vw,2rem)}
+.estimate fieldset{margin-top:0;min-width:0}
+.estimate label{display:grid;grid-template-columns:minmax(0,1fr) minmax(6rem,32%);align-items:center;font-size:1rem}
+.estimate input{font-variant-numeric:tabular-nums}
+#reset-values{color:var(--blue);text-decoration:underline;text-underline-offset:.2em;background:none;border:0;
+  min-height:44px;padding:.45rem 0;margin-top:.5rem}
+@media(max-width:25rem){.estimate label{display:block}.estimate input{margin-top:.4rem}#need{font-size:.94rem}}
 .tablebox{overflow:auto;border:1px solid var(--line);border-radius:.85rem;margin:2rem 0}
 table{width:100%;border-collapse:collapse;min-width:38rem;font-size:.98rem;text-align:left;font-variant-numeric:tabular-nums}
 caption{text-align:left;padding:1rem;color:var(--faded)}

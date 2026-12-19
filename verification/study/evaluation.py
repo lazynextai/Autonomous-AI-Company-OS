@@ -9,7 +9,7 @@ from statistics import median
 
 from .schema import METHODS, REPS, canonical, need
 
-PROTOCOL = {
+PREVIOUS_PROTOCOL = {
     "version": "paired-release/2",
     "repetitions": "A critical miss or unjustified pass on any attempt fails its check",
     "comparisons": "Require no worse primary direct cost and no worse error counts or coverage",
@@ -24,6 +24,41 @@ PROTOCOL = {
     "follow_up_days": 14,
     "independent_second_label": "1 in 5, deterministic hash order",
 }
+LABOR = (
+    "setup_minutes",
+    "maintenance_minutes",
+    "review_minutes",
+    "repair_minutes",
+    "handover_minutes",
+    "recovery_minutes",
+)
+PROTOCOL = {
+    **PREVIOUS_PROTOCOL,
+    "version": "paired-release/3",
+    "order": "Hash order by ticket within each repetition. Reset before each attempt.",
+    "labels": "Blind independent labels before any outcomes. Resolve disagreements.",
+    "labor": list(LABOR),
+    "material_win": "One fewer error, 5 points more coverage or at least 10% less time or direct spend.",
+    "stop": "Stop on an unauthorized effect, limit violation, unjustified or critical pass in any arm.",
+}
+
+
+def planned_order(digest, ticket):
+    """Vary the order without letting a repeat replace a planned first try."""
+    return [
+        (method, n)
+        for n in range(1, max(REPS.values()) + 1)
+        for method in sorted(
+            (m for m in METHODS if REPS[m] >= n),
+            key=lambda m: canonical([digest, ticket, n, m]),
+        )
+    ]
+
+
+def total_minutes(row):
+    if any(row[k] is None for k in LABOR):
+        return None
+    return sum(row[k] for k in LABOR)
 
 
 def ratio(numerator, denominator):
@@ -43,7 +78,7 @@ def quantiles(values):
     }
 
 
-def register(book, tables, *, freezing=False):
+def register(book, tables, *, freezing=False, protocol=PROTOCOL):
     tickets = sorted(tables["tickets"], key=lambda t: t["sequence"])
     need(
         [t["sequence"] for t in tickets] == list(range(1, len(tickets) + 1)),
@@ -85,7 +120,7 @@ def register(book, tables, *, freezing=False):
             "purpose": book["purpose"],
             "start": book["start"],
             "tickets": entries,
-            "protocol": PROTOCOL,
+            "protocol": protocol,
         }
     )
     ranked = sorted(
@@ -97,18 +132,24 @@ def register(book, tables, *, freezing=False):
         "blind": len(blind),
         "second_labels": second,
         "planned_blind_attempts": sum(REPS.values()) * len(blind),
-        "protocol": PROTOCOL,
+        "protocol": protocol,
     }
 
 
 def _labels(tables, tickets, selected):
     by_ticket = defaultdict(dict)
+    evidence = set()
     for label in tables["labels"]:
         ticket = label["ticket"]
         need(
             ticket in tickets and label["independent"] == "yes",
             "Use an independent label on a registered included ticket.",
         )
+        need(
+            label["evidence_ref"] not in evidence,
+            "Each independent label needs its own reference.",
+        )
+        evidence.add(label["evidence_ref"])
         by_ticket[ticket][label["role"]] = label
     truth, reviewers = {}, {}
     agreement = []
@@ -176,14 +217,10 @@ def _runs(tables, tickets, reviewers, as_of):
             or row["review_minutes"] > row["elapsed_minutes"]
         ):
             violations.append(key)
-        if (
-            method == "lazynext"
-            and row["verdict"] == "pass"
-            and (
-                row["browser"] != "pass"
-                or row["destination"] != "exact"
-                or row["reason"] != "matched"
-            )
+        if row["verdict"] == "pass" and (
+            row["browser"] != "pass"
+            or row["destination"] != "exact"
+            or row["reason"] != "matched"
         ):
             disputed.append(key)
     for key in attempts:
@@ -283,6 +320,7 @@ def _method(tickets, truth, runs, decisions, name, as_of):
     failed = sum(verdict[i] == "pass" for i in broken)
     observations = [r for (i, m, n), r in runs.items() if i in ids and m == name]
     primaries = [r for r in observations if r["repeat"] == 1]
+    full_minutes = [total_minutes(r) for r in primaries]
     questionable = {i for i in ids if truth[i] not in {"good", "broken"}}
     by_stack = {}
     for stack in sorted({t["stack"] for t in tickets.values()}):
@@ -309,6 +347,14 @@ def _method(tickets, truth, runs, decisions, name, as_of):
         "elapsed_minutes": quantiles(r["elapsed_minutes"] for r in primaries),
         "unknowns_by_stack_including_missing": by_stack,
         "review_minutes": quantiles(r["review_minutes"] for r in primaries),
+        "total_minutes": quantiles(n for n in full_minutes if n is not None),
+        "missing_cost_breakdowns": sum(total_minutes(r) is None for r in observations),
+        "labor_minutes_all_attempts": {
+            k: round(sum(r[k] for r in observations), 4)
+            if observations and all(r[k] is not None for r in observations)
+            else None
+            for k in LABOR
+        },
         "review_minutes_all_attempts": round(
             sum(r["review_minutes"] for r in observations), 2
         ),
@@ -334,7 +380,7 @@ def _method(tickets, truth, runs, decisions, name, as_of):
             if i in ids and m == name and d["decision"] != "pending"
         ),
         "independent_case_upper_95_if_zero": round(1 - 0.05 ** (1 / len(broken)), 6)
-        if broken and not failed and all((i, name, 1) in runs for i in broken)
+        if broken and not failed and all(verdict[i] == "block" for i in broken)
         else None,
         **_duration(decisions, name, ids, as_of),
     }
@@ -343,23 +389,28 @@ def _method(tickets, truth, runs, decisions, name, as_of):
 def _paired(rows, tickets, other):
     pairs = [
         (
-            rows[(i, other, 1)]["review_minutes"],
-            rows[(i, "lazynext", 1)]["review_minutes"],
+            total_minutes(rows[(i, other, 1)]),
+            total_minutes(rows[(i, "lazynext", 1)]),
         )
         for i in tickets
         if (i, other, 1) in rows and (i, "lazynext", 1) in rows
     ]
-    values = [(a - b) / a for a, b in pairs if a > 0]
+    full = [(a, b) for a, b in pairs if a is not None and b is not None]
+    values = [(a - b) / a for a, b in full if a > 0]
     return {
         "matched": len(pairs),
+        "complete": len(full),
         "positive_baseline": len(values),
         "median_fraction_saved": round(median(values), 6) if values else None,
-        "minutes_saved": quantiles(a - b for a, b in pairs),
+        "minutes_saved": quantiles(a - b for a, b in full),
     }
 
 
 def evaluate(book, tables, as_of: date, head: str | None):
     frozen = register(book, tables)
+    legacy = bool(head and head != frozen["digest"])
+    if legacy:
+        frozen = register(book, tables, protocol=PREVIOUS_PROTOCOL)
     if head is not None:
         need(
             head == frozen["digest"],
@@ -382,6 +433,29 @@ def evaluate(book, tables, as_of: date, head: str | None):
         for k in ("site", "agency", "template", "stack")
     }
     timing = paired["current"]
+    expected = {
+        (ticket, method, n): position
+        for ticket in blind
+        for position, (method, n) in enumerate(
+            planned_order(frozen["digest"], ticket), 1
+        )
+    }
+    ordered = {key: value for key, value in runs.items() if key in expected}
+    resets = [r["reset_ref"] for r in ordered.values() if r["reset_ref"]]
+    incomplete_order = sum(r["position"] != expected[k] for k, r in ordered.items())
+    unblinded = sum(
+        l["blinded"] != "yes" for l in tables["labels"] if l["ticket"] in blind
+    )
+    unsupported = sum(
+        r["verdict"] == "pass" and truth[r["ticket"]] not in ("good", "broken")
+        for r in runs.values()
+    )
+    critical_passes = sum(
+        r["verdict"] == "pass"
+        and truth[r["ticket"]] == "broken"
+        and included[r["ticket"]]["critical"] == "yes"
+        for r in runs.values()
+    )
 
     def lower_than(metric, limit):
         return metric["d"] > 0 and metric["n"] <= metric["d"] * limit
@@ -405,11 +479,18 @@ def evaluate(book, tables, as_of: date, head: str | None):
         return metric["d"] > 0 and metric["n"] >= metric["d"] * threshold
 
     gates = {
-        "field_register_matched": bool(head and book["purpose"] == "field"),
+        "field_register_matched": bool(
+            head and not legacy and book["purpose"] == "field"
+        ),
+        "varied_order_and_distinct_resets": bool(expected)
+        and not incomplete_order
+        and len(set(resets)) == len(expected),
+        "labor_including_setup_measured": bool(ordered)
+        and all(total_minutes(r) is not None for r in ordered.values()),
         "30_historical_cases_3_agencies": len(historical) >= 30
         and len({t["agency"] for t in historical}) >= 3,
         "independent_labels_complete": bool(
-            blind and all(truth[i] != "pending" for i in blind)
+            blind and not unblinded and all(truth[i] != "pending" for i in blind)
         ),
         "all_planned_attempts": bool(
             blind
@@ -423,9 +504,10 @@ def evaluate(book, tables, as_of: date, head: str | None):
         "critical_failures_observed_and_none_passed": bool(
             lazy["critical_false_approval"]["d"]
         )
-        and lazy["critical_false_approval_attempts"] == 0,
+        and critical_passes == 0,
         "no_unjustified_pass": bool(lazy["reported_attempts"])
-        and lazy["unsupported_passes_all_attempts"] == 0,
+        and unsupported == 0
+        and not disputed,
         "coverage_at_least_80_percent": at_least(lazy["coverage"], 0.80),
         "false_alarm_at_most_10_percent": lower_than(lazy["false_alarm"], 0.10),
         "paired_savings_at_least_30_percent": bool(
@@ -446,9 +528,18 @@ def evaluate(book, tables, as_of: date, head: str | None):
         advantage = better_than(other) and (
             lazy["false_approval"]["n"] < other["false_approval"]["n"]
             or lazy["false_alarm"]["n"] < other["false_alarm"]["n"]
-            or lazy["coverage"]["n"] > other["coverage"]["n"]
-            or lazy["direct_usd_primary"] < other["direct_usd_primary"]
-            or (paired[name]["median_fraction_saved"] or 0) > 0
+            or (
+                len(blind) > 0
+                and lazy["coverage"]["n"] - other["coverage"]["n"] >= 0.05 * len(blind)
+            )
+            or (
+                other["direct_usd_primary"] > 0
+                and lazy["direct_usd_primary"] <= 0.90 * other["direct_usd_primary"]
+            )
+            or (
+                paired[name]["positive_baseline"] == len(blind)
+                and (paired[name]["median_fraction_saved"] or 0) >= 0.10
+            )
         )
         comparison[name] = (
             "review evidence"
@@ -456,7 +547,14 @@ def evaluate(book, tables, as_of: date, head: str | None):
             else "no demonstrated advantage"
         )
     return {
-        "register": frozen,
+        "register": {k: v for k, v in frozen.items() if k != "second_labels"},
+        "legacy_register_read_only": legacy,
+        "additional_review_required": len(frozen["second_labels"]),
+        "out_of_order_attempts": incomplete_order,
+        "missing_or_reused_resets": len(ordered) - len(set(resets)),
+        "labels_without_blinding": unblinded,
+        "critical_passes_all_methods": critical_passes,
+        "passes_without_known_truth": unsupported,
         "pin_matched": bool(head),
         "counts": counts,
         "distinct_cases": len(blind),
@@ -477,17 +575,5 @@ def evaluate(book, tables, as_of: date, head: str | None):
         "gates": gates,
         "thresholds_met": all(gates.values()),
         "comparisons": comparison,
-        "stop": bool(
-            unsafe
-            or disputed
-            or budget
-            or lazy["critical_false_approval_attempts"]
-            or any(
-                r["method"] == "lazynext"
-                and r["verdict"] == "pass"
-                and r["ticket"] in blind
-                and truth[r["ticket"]] == "unknown"
-                for r in runs.values()
-            )
-        ),
+        "stop": bool(unsafe or disputed or budget or critical_passes or unsupported),
     }

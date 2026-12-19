@@ -1,0 +1,110 @@
+"""Inspect the private, synthetic founder kit with external requests blocked."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import sync_playwright
+
+from verification.benchmark import AXE
+from verification.browser import launch
+
+
+def check(root, images=None):
+    root = root.resolve()
+    if images:
+        images.mkdir(mode=0o700, parents=True, exist_ok=True)
+    files = {p.relative_to(root).as_posix(): p for p in root.rglob("*") if p.is_file()}
+    sums = files.pop("SHA256SUMS.txt").read_text()
+    assert all(
+        p.stat().st_mode & 0o077 == 0 and not p.is_symlink() for p in files.values()
+    )
+    assert sums == "".join(
+        hashlib.sha256(p.read_bytes()).hexdigest() + "  " + k + "\n"
+        for k, p in sorted(files.items())
+    )
+    assert json.loads(files["Practice-work.json"].read_text())["mode"] == "fixture"
+    errors = []
+    actions = []
+    views = 0
+    with sync_playwright() as api:
+        browser = launch(api)
+        for width in (320, 768, 1400):
+            page = browser.new_page(
+                viewport={"width": width, "height": 920}, service_workers="block"
+            )
+            page.set_default_timeout(4500)
+            page.on("pageerror", lambda e: errors.append(e.name))
+
+            def intercept(route):
+                request = route.request
+                if request.url.startswith("file:") and request.method == "GET":
+                    return route.continue_()
+                actions.append(request.method)
+                return route.abort()
+
+            page.route("**/*", intercept)
+            for name, path in files.items():
+                if path.suffix != ".html":
+                    continue
+                page.goto(path.as_uri())
+                assert page.locator("h1").count() == 1
+                if name == "Owner-practice.html":
+                    assert page.locator("#trial").is_hidden()
+                    page.locator("#begin").click()
+                    page.locator("#which").select_option("b")
+                    page.locator("#scope").select_option("preview")
+                    page.locator("button[type=submit]").click()
+                    assert "matched" in page.locator("#result").inner_text()
+                    assert page.locator("#decision").is_hidden()
+                if name == "Fieldbook.html":
+                    assert page.locator("#save").is_disabled()
+                    config = json.loads(page.locator("#settings").text_content())
+                    assert (
+                        not any(config["empty"]["tables"].values())
+                        and not config["empty"]["start"]
+                    )
+                for target in page.locator("a[href]").evaluate_all(
+                    "links => links.map(a => a.getAttribute('href'))"
+                ):
+                    url = urlsplit(target)
+                    if not url.scheme and url.path:
+                        assert (path.parent / url.path).resolve().relative_to(
+                            root
+                        ).as_posix() in files, (name, "broken link")
+                    else:
+                        assert not url.scheme or url.scheme == "https"
+                assert page.evaluate(
+                    "document.documentElement.scrollWidth<=window.innerWidth+1"
+                ), (name, width)
+                page.evaluate(AXE.read_text() + "\n;void 0;")
+                issues = page.evaluate("""async () => (await axe.run(document)).violations.map(v =>
+                 [v.id,v.nodes.slice(0,2).map(n=>n.target)])""")
+                if issues:
+                    errors.append((name, width, issues))
+                if images and name in {
+                    "Start.html",
+                    "Owner-practice.html",
+                    "Checks.html",
+                    "Safety.html",
+                }:
+                    page.screenshot(path=images / f"{path.stem}-{width}.png")
+                views += 1
+            page.context.close()
+        browser.close()
+    assert not errors and not actions, (errors, actions)
+    print(
+        f"PASS · {len(files)} private files, {views} views, working links and offline practice. No network requests."
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--images", type=Path)
+    args = parser.parse_args()
+    check(args.directory, args.images)

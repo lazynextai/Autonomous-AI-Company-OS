@@ -3,7 +3,7 @@ import { Controls, secondary } from "./Forms";
 import { Command, date, Detail, words } from "./types";
 
 export function State({ status }: { status: string }) {
-  const color = ["accepted", "verified", "pass"].includes(status) ? "bg-okBg"
+  const color = ["accepted", "pass"].includes(status) ? "bg-okBg"
     : ["blocked", "reopened", "revoked"].includes(status) ? "bg-badBg"
     : ["unknown", "expired"].includes(status) ? "bg-warnBg" : "bg-accentBg";
   return <span className={"inline-flex rounded-md px-2 py-1 font-medium text-xs text-fg capitalize " + color}>
@@ -23,7 +23,7 @@ function Cue({ current: t }: { current: Detail }) {
       <code className="block break-all select-all">python -m verification {role} {t.id}</code>
     </div>}
     {role && t.current.spec.mode === "fixture" && <p className="text-xs opacity-80">Use the local fixture runner for this step. Pilot credentials are disabled here.</p>}
-    {t.status === "verified" && <p className="text-xs opacity-80">Acceptance requires a separate reviewer credential.</p>}
+    {t.status === "verified" && <p className="text-xs opacity-80">Acceptance requires a separate reviewer credential. The reviewer must confirm the visible text and reply on this version. Do not submit again.</p>}
   </div>;
 }
 
@@ -52,6 +52,7 @@ export default function Evidence({ item, command, busy }: { item: Detail; comman
         <span className="font-mono break-all">{spec.destination}</span>
       </div>
       <p>Reach “{spec.labels.join("” or “")}” by keyboard, press “{spec.button}” and see “{spec.confirmation}”. Find one record per width after {spec.windowSeconds} s.</p>
+      <p>Only 390 and 1280 px allow submissions. Extra display samples reuse the same page. Phone hardware, email delivery and later changes need separate checks.</p>
       <p className="opacity-75">Reviewer {spec.reviewer} · {item.attempts} of {item.maxRuns} runs · Delete by {date(item.retainUntil)}</p>
     </section>
     {run && <section className="space-y-3 text-sm">
@@ -62,12 +63,18 @@ export default function Evidence({ item, command, busy }: { item: Detail; comman
           const device = p.width === 390 ? <Smartphone size={17} /> : <Laptop size={18} />;
           const result = item.checks[i]?.result ?? "unobserved";
           const pending = ["running", "awaiting"].includes(item.status);
-          const unknown = pending || !p.receipt?.available || ["unobserved", "unavailable", "outside_scope", "version_mismatch"].includes(result);
+          const unknown = pending || !p.receipt?.available || ["unobserved", "unavailable", "outside_scope",
+            "version_mismatch", "visibility_unknown", "contrast_unknown", "layout_review", "unsupported_form"].includes(result);
           const Icon = result === "pass" ? CheckCircle2 : unknown ? CircleHelp : AlertTriangle;
           return <div className="p-3.5 rounded-xl border border-border flex flex-col gap-3" key={p.width}>
             <h4 className="flex items-center gap-2 font-semibold">{device} {p.width} px</h4>
             <div className="space-y-1">
               <p>Browser · {p.browser ? words(p.browser.signal) : "Pending"}</p>
+              {p.browser?.reviewWidth && <p>Check {p.browser.reviewWidth} px by hand. Display sample only.</p>}
+              {p.browser?.stableMs && p.browser?.displayWidths && <>
+                <p>Reply stayed visible for {p.browser.stableMs / 1000} s</p>
+                <p>Display only · {p.browser.displayWidths.join(", ")} px</p>
+              </>}
               <p>Inbox · {p.receipt?.available ? p.receipt.matches + " matched, " + p.receipt.other + " other" :
                 p.receipt ? "Unknown" : "Pending"}</p>
             </div>
@@ -78,10 +85,13 @@ export default function Evidence({ item, command, busy }: { item: Detail; comman
       </div>}
       {run.observeAfter && <p className="opacity-80">Check inbox after {date(run.observeAfter)} · Observed {date(run.observedAt)}</p>}
       {run.tool && <p className="opacity-80">{run.tool.browser} · Runner {run.tool.runner}</p>}
+      {run.tool?.runner.startsWith("1.") && ["1.0.0", "1.1.0"].includes(run.tool.runner) &&
+        <p>Earlier check. Arrange a fresh review before relying on the display or confirmation.</p>}
       {firstFailure && <p>First failure · {firstFailure.release} · {words(firstFailure.reason)}</p>}
       {repair && <p>Draft {repair.reference} for {repair.release}</p>}
       {run.resolvedBy && <p>Reconciliation · {run.resolvedBy}</p>}
       {lastAccepted && <p>Last acceptance · {lastAccepted.release} · {lastAccepted.reference} · {date(lastAccepted.at)}</p>}
+      {review?.visualReview && <p>Reviewer confirmed the visible form and reply · {date(review.at)}</p>}
       {review && !review.accepted && <p>Reviewer follow-up · {review.reference} · {date(review.at)}</p>}
       <p>Recorded effort · {spent.humanMinutes} min · USD {(spent.directCents / 100).toFixed(2)} other direct costs across {spent.recordedRuns} of {item.attempts} runs</p>
     </section>}

@@ -23,9 +23,9 @@ function Field({ name, title, hint, example, value, min, max, label }: {
   </label>;
 }
 
-function Confirm({ children }: { children: ReactNode }) {
+function Confirm({ children, name = "confirmed" }: { children: ReactNode; name?: string }) {
   return <label className="flex items-start gap-2.5 text-sm leading-relaxed">
-    <input className="mt-1 size-4 shrink-0 accent-[#075cd6]" type="checkbox" name="confirmed" required />
+    <input className="mt-1 size-4 shrink-0 accent-[#075cd6]" type="checkbox" name={name} required />
     <span>{children}</span>
   </label>;
 }
@@ -68,7 +68,7 @@ export function Proposal({ scope, command, busy, close }: Edit & { scope: Scope;
         <Field name="labels" title="Approved field names" example="Email | Work email" hint="Separate up to three exact labels with |" label />
         <Field name="button" title="Submit button name" example="Subscribe" label />
         <Field name="confirmation" title="Visible status message" example="Subscribed" label />
-        <Field name="maxRuns" title="Maximum runs" value={2} min={1} max={30} hint="One run can submit once per width." />
+        <Field name="maxRuns" title="Maximum runs" value={2} min={1} max={scope.mode === "pilot" ? 2 : 30} hint="One run can submit once per width. Rechecking counts as another review." />
         <Field name="retainDays" title="Retention in days" value={30} min={1} max={90} hint="Starts as soon as you save this proposal." />
       </div>
       <div className="rounded-lg bg-input p-4 text-sm space-y-1 break-words">
@@ -138,6 +138,11 @@ export function Controls({ current: item, command, busy }: Edit & { current: Det
     {item.compatible && canAuthorize && <form className="space-y-3" onSubmit={send("authorize", f => ({
       permission: read(f, "permission"), release: read(f, "release"), minutes: Number(f.get("minutes")),
       sandboxConfirmed: f.has("confirmed"),
+      ...(item.current.spec.mode === "pilot" ? { readiness: {
+        planDigest: read(f, "planDigest"), owner: read(f, "owner"), incidentOwner: read(f, "incidentOwner"),
+        safetyRef: read(f, "safetyRef"), erasureRef: read(f, "erasureRef"),
+        clearance: f.has("clearance"), isolation: f.has("isolation"), cleanup: f.has("cleanup"),
+      } } : {}),
     }))}>
       <h3 className="font-semibold">{item.attempts ? "Approve another release" : "Approve a release"}</h3>
       <div className={grid}>
@@ -145,9 +150,25 @@ export function Controls({ current: item, command, busy }: Edit & { current: Det
         <Field title="Fresh permission reference" name="permission" example="permit-1" />
         <Field title="Permission duration in minutes" name="minutes" value={60} min={5} max={1440} />
       </div>
+      {item.current.spec.mode === "pilot" && <fieldset className="space-y-3">
+        <legend className="font-semibold">Before access</legend>
+        <p className="text-sm">Compare the approved plan with this release. Use reference codes only. Keep documents, names and credentials private.</p>
+        <label className="block text-sm">Reviewed plan digest
+          <input className={field} name="planDigest" pattern="[a-f0-9]{64}" maxLength={64} autoComplete="off" required />
+        </label>
+        <div className={grid}>
+          <Field name="owner" title="Delivery owner code" />
+          <Field name="incidentOwner" title="Emergency contact code" />
+          <Field name="safetyRef" title="Safety record reference" />
+          <Field name="erasureRef" title="Deletion plan reference" />
+        </div>
+        <Confirm name="clearance">I checked the client’s authority, privacy and ownership issues, time limit, cost limit and independent reviewer. No unresolved issue prevents this test.</Confirm>
+        <Confirm name="isolation">The test site and destination are isolated. Only invented addresses can be used. Messages, customer updates, payments and other actions are off.</Confirm>
+        <Confirm name="cleanup">We have a way to stop, revoke access and confirm deletion, including copies and backups.</Confirm>
+      </fieldset>}
       <Confirm>{item.current.spec.mode === "fixture"
         ? "I authorize one synthetic rehearsal at both widths in this test inbox. This does not approve a client release."
-        : "I have the client’s authorization for this release, both widths and this isolated test destination. The preview cannot contact live users or charge an account."}</Confirm>
+        : "I have the client’s authorization for this exact release, two test submissions and the three extra display samples."}</Confirm>
       <button className={primary}>Authorize one run</button>
     </form>}
     {!active && item.attempts >= item.maxRuns && <p className="text-sm opacity-80">Run allowance used. Further testing needs a new scope.</p>}

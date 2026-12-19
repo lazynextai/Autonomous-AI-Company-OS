@@ -6,6 +6,28 @@ import {pageNames, render, connectorCatalogue} from "../src/render.mjs";
 
 const get = name => readFileSync(new URL('../public/'+name,import.meta.url),"utf8");
 
+test("agency pages share a sample report with accurate dimensions and alternative text", () => {
+  for (const name of pageNames) {
+    const legal = ['legal','terms','privacy'].includes(name);
+    const image = legal ? 'favicon.png' : 'signup-review.png';
+    const png = readFileSync(new URL('../public/'+image,import.meta.url));
+    assert.equal(png.subarray(1,4).toString(), 'PNG');
+    const sizes = [png.readUInt32BE(16),png.readUInt32BE(20)];
+    assert.deepEqual(sizes,legal ? [128,128] : [1200,630]);
+    const html = get(name+'.html');
+    for (const attr of ['property="og:image"','name="twitter:image"']) {
+      assert.ok(html.includes(`<meta ${attr} content="https://lazynext.com/${image}">`));
+    }
+    assert.ok(html.includes(`<meta name="twitter:card" content="${legal?'summary':'summary_large_image'}">`));
+    assert.ok(html.includes(`property="og:image:width" content="${sizes[0]}"`));
+    assert.ok(html.includes(`property="og:image:height" content="${sizes[1]}"`));
+    if (!legal) {
+      assert.match(html,/property="og:image:alt" content="Sample signup report\./);
+      assert.match(html,/name="twitter:image:alt" content="Sample signup report\./);
+    }
+  }
+});
+
 test('published pages match the source fragments and use local assets', () => {
   for (const page of pageNames) {
     const content = get(page+'.html');
@@ -39,8 +61,8 @@ test('the public sample includes a blocker, verified retest and explicit unknown
 test('published comparison is reproducible from the observation rows and has no client counts', () => {
   const b = JSON.parse(get('benchmark.json'));
   assert.equal(b.external_clients+b.human_reviews,0);
-  assert.equal(b.unique_cases,45);
-  assert.equal(new Set(b.one_run.map(x=>x.case)).size,45);
+  assert.equal(b.unique_cases,60);
+  assert.equal(new Set(b.one_run.map(x=>x.case)).size,60);
   assert.equal(b.repeats,3);
   assert.equal(b.timing.attempts,b.repeats*b.unique_cases);
   assert.ok(b.timing.p90_ms>=b.timing.median_ms && b.timing.median_ms>0);
@@ -49,7 +71,7 @@ test('published comparison is reproducible from the observation rows and has no 
   assert.doesNotMatch(get('benchmark.json'),/https?:|@|trace_id|access_token|\.invalid/);
   const grouped = kind => b.one_run.filter(r=>r.truth===kind);
   const bad=grouped('broken'), good=grouped('good'), ambiguous=grouped('unresolved').concat(grouped('out_of_scope'));
-  assert.deepEqual([bad.length,good.length,ambiguous.length],[27,8,10]);
+  assert.deepEqual([bad.length,good.length,ambiguous.length],[34,11,15]);
   for (const [method,metrics] of Object.entries(b.counts_per_run)) {
     const check = (rows,decision) => [rows.filter(r=>r.decision[method]===decision).length,rows.length];
     assert.deepEqual(check(bad,'verified'),metrics.false_approval);
@@ -57,9 +79,16 @@ test('published comparison is reproducible from the observation rows and has no 
     assert.deepEqual(check(ambiguous,'verified'),metrics.unjustified_pass);
     assert.deepEqual(check(b.one_run,'unknown'),metrics.unknown_all);
   }
-  assert.deepEqual(b.counts_per_run.fixed_ui_axe_receipt,b.counts_per_run.journey);
+  assert.deepEqual(b.counts_per_run.fixed_ui_axe_receipt.false_approval,[0,34]);
+  assert.deepEqual(b.counts_per_run.journey.false_approval,[0,34]);
+  assert.deepEqual(b.counts_per_run.journey.unknown_all,[15,60]);
+  assert.deepEqual(b.counts_per_run.fixed_ui_axe_receipt.unknown_all,[17,60]);
+  assert.deepEqual(b.one_run.filter(r=>r.decision.fixed_ui_axe_receipt!==r.decision.journey).map(r=>r.case),
+    ['mobile_hidden','desktop_hidden']);
+  assert.equal(b.confirmation_ms,2500);
+  assert.deepEqual(b.display_only_widths,[340,768,1440]);
   const html = get('benchmark.html');
-  assert.match(html, /tied the release check/);
+  assert.match(html, /checklist left two more cases open/);
   assert.doesNotMatch(html, /\{\{count-/);
   assert.ok(html.includes(`all ${b.timing.attempts} attempts`));
   for (const n of [bad.length,good.length,b.unique_cases,ambiguous.length]) {
@@ -72,6 +101,14 @@ test('published comparison is reproducible from the observation rows and has no 
   assert.equal(inspect('transparent_form'),'blocked');
   assert.equal(inspect('covered_form'),'unknown');
   assert.equal(inspect('below_fold'),'verified');
+  for (const example of ['button_colour','label_colour','confirmation_colour','confirmation_delay','temporary_error'])
+    assert.equal(inspect(example),'blocked');
+  for (const example of ['thin_contact','desktop_menu','small_phone','consent_field'])
+    assert.equal(inspect(example),'unknown');
+  const sample = JSON.parse(get('sample.json'));
+  assert.deepEqual(sample.displayOnly,b.display_only_widths);
+  assert.equal(sample.confirmationMs,b.confirmation_ms);
+  assert.ok(get('index.html').includes('$450 proposed for 30 days'));
 });
 
 test('opaque status and commits cannot be presented as verified uptime or deployment', () => {

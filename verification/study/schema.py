@@ -257,6 +257,78 @@ KEYS = {
     "requests": ("agency", "extension"),
 }
 PREVIOUS_CHANNELS = [k for k in FIELDS["channels"] if k not in USAGE]
+# Optional trailing fields keep existing fieldbooks readable. Blank means
+# unmeasured. A legacy row must never manufacture a reset, payment or zero cost.
+PREVIOUS_FIELDS = {name: list(columns) for name, columns in FIELDS.items()}
+EXTRA = {
+    "interviews": {
+        "group": "?care|repair|integration|other",
+        "fixed_fee": "?yes|no|unknown",
+        "repeat_incident": "?yes|no|unknown",
+        "email_only": "?yes|no|unknown",
+        "reviewer_ref": "?code",
+        "budget_owner_ref": "?code",
+        "stop_owner_ref": "?code",
+        "budget_meeting_date": "?date",
+        "budget_meeting_ref": "?code",
+        "unpaid_rework_minutes": "?number",
+    },
+    "labels": {"blinded": "?yes|no"},
+    "attempts": {
+        "position": "?positive",
+        "reset_ref": "?code",
+        "setup_minutes": "?number",
+        "maintenance_minutes": "?number",
+        "handover_minutes": "?number",
+        "recovery_minutes": "?number",
+    },
+    "accounts": {
+        "sites": "?positive",
+        "operator": "?founder|agency|specialist|other",
+        "first_report_minutes": "?number",
+        "failed_setups": "?integer",
+        "unsupported_forms": "?integer",
+        "recovery_minutes": "?number",
+        "cleanup_ref": "?code",
+        "accepted_work_ref": "?code",
+        "existing_minutes": "?number",
+        "buyer_minutes": "?number",
+        "buyer_hourly_usd": "?money",
+        "avoided_or_resold_usd": "?money",
+        "benefit_ref": "?code",
+    },
+    "owners": {
+        "independent_owner": "?yes|no",
+        "accepted_job_ref": "?code",
+        "baseline_cost_usd": "?money",
+        "reviewed_cost_usd": "?money",
+        "rollback_minutes": "?number",
+        "alternative_ref": "?code",
+    },
+    "studio": {
+        "refunds_usd": "?money",
+        "sales_usd": "?money",
+        "failed_launch_usd": "?money",
+    },
+    "channels": {
+        "expert_review_ref": "?code",
+        "participant_payment_ref": "?code",
+        "policy_ref": "?code",
+        "accepted_edit_ref": "?code",
+        "first_paid_work_ref": "?code",
+        "second_paid_work_ref": "?code",
+    },
+    "requests": {
+        "specific_need": "?code",
+        "funded_usd": "?money",
+        "funding_ref": "?code",
+        "funding_reconciled": "?yes|no",
+        "new_permission_ref": "?code",
+        "independent_trust_review_ref": "?code",
+    },
+}
+for _name, _extra in EXTRA.items():
+    FIELDS[_name].update(_extra)
 LIMIT = 8_000_000
 
 
@@ -408,6 +480,7 @@ def read(path: Path) -> dict:
                 reader = csv.DictReader(f)
                 need(
                     reader.fieldnames == list(fields)
+                    or reader.fieldnames == PREVIOUS_FIELDS[name]
                     or (name == "channels" and reader.fieldnames == PREVIOUS_CHANNELS),
                     f"Incorrect {name} CSV headers.",
                 )
@@ -418,9 +491,15 @@ def read(path: Path) -> dict:
             path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique
         )
     if isinstance(result, dict) and isinstance(result.get("tables"), dict):
-        rows = result["tables"].get("channels")
-        if isinstance(rows, list):
+        for name, columns in EXTRA.items():
+            rows = result["tables"].get(name)
+            if not isinstance(rows, list):
+                continue
             for row in rows:
-                if isinstance(row, dict) and set(row) == set(PREVIOUS_CHANNELS):
+                if not isinstance(row, dict):
+                    continue
+                if name == "channels" and set(row) == set(PREVIOUS_CHANNELS):
                     row.update(dict.fromkeys(USAGE, ""))
+                if set(row) == set(PREVIOUS_FIELDS[name]):
+                    row.update(dict.fromkeys(columns, ""))
     return result

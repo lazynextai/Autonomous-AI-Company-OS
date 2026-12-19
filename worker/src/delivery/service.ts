@@ -116,7 +116,7 @@ async function route(req: Request, env: DeliveryEnv) {
     const b = await body(req);
     requireThat(b.confirm === id && Object.keys(b).length === 2, "Confirm the issue identifier.");
     const revision = integer(b.revision, 1, 501, "Revision");
-    return { deletedEvents: await erase(db, scope.space, id, revision) };
+    return erase(db, scope.space, id, revision);
   }
   if (area === "tickets" && req.method === "POST") {
     const command = await body(req);
@@ -126,6 +126,9 @@ async function route(req: Request, env: DeliveryEnv) {
     requireThat(actors[action] === actor, "Wrong credential for this action.", 403);
     const op = code(command.operation, "Operation");
     requireThat(op.length >= 16, "Use a fresh operation identifier.");
+    // A private practice workspace may sit idle without scheduled cleanup.
+    // No background work is created. Board and history reads never mutate data.
+    if (action === "propose") await expire(db, scope.space);
     const result = await apply(db, scope, id, actor, action, object(command.data),
       integer(command.revision, 0, 500, "Revision"), op, Date.now(), dailyLimit);
     const answer = { revision: result.revision, replay: result.replay, digest: result.digest };

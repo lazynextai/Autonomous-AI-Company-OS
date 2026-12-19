@@ -172,7 +172,7 @@ def check(images: Path | None = None):
                     page.get_by_role("button", name="Retest").focus()
                     page.keyboard.press("Space")
                     assert page.locator("#counts").inner_text() == "2 of 2 records received"
-                    assert page.locator("#result").inner_text() == "Verified"
+                    assert page.locator("#result").inner_text() == "Ready for review"
                     page.get_by_role("button", name="Original").click()
                     assert page.locator("#result").inner_text() == "Blocked"
                     if path == "sample":
@@ -207,6 +207,23 @@ def check(images: Path | None = None):
                             page.keyboard.press("Tab")
                     assert "a supervised pilot" in page.locator("#draft").input_value()
                     assert page.locator("#email").get_attribute("href").startswith("mailto:support@lazynext.com?")
+                    before = page.locator("#email").get_attribute("href")
+                    assert "$270.00 short" in page.locator("#savings").inner_text()
+                    page.locator("#benefit").fill("270")
+                    assert "breaks even" in page.locator("#savings").inner_text()
+                    page.locator("#benefit").fill("312.25")
+                    assert "$42.25 left" in page.locator("#savings").inner_text()
+                    page.locator("#usual").fill("-1")
+                    assert "zero or more" in page.locator("#savings").inner_text()
+                    page.locator("#reset-values").click()
+                    assert "$270.00 short" in page.locator("#savings").inner_text()
+                    assert page.locator("#email").get_attribute("href") == before
+                    for option, guidance in [("monitor", "simple monitoring"), ("mail", "cannot prove"),
+                                              ("enough", "already trust")]:
+                        page.locator("#need").select_option(option)
+                        assert guidance in page.locator("#fit").inner_text()
+                        assert "a supervised pilot" not in page.locator("#draft").input_value()
+                    page.locator("#need").select_option("review")
                     boxes.first.uncheck()
                     assert "front-end review" in page.locator("#draft").input_value()
                 # Embedded axe is test-only. No browser fetches third-party scripts.

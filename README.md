@@ -6,6 +6,8 @@ The first workflow is a supervised preview pilot for web agencies. The existing 
 
 ## Start with a disposable agency
 
+The [December founder decisions](docs/delivery/founder-decisions.md) map the research to working software, tests and the evidence still needed. After installing the demo dependencies, use `make founder-kit` to build and check a private, offline guide with a working example, a printable scope, the buyer calculator and an unstarted fieldbook. Use `make enquiry-demo` to rehearse routing changes with invented records. Neither command contacts prospects or creates a live customer connection.
+
 Use Node 24, Python 3.11 or 3.12, Make and a Chromium browser. In a fresh checkout, install only the demo dependencies first.
 
 ```sh
@@ -20,7 +22,7 @@ If an appropriate Chrome installation already exists, set `BROWSER_EXE` to its a
 
 1. Check a fresh company schema, switch between two starter profiles, inspect the owner-only settings and restore an interrupted local upgrade. The local company has no active jobs.
 2. Reproduce a visible confirmation with two missing test records.
-3. Reconcile the original traces. Simulate a narrow repair, obtain a new test permission and retest at 390 and 1280 pixels.
+3. Reconcile the original traces. Simulate a repair and obtain new permission to retest at 390 and 1280 pixels. Watch the reply for 2.5 seconds. Inspect the same page at three more widths without extra submissions.
 4. Verify the independent receipt counts and record a clearly simulated review. No production changes, campaigns or charges occur.
 
 To keep a local handover, choose new private filenames. The exporter refuses to overwrite prior evidence.
@@ -36,8 +38,9 @@ mkdir -p .delivery
 | Trace the founder recommendations and remaining work | [Implementation and limits](docs/delivery/implementation.md) |
 | Prepare a supervised pilot | [Operator and reviewer handbook](docs/delivery/README.md) |
 | Compare checks and measure costs | [Evaluation and decision rules](docs/delivery/evaluation.md) |
+| Confirm removal of test data | [Removal record and local rehearsal](docs/delivery/closeout.md) |
 | Review a private installation | [Owner setup and recovery](docs/delivery/owner-setup.md) |
-| Test three forms as a group | [Issue through two releases](docs/delivery/release.md) |
+| Review one to three signup forms together | [Issue through two releases](docs/delivery/release.md) |
 | Review goals and limits | [Company profiles](templates/README.md) |
 | Prepare an approved pilot scope | [Field guide](docs/delivery/field-guide.md) |
 | Understand the original implementation | [OS architecture](#system-architecture) |

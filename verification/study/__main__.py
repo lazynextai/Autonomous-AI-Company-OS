@@ -12,7 +12,7 @@ from ..report import private_file
 from .analysis import analyze
 from .business import model
 from .evaluation import register
-from .fieldbook import fieldbook, make_csv, report
+from .fieldbook import comparison_packs, fieldbook, make_csv, report
 from .schema import Invalid, empty, parse, read
 
 
@@ -23,7 +23,13 @@ def main(argv=None):
         "init", help="Create a new private study, offline fieldbook and CSV headers."
     )
     init.add_argument("directory", type=Path)
-    init.add_argument("--start", type=date.fromisoformat, default=date.today())
+    start = init.add_mutually_exclusive_group()
+    start.add_argument("--start", type=date.fromisoformat, default=date.today())
+    start.add_argument(
+        "--unstarted",
+        action="store_true",
+        help="Choose the recruitment date later in the private editor.",
+    )
     init.add_argument("--candidates", type=Path)
     init.add_argument("--training", action="store_true")
     lock = commands.add_parser(
@@ -32,6 +38,11 @@ def main(argv=None):
     )
     lock.add_argument("input", type=Path)
     lock.add_argument("--out", type=Path, required=True)
+    lock.add_argument(
+        "--packs",
+        type=Path,
+        help="Create separate blank reviewer sheets and a planned run order.",
+    )
     summary = commands.add_parser(
         "report", help="Validate a saved JSON study or a CSV directory."
     )
@@ -71,6 +82,11 @@ def main(argv=None):
         "new_minutes",
         "buyer_rate",
         "alternative",
+        "documented_value",
+        "population",
+        "eligible_fraction",
+        "won_fraction",
+        "available_hours",
         "cash_reserve",
         "monthly_burn",
     ):
@@ -91,12 +107,13 @@ def main(argv=None):
             return
         if args.command == "init":
             book = empty(args.start.isoformat(), exercise=args.training)
-            content = fieldbook(book, args.candidates)
+            content = fieldbook(book, args.candidates, unstarted=args.unstarted)
             directory = args.directory
             directory.mkdir(parents=True, mode=0o700)
             private_file(directory / "Fieldbook.html", content)
-            private_file(directory / "records.json", json.dumps(book, indent=2))
-            make_csv(directory / "csv", book)
+            if not args.unstarted:
+                private_file(directory / "records.json", json.dumps(book, indent=2))
+                make_csv(directory / "csv", book)
             print(
                 f"Open {directory / 'Fieldbook.html'} locally. Save edited records explicitly. Keep one source of truth."
             )
@@ -105,7 +122,11 @@ def main(argv=None):
         tables = parse(book)
         if args.command == "freeze":
             frozen = register(book, tables, freezing=True)
+            if args.packs and args.packs.exists():
+                raise FileExistsError
             private_file(args.out, json.dumps(frozen, indent=2))
+            if args.packs:
+                comparison_packs(args.packs, tables, frozen)
             print(
                 f"Retain this digest separately with the independent owner.\n{frozen['digest']}"
             )

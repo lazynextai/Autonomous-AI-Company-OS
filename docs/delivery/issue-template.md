@@ -4,7 +4,7 @@ Copy this template into a private issue. Replace every placeholder in the fenced
 
 ## Decision to support
 
-After an approved change, can a keyboard user reach the named form, submit a synthetic address and see the confirmation? Does the test destination receive exactly one matching record per width? Record the changed form and the two other critical paths to recheck on the same release. Each journey uses one native email-only form.
+After an approved change, can a keyboard user reach the named form, submit a synthetic address and see the confirmation for 2.5 seconds? Does the agreed test list receive one record for each try? Use the changed form and up to two other approved email-only forms on this release. For fewer than three forms, remove the unused regression entries and reduce runSlots to the exact number of forms. Use the same count when agreeing the budget.
 
 ```lazynext-release
 {
@@ -19,6 +19,8 @@ After an approved change, can a keyboard user reach the named form, submit a syn
   "owner": "UNSET",
   "incidentOwner": "UNSET",
   "scopeRef": "UNSET",
+  "safetyRef": "UNSET",
+  "erasureRef": "UNSET",
   "rollbackRef": "UNSET",
   "independentBuildRef": "UNSET",
   "validFrom": "UNSET",
@@ -36,12 +38,12 @@ After an approved change, can a keyboard user reach the named form, submit a syn
       "confirmation": "UNSET"
     },
     {
-      "issue": "UNSET", "task": "UNSET", "role": "regression", "kind": "inquiry",
+      "issue": "UNSET", "task": "UNSET", "role": "regression", "kind": "newsletter",
       "path": "/REPLACE", "form": "UNSET", "labels": ["UNSET"], "button": "UNSET",
       "confirmation": "UNSET"
     },
     {
-      "issue": "UNSET", "task": "UNSET", "role": "regression", "kind": "inquiry",
+      "issue": "UNSET", "task": "UNSET", "role": "regression", "kind": "newsletter",
       "path": "/REPLACE", "form": "UNSET", "labels": ["UNSET"], "button": "UNSET",
       "confirmation": "UNSET"
     }
@@ -53,7 +55,8 @@ After an approved change, can a keyboard user reach the named form, submit a syn
 
 - Confirm the exact build against an independent deployment record. Use UTC for the approval expiry, for example `2027-01-05T15:30:00Z`. Reconfirm this before submitting.
 - The issue is the local check identifier. The task is an opaque source tracker reference. Give each check a distinct issue. Name only labels and confirmation text already authorized for both versions.
-- The per-release budget covers the three checks in this review. Each run reserves two synthetic submissions. The maximum run count is a separate lifetime cap on each ticket. A further release needs a fresh plan and individual authorizations.
+- The per-release budget covers all agreed checks. Each run reserves two synthetic submissions at 390 and 1280 pixels. The same document is inspected at 340, 768 and 1440 pixels without another submission. The maximum run count is a separate lifetime cap on each ticket. A further release needs a fresh plan and individual authorizations.
+- Keep references only. The safety record covers client authority, rights, privacy response, spend, release identity, permissions, disabled messages and isolation. The erasure plan covers access, the test destination, evidence, all exports, backup retention and the person who will confirm removal. A reviewer must inspect the visible form and reply on the exact build without sending another test.
 - Document how to reconcile delayed records and revoke access. Keep owner, reviewer, destination reader and preview writer authority separate. A file containing a reference cannot grant permission.
 
 ## Before closing

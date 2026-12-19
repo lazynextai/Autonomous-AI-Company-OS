@@ -9,6 +9,7 @@ from verification.fixtures import fixture
 from verification.receipts import inspect_events, observe
 from verification.report import ORDER, decision, handover, private_file, verify
 from verification.transport import Stopped, checksum, origin
+from verification.work import work_record
 
 
 def test_local_walkthrough_has_linked_consent_repair_retest_and_independent_review(
@@ -27,6 +28,13 @@ def test_local_walkthrough_has_linked_consent_repair_retest_and_independent_revi
         == 4
     )
     report = handover(audit)
+    assert "2 of 2" in report and "15 minutes" in report and "remains unmeasured" in report
+    record = work_record(tickets,pinned=True)
+    assert record["observedOutcome"] == "accepted_preview"
+    assert record["matchingObservations"] == 2 and record["businessImpact"] == "unmeasured"
+    assert not record["authorizesRetry"] and not record["authorizesDeployment"]
+    assert work_record(tickets,pinned=False)["observedOutcome"] == "hold"
+    assert work_record(tickets[:7],pinned=True)["observedOutcome"] == "hold"
     assert "Synthetic walkthrough" in report
     assert "0 correct" in report and "1 correct" in report
     assert "127.0.0.1" not in report and "lazynext.invalid" not in report
@@ -69,6 +77,22 @@ def test_local_walkthrough_has_linked_consent_repair_retest_and_independent_revi
     truncated["head"] = truncated["events"][-1]["digest"]
     with pytest.raises(Stopped):
         verify(truncated, audit["head"])
+    for edit in ("costs","permission","trace","time"):
+        changed = copy.deepcopy(audit)
+        last = changed["events"][-1]
+        snapshot = json.loads(last["snapshot"])
+        if edit == "costs":
+            snapshot["costs"]["humanMinutes"] = 0
+        if edit == "permission":
+            snapshot["run"]["permission"] = "switched"
+        if edit == "trace":
+            snapshot["run"]["probes"][1]["trace"] = "f" * 32
+        if edit == "time":
+            snapshot["run"]["observedAt"] -= 1
+        last["snapshot"] = json.dumps(snapshot)
+        last["digest"] = changed["head"] = checksum([last[k] for k in ORDER])
+        with pytest.raises(Stopped):
+            verify(changed, changed["head"])
 
 
 @pytest.mark.parametrize(

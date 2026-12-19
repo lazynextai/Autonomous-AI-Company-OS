@@ -1,7 +1,7 @@
 <div class="intro">
   <p class="eyebrow">How it works</p>
   <h1>A release decision <em>you can trace.</em></h1>
-  <p class="lead">A visitor fills in a form and sees “Thanks.” Did the right inbox get one copy? We check the screen and the inbox. The reviewer makes the call.</p>
+  <p class="lead">A signup says “Thanks.” Did it save one matching record in the right test list? We check the screen and the record. Your reviewer makes the call.</p>
   <div class="actions"><a class="more" href="#local">Local example</a><a class="more" href="#os">Company OS</a><a class="more" href="#connectors">Connectors</a><a class="more" href="#interfaces">APIs</a></div>
 </div>
 <div class="reading">
@@ -9,9 +9,11 @@
     <h2>What counts as verified?</h2>
     <ol>
       <li><strong>Set the scope.</strong> Get approval for one preview build. Name the form, allowed field labels, button, expected reply and test inbox. Set limits and name the reviewer. The preview must show its build ID and use the form handler under review.</li>
-      <li><strong>Try the form at two widths.</strong> Start with a fresh test identity at 390 pixels. Use a new one at 1280 pixels. At each width, use the keyboard to reach the controls in order. Check for a fresh confirmation on screen.</li>
-      <li><strong>Check the inbox.</strong> A separate check looks for each test ID. Each run needs one match in the right test inbox and none in any other inbox in scope.</li>
-      <li><strong>Ask the named reviewer to sign off.</strong> A missing receipt or a second copy can block the release. If a late copy turns up, reopen the ticket.</li>
+      <li><strong>Try the form at two widths.</strong> Start with a fresh test identity at 390 pixels. Use a new one at 1280 pixels. At each width, use the keyboard to reach the controls in order. We check the contrast of the label, typed text, button and reply on plain backgrounds. We watch the new reply for 2.5 seconds. A conflicting message stops approval.</li>
+      <li><strong>Look at three other sizes.</strong> We resize the same page to 340, 768 and 1440 pixels without another submission. A hidden control, complex background or unclear result needs review. A form that requires consent or extra answers is outside this test.</li>
+      <li><strong>Check the test list.</strong> A separate observer checks for one matching record per submission and no unexpected record within the agreed window. This cannot confirm email delivery or assignment to a real sales team.</li>
+      <li><strong>Ask the named reviewer to sign off.</strong> The reviewer checks the visible form and reply on the same version. Reopen the ticket if later evidence disagrees. Physical devices, other browsers and accessibility with assistive technology need separate checks.</li>
+      <li><strong>Close access.</strong> Stop tests and revoke access. Verify removal from the test list and review history. Check copies and backups separately. Agree a follow-up 14 days after acceptance without keeping data past the agreed date.</li>
     </ol>
     <p>What if the inbox is down, the result is unclear or approval has run out? Leave the decision open. Check what went through before you try again. Get fresh approval for each new build.</p>
     <p><a href="/sample">Review a failed signup and its retest</a> or <a href="/benchmark">compare decision rules</a>.</p>

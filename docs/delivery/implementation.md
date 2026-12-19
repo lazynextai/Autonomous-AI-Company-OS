@@ -1,5 +1,7 @@
 # What changed in Lazynext
 
+For the newer checks, offline founder kit and buyer decisions, see the [19 December update](founder-decisions.md). The notes below describe the earlier release.
+
 **16 December 2026 · Local implementation and verification.** The first product under test is supervised evidence for web agencies. One authorized native email form should work with a keyboard at two widths and deliver exactly one synthetic record per submission to its intended test inbox. A decision applies to the agreed preview. The agency controls acceptance and deployment.
 
 The current business decision is **run discovery**. No external agency took part in the synthetic checks. No automatic production access, new hosted accounts, outreach, collection, product distribution, operating uptime, technical novelty or company valuation follows from a test result.

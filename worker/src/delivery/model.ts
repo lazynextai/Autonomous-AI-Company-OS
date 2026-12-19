@@ -3,6 +3,9 @@
  * database access. A browser and a receipt observer cannot sign for each other.
  */
 export const WIDTHS = [390, 1280] as const;
+export const DISPLAY_WIDTHS = [340, 768, 1440] as const;
+export const RUNNER_VERSION = "1.2.0";
+export const STABLE_MS = 2500;
 export const PROTOCOL = "journey/1";
 export type Actor = "operator" | "browser" | "receiver" | "reviewer";
 export interface Scope {
@@ -77,17 +80,21 @@ function specification(b: Payload, scope: Scope): Spec {
     ...scope, task: code(b.task, "Issue"), path: b.path, form: code(b.form, "Form"),
     kind: choice(b.kind, ["newsletter", "inquiry", "booking", "support"], "journey"),
     labels, button: label(b.button, "button name"), confirmation: label(b.confirmation, "confirmation"),
-    reviewer: code(b.reviewer, "Reviewer code"), maxRuns: integer(b.maxRuns, 1, 30, "Run limit"),
+    reviewer: code(b.reviewer, "Reviewer code"), maxRuns: integer(b.maxRuns, 1, scope.mode === "pilot" ? 2 : 30, "Run limit"),
     retainDays: integer(b.retainDays, 1, 90, "Retention days"),
   };
 }
 
 const browserStates = ["confirmed", "missing_form", "wrong_form", "missing_field", "ambiguous",
+  "low_contrast", "contrast_unknown", "confirmation_changed", "unsupported_form", "layout_review",
   "unreachable", "disabled", "hidden_control", "visibility_unknown", "no_confirmation", "version_mismatch", "outside_scope", "unavailable"] as const;
 type Signal = typeof browserStates[number];
 export interface PageCheck {
   signal: Signal;
   elapsedMs: number;
+  stableMs?: number;
+  displayWidths?: number[];
+  reviewWidth?: number;
   release: string | null;
   labelIndex: number | null;
   // Computed only from approved controls, never raw HTML, screenshots or lead data.
@@ -103,10 +110,33 @@ export interface Probe {
 }
 type Phase = "proposed" | "authorized" | "running" | "awaiting" | "verified" | "blocked" |
   "unknown" | "accepted" | "reopened" | "revoked" | "expired";
+
+// References point at private, independently maintained agreements. They
+// cannot confer authority or demonstrate that the owner's statements are true.
+function readiness(value: unknown, reviewer: string) {
+  const data = object(value);
+  only(data, "planDigest", "owner", "incidentOwner", "safetyRef", "erasureRef", "clearance", "isolation", "cleanup");
+  requireThat(typeof data.planDigest === "string" && /^[a-f0-9]{64}$/.test(data.planDigest),
+    "Provide the digest of the reviewed plan.");
+  requireThat(data.clearance === true && data.isolation === true && data.cleanup === true,
+    "Confirm authority, isolation, stop and cleanup arrangements first.");
+  const ref = (name: string) => {
+    const result = code(data[name], name);
+    requireThat(!/^(unset|none|unknown|placeholder|pending|replace|todo|false|true|na)$/i.test(result),
+      "Supply the agreed reference.");
+    return result;
+  };
+  const owner = ref("owner"), incidentOwner = ref("incidentOwner");
+  const safetyRef = ref("safetyRef"), erasureRef = ref("erasureRef");
+  requireThat(owner.toLowerCase() !== reviewer.toLowerCase(), "Use an independent reviewer.");
+  return { planDigest: data.planDigest, owner, incidentOwner, safetyRef, erasureRef,
+    clearance: true, isolation: true, cleanup: true };
+}
 export interface Run {
   id: string;
   release: string;
   permission: string;
+  readiness?: ReturnType<typeof readiness>;
   authorizedAt: number;
   expiresAt: number;
   startedAt?: number;
@@ -126,7 +156,7 @@ export interface Ticket {
   retainUntil: number;
   attempts: number;
   run?: Run;
-  review?: { reference: string; at: number; accepted: boolean; reason: string };
+  review?: { reference: string; at: number; accepted: boolean; reason: string; visualReview?: true };
   lastAccepted?: { release: string; at: number; reference: string };
   firstFailure?: { release: string; reason: string };
   reopenCount: number;
@@ -137,6 +167,7 @@ export interface Ticket {
 }
 export function effective(t: Ticket, now: number): Phase {
   if (now >= t.retainUntil) return "expired";
+  if (t.status === "verified" && t.run && !currentEvidence(t.run)) return "unknown";
   if (t.status === "running" && now >= (t.run?.leaseUntil ?? 0)) return "unknown";
   if (!t.run || now < t.run.expiresAt) return t.status;
   if (t.status === "authorized" || t.status === "verified") return "expired";
@@ -161,7 +192,22 @@ export function verdict(p: Probe, release: string): string {
   if (!p.receipt?.available) return "receipt_unknown";
   return p.receipt.matches === 1 ? "pass" : "missing_receipt";
 }
-const inconclusive = new Set(["receipt_unknown", "unobserved", "unavailable", "version_mismatch", "outside_scope", "visibility_unknown"]);
+const inconclusive = new Set(["receipt_unknown", "unobserved", "unavailable", "version_mismatch", "outside_scope",
+  "visibility_unknown", "contrast_unknown", "unsupported_form", "layout_review"]);
+
+function coversDisplays(widths: unknown): boolean {
+  return Array.isArray(widths) && widths.length === DISPLAY_WIDTHS.length &&
+    DISPLAY_WIDTHS.every((w, i) => widths[i] === w);
+}
+
+// Do not let a partly completed job from an older runner acquire new approval.
+export function currentEvidence(run: Run) {
+  return run.tool?.runner === RUNNER_VERSION && run.probes.length === WIDTHS.length &&
+    run.probes.every((p, i) => p.width === WIDTHS[i] && p.browser?.signal === "confirmed" &&
+      coversDisplays(p.browser.displayWidths) && p.browser.stableMs === STABLE_MS &&
+      p.browser.elapsedMs >= STABLE_MS && !!p.armedAt && !!run.reportedAt &&
+      run.reportedAt - p.armedAt >= STABLE_MS);
+}
 export function evaluate(probes: Probe[], release: string): { status: "blocked" | "unknown" | "verified"; reason: string } {
   const values = probes.map(p => verdict(p, release));
   const failure = values.find(s => s !== "pass" && !inconclusive.has(s));
@@ -200,7 +246,8 @@ function browserResult(t: Ticket, run: Run, data: Payload, now: number) {
     "Browser and runner versions required.");
   run.tool = { runner: tool.runner, browser: tool.browser };
   rowsFor(run, data, (probe, row) => {
-    only(row, "width", "trace", "signal", "elapsedMs", "release", "labelIndex", "fingerprint");
+    only(row, "width", "trace", "signal", "elapsedMs", "release", "labelIndex", "fingerprint",
+      "stableMs", "displayWidths", "reviewWidth");
     const signal = choice(row.signal, browserStates, "browser result");
     const release = row.release === null ? null : code(row.release, "Observed release");
     if (!inconclusive.has(signal)) requireThat(release === run.release, "Release mismatch.");
@@ -208,8 +255,24 @@ function browserResult(t: Ticket, run: Run, data: Payload, now: number) {
     const fingerprint = row.fingerprint;
     requireThat(fingerprint === null || (typeof fingerprint === "string" && /^[a-f0-9]{64}$/.test(fingerprint)),
       "Invalid control fingerprint.");
-    if (signal === "confirmed") requireThat(probe.armedAt && fingerprint && labelIndex != null, "Control evidence required.");
-    probe.browser = { signal, release, labelIndex, fingerprint, elapsedMs: integer(row.elapsedMs, 0, 120000, "Elapsed ms") };
+    const elapsedMs = integer(row.elapsedMs, 0, 120000, "Elapsed ms");
+    const proof: Partial<PageCheck> = {};
+    if (signal === "confirmed") {
+      requireThat(probe.armedAt && fingerprint && labelIndex != null, "Control evidence required.");
+      requireThat(tool.runner === RUNNER_VERSION && row.stableMs === STABLE_MS &&
+        elapsedMs >= STABLE_MS && now - probe.armedAt >= STABLE_MS && coversDisplays(row.displayWidths),
+        "Current display and confirmation evidence required.");
+      proof.stableMs = STABLE_MS;
+      proof.displayWidths = [...DISPLAY_WIDTHS];
+    } else {
+      requireThat(row.stableMs === undefined && row.displayWidths === undefined, "Unexpected display evidence.");
+    }
+    if (signal === "layout_review") {
+      const w = integer(row.reviewWidth, 1, 10000, "Display width");
+      requireThat(DISPLAY_WIDTHS.some(value => value === w), "Unknown display width.");
+      proof.reviewWidth = w;
+    } else requireThat(row.reviewWidth === undefined, "Unexpected display width.");
+    probe.browser = { signal, release, labelIndex, fingerprint, elapsedMs, ...proof };
   });
   run.reportedAt = now;
   run.observeAfter = now + t.spec.windowSeconds * 1000;
@@ -261,6 +324,10 @@ function receiverResult(t: Ticket, run: Run, data: Payload, now: number) {
   requireThat(before !== JSON.stringify(run.probes), "No additional receipt evidence.", 409);
   run.observedAt = now;
   const decision = evaluate(run.probes, run.release);
+  if (decision.status === "verified" && !currentEvidence(run)) {
+    decision.status = "unknown";
+    decision.reason = "legacy_review";
+  }
   if (previouslyVerified) requireThat(decision.status === "blocked", "No new contradictory evidence.", 409);
   t.status = decision.status;
   t.reason = decision.reason;
@@ -307,7 +374,7 @@ export function transition(
   requireThat(compatible(t.spec, scope), "Pilot settings changed. Revoke and propose a new issue.", 409);
   const run = t.run;
   if (action === "authorize") {
-    only(data, "release", "permission", "minutes", "sandboxConfirmed");
+    only(data, "release", "permission", "minutes", "sandboxConfirmed", "readiness");
     requireThat(!["authorized", "running", "awaiting", "verified"].includes(status),
       "Finish or revoke the current review first.", 409);
     requireThat(!needsReconciliation(run), "Reconcile any prior effects before another submission.", 409);
@@ -317,9 +384,16 @@ export function transition(
     const minutes = integer(data.minutes, 5, 1440, "Authorization minutes");
     const release = code(data.release, "Release");
     const permission = code(data.permission, "Approval reference");
-    requireThat(!run || run.permission !== permission, "A new authorization reference is required.", 409);
+    requireThat(scope.mode === "pilot" || data.readiness === undefined, "No client records in a rehearsal.");
+    const checked = scope.mode === "pilot" ? readiness(data.readiness, scope.reviewer) : undefined;
+    requireThat(!run || run.permission.toLowerCase() !== permission.toLowerCase(), "A new authorization reference is required.", 409);
+    if (run && scope.mode === "pilot" && run.release === release && run.startedAt) {
+      requireThat(!["accepted", "blocked", "reopened"].includes(status),
+        "Review the existing evidence. A settled result requires a changed release.", 409);
+    }
     t.run = {
       id: random(), release, permission, authorizedAt: now,
+      ...(checked ? { readiness: checked } : {}),
       expiresAt: Math.min(t.retainUntil, now + minutes * 60000), probes: [],
     };
     t.status = "authorized";
@@ -364,6 +438,7 @@ export function transition(
   requireThat(now < run.expiresAt, "Approval expired.", 410);
   if (action === "claim") {
     only(data, "run");
+    if (scope.mode === "pilot") readiness(run.readiness, scope.reviewer);
     requireThat(status === "authorized" && data.run === run.id, "Claim is stale or already used.", 409);
     requireThat(run.expiresAt - now > (t.spec.windowSeconds + 90) * 1000, "Insufficient time left.", 409);
     run.probes = WIDTHS.map(width => ({ width, trace: random() }));
@@ -374,6 +449,7 @@ export function transition(
     t.reason = "browser_pending";
   } else if (action === "arm") {
     only(data, "run", "width", "trace", "release");
+    if (scope.mode === "pilot") readiness(run.readiness, scope.reviewer);
     requireThat(status === "running" && run.id === data.run && run.release === data.release,
       "The browser lease or release changed.", 409);
     const probe = run.probes.find(p => p.trace === data.trace && p.width === data.width);
@@ -387,13 +463,21 @@ export function transition(
   } else if (action === "receipts") {
     receiverResult(t, run, data, now);
   } else {
-    only(data, "reviewer", "reference", "run");
+    only(data, "reviewer", "reference", "run", "visualReview");
     requireThat(status === "verified" && run.id === data.run && data.reviewer === t.spec.reviewer,
       "A current verified run and the designated reviewer are required.", 409);
     const reference = code(data.reference, "Review reference");
-    requireThat(reference !== run.permission, "Provide independent review evidence.");
+    requireThat(reference.toLowerCase() !== run.permission.toLowerCase(), "Provide independent review evidence.");
     const accepted = action === "accept";
-    t.review = { reference, at: now, accepted, reason: accepted ? "signed_off" : "review_declined" };
+    if (accepted) {
+      requireThat(currentEvidence(run), "A fresh display and reply check is required.", 409);
+      if (t.spec.mode === "pilot") requireThat(data.visualReview === true,
+        "The designated reviewer must check the visible form and reply on this release.");
+    }
+    requireThat(data.visualReview === undefined || (accepted && data.visualReview === true),
+      "Unexpected visual review.");
+    t.review = { reference, at: now, accepted, reason: accepted ? "signed_off" : "review_declined",
+      ...(data.visualReview === true ? { visualReview: true as const } : {}) };
     t.status = accepted ? "accepted" : "blocked";
     t.reason = t.review.reason;
     if (accepted) t.lastAccepted = { release: run.release, at: now, reference };

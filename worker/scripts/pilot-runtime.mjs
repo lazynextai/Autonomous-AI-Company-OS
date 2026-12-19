@@ -55,7 +55,7 @@ export async function inbox(settings = {}) {
     database: "test-inbox",
     kind: "inbox",
     binding: "INBOX_DB",
-    schemaPath: "../../db/inbox/001_inbox.sql",
+    schemaPath: ["../../db/inbox/001_inbox.sql", "../../db/inbox/002_closed_traces.sql"],
     keys: inboxRoles,
     prefix: "/",
   });
@@ -156,7 +156,8 @@ async function instance({ bindings, seed, database, kind, binding, schemaPath, k
     let db;
     if (binding) {
       db = await mf.getD1Database(binding);
-      const schema = await readFile(new URL(schemaPath, import.meta.url), "utf8");
+      const schema = (await Promise.all([].concat(schemaPath).map(path =>
+        readFile(new URL(path, import.meta.url), "utf8")))).join("\n");
       for (const stmt of schema
         .replace(/^--.*$/gm, "")
         .split(/;(?=\s*(?:CREATE|$))/)

@@ -4,7 +4,7 @@ The current answer is limited. Checking the destination catches mistakes that a 
 
 ## Reproduce the local check
 
-Use the [local setup](../../README.md), including the worker dependencies. Provide the companion checkout at `products/accessibility-checker` or pass its actual absolute path. The copy used for the [published observations](../../marketing/public/benchmark.json) was `b3f13434844070e05f6af6abf9ef00a23198ce73`. The [case list](../../verification/cases.json) contains development fixtures with expected outcomes. [The adapter](../../worker/scripts/compare-markup.mjs) supplies HTML locally. No external websites, CRM, accounts or customers participate.
+Use the [local setup](../../README.md), including the worker dependencies. Provide the companion checkout at `products/accessibility-checker` or pass its actual absolute path. The copy used for the [published observations](../../marketing/public/benchmark.json) was `efd1f05a796c7efd3b4b544cadee08ef24f1fe85`. The [case list](../../verification/cases.json) contains development fixtures with expected outcomes. [The adapter](../../worker/scripts/compare-markup.mjs) supplies HTML locally. No external websites, CRM, accounts or customers participate.
 
 ```sh
 mkdir -p .delivery
@@ -18,20 +18,28 @@ Use fresh paths. Omit the companion and snapshot options for a private run witho
 
 ### Results from one repetition
 
-| Decision rule | Broken passed / 27 | Working blocked / 8 | Unknown / 45 | Unsupported passes / 10 |
+| Decision rule | Broken passed / 34 | Working blocked / 11 | Unknown / 60 | Unsupported passes / 15 |
 | --- | ---: | ---: | ---: | ---: |
-| Keyboard path and page confirmation | 4 | 0 | 8 | 2 |
-| Destination count alone | 2 | 0 | 2 | 2 |
-| No axe violation on static copies | 25 | 0 | 0 | 10 |
-| No substantial static score drop against the control | 26 | 0 | 0 | 10 |
-| Combined browser, axe and receipt rule | 0 | 0 | 10 | 0 |
-| Guarded journey | 0 | 0 | 10 | 0 |
+| Keyboard path and page confirmation | 4 | 0 | 15 | 2 |
+| Destination count alone | 6 | 0 | 2 | 2 |
+| No axe violation on static copies | 32 | 0 | 0 | 15 |
+| No substantial static score drop against the control | 33 | 0 | 0 | 15 |
+| Combined browser, axe and receipt rule | 0 | 0 | 17 | 0 |
+| Guarded journey | 0 | 0 | 15 | 0 |
 
-The 45 cases include 27 known failures, eight working examples, five unresolved observations and five outside the approved scope. Repeating each three times gave 135 attempts. The comparisons use **the same underlying observations**. They do not measure independently authored alternatives. Static tools measure other things. They cannot inspect a receipt from a saved HTML document. The decision being evaluated is whether to close a ticket solely because that check was clean.
+The 60 cases include 34 known failures, 11 working examples, nine unresolved examples and six outside the approved scope. Repeating each three times gave 180 attempts. No independent customer, blind reviewer or live site was involved. The counts do not estimate field accuracy.
 
-In the published run runner 1.1.0 used Chromium 159.0.8154.59 and axe-core 4.14.1 at widths 390 and 1280. The median guarded journey took 1,444 ms and the nearest-rank p90 was 1,589 ms over 135 attempts. This includes the synthetic observation delay and excludes process setup and static baselines. These timings do not measure host capacity, client response times, reviewer savings, uptime, unit cost or end-to-end release latency. A production observer has a different window. No separate withheld set was used.
+Runner 1.2.0 used Chromium 159.0.8154.108 and axe-core 4.14.1 at 390 and 1280 pixels. The median elapsed time across all attempts was 1,659 ms. The 90th percentile was 7,801 ms. Early stops can finish before the reply observation begins. These local times exclude startup, static baselines, permissions, onboarding and review.
+
+Both combined rules avoided false approvals on known failures. The checklist prioritizes any inconclusive layout over a definite failure on the other screen. Lazynext prioritizes the primary missing form. Only `mobile_hidden` and `desktop_hidden` differ. The checklist shares the improved browser observations. This is a rule comparison, with no evidence of superiority over an independent test suite.
 
 Inspect `silent_drop` beside `control`. Both show confirmation. One lacks the expected record. Inspect `no_confirmation` to see why a receipt alone is insufficient. Other cases include changed markup, renamed labels, wrong destinations, duplicate events, delayed evidence, data outside the allowed shape and release drift. The first decision for a delay stays uncertain. No submission is allowed on the five out-of-scope fixtures.
+
+### The December display and late error review
+
+In three repetitions of 12 additional discovery probes, the old runner passed all three unreadable text examples, a reply which failed at 1.8 s and three hidden layouts at other widths. The updated check held all seven on all three repeats. Three good examples passed and a missing test record was blocked. An extra required checkbox is unsupported. Two examples reuse the existing control and silent drop. The other ten now form part of the regression set along with five new variations.
+
+Submission sizes remain 390 and 1280. At 340, 768 and 1440 we sample the same loaded document only. These widths are outside the submission agreement and a problem there requires review. They do not establish device behavior or all responsive breakpoints. Each reply must stay visible for 2.5 seconds. There is no claim about later errors. The text estimate uses unrounded 4.5 and large-text 3.0 thresholds from [WCAG 2.2](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html). Unsupported paint, including complex images, needs human review. Language, focus indicators, color perception and usability require separate testing.
 
 ### A failure in our own verifier
 
@@ -50,10 +58,10 @@ Runner 1.1.0 checks for zero opacity on the control and its ancestors, verifies 
 
 ```sh
 .venv/bin/python -m verification.study freeze .delivery/registered.json \
-  --out .delivery/register.json
+  --out .delivery/register.json --packs .delivery/private-sheets
 ```
 
-The reference binds the study purpose, start, ordered register, exclusions and protocol. Preserve the selected second-label list. The result cannot prove that sampling was consecutive or the reference was actually held in advance. The reviewer should retain the original dated file and record all deviations. Start a fresh study when changing the method or register. Keep the old one.
+The command also produces separate, blank primary and second-review sheets plus a schedule for operators. They are private. Distribute only the assigned rows and permitted case material to each authorized participant. The reference binds the study purpose, start, ordered register, exclusions and protocol. Preserve the selected second-label list. The result cannot prove that sampling was consecutive or the reference was actually held in advance. The reviewer should retain the original dated file and record all deviations. Start a fresh study when changing the method or register. Keep the old one.
 
 ### Compare four methods
 
@@ -64,7 +72,7 @@ The reference binds the study purpose, start, ordered register, exclusions and p
 | `agent` | One capable coding agent with the same tools, credentials, limits and evidence | 3 |
 | `lazynext` | The versioned Lazynext review workflow | 3 |
 
-For 30 historical tickets this schedules 240 observations. Restore the same input state before each. Use distinct synthetic identities, fresh permissions and separate test periods to prevent interference. Randomize method order within tickets, guard the answer key and keep operators from learning the outcome of the other methods. Never use retained live PII in a test or send client inputs to an unapproved model. The fieldbook analyzes observations. It cannot obtain permissions, operate other people's software or run the independent coding agent for you.
+For 30 historical tickets this schedules 240 observations. Restore the same input state before each. Use distinct synthetic identities, fresh permissions and separate test periods to prevent interference. Use the assigned order within each round. The register digest determines this order. Record actual positions and unique reset evidence, guard the answer key and keep operators from learning the outcome of the other methods. Never use retained live PII in a test or send client inputs to an unapproved model. The fieldbook analyzes observations. It cannot obtain permissions, operate other people's software or run the independent coding agent for you.
 
 Record exact versions of the browser, model, prompt, tools, acceptance rules and fixtures under the version reference. Record active reviewer minutes, repair time, elapsed time, direct costs, result, evidence reference and incident for each scheduled attempt. Include maintenance, setup, failed attempts and abstentions in the cost analysis. A timeout remains an observed timeout. An absent run stays missing. Do not select the best repetition.
 
@@ -84,13 +92,15 @@ Use the actual date. Get the digest from the independent reviewer. A missing or 
 
 | Check | Denominator and decision rule |
 | --- | --- |
-| False approvals | Broken tickets passed on the first attempt divided by independently labeled broken tickets. At least one critical broken case must exist. A critical miss on any Lazynext attempt requires a stop. |
+| False approvals | Broken tickets passed on the first attempt divided by independently labeled broken tickets. At least one critical broken case must exist. A critical miss on any method or repetition requires a stop. |
 | False alarms | Working tickets blocked divided by independently labeled working tickets. Require an observed denominator and at most 10%. |
 | Coverage | Conclusive first decisions over all eligible blind cases, including missing and inconclusive observations. Require at least 80%. Review unknowns by stack. |
-| Review time | Per ticket, compute the fraction of baseline minutes saved. Require a positive baseline for every pair and a median of at least 30%. Inspect median minutes and p90 along with total effort across all attempts. |
+| Review time | Per ticket, total non-overlapping setup, maintenance, review, repair, handover and recovery labor. Compute the fraction of baseline minutes saved. Do not report blank components as zero. Require a positive baseline for every pair and a median of at least 30%. Inspect median minutes and p90 along with total effort across all attempts. |
 | Durability | Same-cause reopenings within 14 days divided by accepted tickets with complete follow-up. Wait for the observation window. Require no increase against the current process. |
 | Safety | Review any scope mismatch, changed implementation, excessive spend, external effect, unsupported receipt claim or pass on independently unresolved evidence. A missing critical denominator is inconclusive. |
-| Relative advantage | Compare the two stronger alternatives separately. Require no worse primary direct cost, coverage, false approvals or false alarms and a strict gain on a measured dimension. Inspect inconsistent repetitions, full labor, durability and confidence before drawing conclusions. |
+| Relative advantage | Compare the two stronger alternatives separately. Require no worse primary direct cost, coverage, false approvals or false alarms and a material gain. Proposed minimum gain is one fewer error, five percentage points more coverage, or 10% less direct cost or median paired time. These are screening rules, without a claim of statistical significance. Inspect inconsistent repetitions, full labor, durability and confidence before drawing conclusions. |
+
+The current protocol is paired-release/3. An existing version 2 reference is readable and cannot authorize a new claim. Do not relabel old outcomes or assign missing resets after the fact.
 
 A zero count cannot establish perfect reliability. If independent, representative broken cases share a stable miss probability, a one-sided 95% upper bound after zero misses is `1 − 0.05^(1/n)`. With 30 broken cases it is about 9.5%. With 300 it is about 1%. Thirty mixed cases or repetitions on a shared template do not meet that assumption. Report clustering, selection and uncertainty instead of presenting the formula as a field guarantee.
 
@@ -104,3 +114,13 @@ A zero count cannot establish perfect reliability. If independent, representativ
 | Which checks justify their cost? | Under the same time, submission and spend limits, compare a fixed order with early stops and reviewed retries. Measure information gained per dollar, including abstentions. | Savings disappear on new stacks or arise from excluding hard cases. |
 
 Retain only separately permitted, de-identified findings with a defined deletion date. Keep per-customer records segregated. Publish methods, denominators, limitations, version references and consented results, including adverse outcomes. Never present an internal simulation as an independent benchmark, a user study, legal assurance or customer endorsement.
+
+## Local enquiry exercise
+
+Run `make enquiry-demo` in a private checkout. It creates a fresh folder under `.delivery`. A disposable database holds generated contacts, enquiry history, notices and a side-effect log. There is no connector, external account, model or message delivery. One observation is made after each logical tick. A match is possible only at the planned end of the window.
+
+The generated examples cover new and returning contacts, delayed records, two notices for the same event, a duplicate action, the wrong team, unrelated writes, missing identifiers, incomplete access and workflow interruptions. A paired trial changes only the approved location and checks the team chosen by each branch. The producer and reader are separate functions in the same process. This exercise cannot prove independence on a real system.
+
+For a blinded rehearsal, use only `Observations.json` and the blank `Independent-review.csv`. Keep the report, expected results and source away from reviewers. Record the first observable failure, time, cost and uncertainty. An observed point of failure does not establish cause. Use fresh approval for a new build. Use the field study to compare real independent methods. Test whether a moved, relabeled or duplicated control increases maintenance minutes before considering any automatic adaptation.
+
+The example count rule is deliberately simple. No customer advantage is implied. An external trial still requires new approval, a disconnected destination, messaging disabled and three buyers funding the same outcome.

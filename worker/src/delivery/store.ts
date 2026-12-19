@@ -89,7 +89,7 @@ export async function apply(
   const row = await current(db, scope.space, id, now);
   requireThat(revision === (row?.revision ?? 0), "Ticket changed. Reload and review the latest evidence.", 409);
   requireThat(revision < 500 || action === "revoke", "Review limit reached. Start a new ticket.", 409);
-  if (action === "accept" || action === "claim") await history(db, scope.space, id, now);
+  if (action === "accept" || action === "claim" || action === "authorize") await history(db, scope.space, id, now);
   const t = transition(row ? snapshot(row) : null, scope, action, data, now);
   if (action === "browser" || action === "accept") {
     // Check the runner's own account of the control against the approved
@@ -99,13 +99,13 @@ export async function apply(
     for (const { browser, width } of run.probes) {
       if (browser?.signal !== "confirmed") continue;
       const expected = await hash([run.tool!.runner, run.release, width, spec.form, spec.labels[browser.labelIndex!],
-        spec.button, spec.confirmation, "/_lazynext/submit/" + spec.form]);
+        spec.button, spec.confirmation, "/_lazynext/submit/" + spec.form, browser.stableMs, browser.displayWidths]);
       requireThat(expected === browser.fingerprint, "Control evidence does not match the approved release.");
     }
   }
   if (action === "authorize") {
     const old = await db.prepare(
-      "SELECT 1 FROM delivery_events WHERE space=? AND ticket=? AND action='authorize' AND json_extract(snapshot,'$.run.permission')=? LIMIT 1",
+      "SELECT 1 FROM delivery_events WHERE space=? AND ticket=? AND action='authorize' AND json_extract(snapshot,'$.run.permission')=? COLLATE NOCASE LIMIT 1",
     ).bind(scope.space, id, t.run!.permission).first();
     requireThat(!old, "Each release review requires a new permission reference.", 409);
   }
@@ -141,12 +141,19 @@ export async function apply(
 }
 
 export async function erase(db: D1Database, space: string, id: string, revision: number) {
-  const result = await db.prepare(
-    `DELETE FROM delivery_events WHERE space=? AND ticket=?
-     AND EXISTS (SELECT 1 FROM delivery_events WHERE space=? AND ticket=? AND revision=? AND action='revoke')`,
-  ).bind(space, id, space, id, revision).run();
+  const [before, result, check] = await db.batch<{ remaining?: number; digest?: string }>([
+    db.prepare("SELECT digest FROM delivery_events WHERE space=? AND ticket=? AND revision=? AND action='revoke'")
+      .bind(space, id, revision),
+    db.prepare(`DELETE FROM delivery_events WHERE space=? AND ticket=?
+      AND EXISTS (SELECT 1 FROM delivery_events WHERE space=? AND ticket=? AND revision=? AND action='revoke')`
+    ).bind(space, id, space, id, revision),
+    db.prepare("SELECT COUNT(*) AS remaining FROM delivery_events WHERE space=? AND ticket=?").bind(space, id),
+  ]);
   requireThat(result.meta.changes, "Revoke access first and confirm its revision.", 409);
-  return result.meta.changes;
+  const head = before.results[0]?.digest;
+  requireThat(head && check.results[0]?.remaining === 0, "Check remaining records with the owner.", 503);
+  return { protocol: "control-erasure/1", revokedHead: head, deletedEvents: result.meta.changes,
+    remaining: 0, checkedAt: Date.now() };
 }
 
 export async function expire(db: D1Database, space: string) {

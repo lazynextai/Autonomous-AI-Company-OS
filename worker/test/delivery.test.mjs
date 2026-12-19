@@ -64,12 +64,19 @@ async function observed(p, id = "A") {
     await send("browser", { ...arm, revision, operation: randomUUID() }, 409);
   }
   const results = probes.map(({ trace, width }) => ({
-    trace, width, release: job.release, labelIndex: 0, elapsedMs: 444, signal: "confirmed", fingerprint:
-      createHash("sha256").update(JSON.stringify(["1.0.0", job.release, width, job.form, job.labels[0], job.button,
-        job.confirmation, "/_lazynext/submit/" + job.form])).digest("hex"),
+    trace, width, release: job.release, labelIndex: 0, elapsedMs: 3100, signal: "confirmed",
+    stableMs: 2500, displayWidths: [340, 768, 1440], fingerprint:
+      createHash("sha256").update(JSON.stringify(["1.2.0", job.release, width, job.form, job.labels[0], job.button,
+        job.confirmation, "/_lazynext/submit/" + job.form, 2500, [340, 768, 1440]])).digest("hex"),
   }));
-  const tool = { runner: "1.0.0", browser: "Chromium-151.0" };
+  const tool = { runner: "1.2.0", browser: "Chromium-151.0" };
   const sendPage = data => send("browser", cmd("browser", revision, { run, tool, probes: data }), 400);
+  await pause(2520);
+  for (const patch of [
+    { stableMs: 2499 }, { stableMs: undefined }, { elapsedMs: 5 }, { displayWidths: [340, 340, 1440] },
+    { displayWidths: undefined }, { reviewWidth: 768 },
+  ]) await sendPage([results[0], { ...results[1], ...patch }]);
+  await send("browser", cmd("browser", revision, { run, tool: { ...tool, runner: "1.1.0" }, probes: results }), 400);
   await sendPage([results[0]]);
   await sendPage([results[0], { ...results[1], release: "old" }]);
   await sendPage([results[0], { ...results[1], fingerprint: null }]);
@@ -211,7 +218,10 @@ test("pilot isolation, daily limit, revocation and scoped deletion", async t => 
   assert.equal((await read(a.request("operator", "board"))).runs24h, 1);
   await erase("B", 4, 400);
   await erase("A", 2, 409);
-  assert.equal((await erase("A", 4)).deletedEvents, 4);
+  const removed = await erase("A", 4);
+  assert.equal(removed.deletedEvents, 4);
+  assert.equal(removed.remaining, 0);
+  assert.ok(removed.checkedAt <= Date.now());
   assert.equal((await read(a.request("operator", "board"))).runs24h, 1);
   await second.send("browser", cmd("claim", 2, { run: second.run }), 409);
   await read(a.request("operator", "export/A"), 404);
@@ -223,6 +233,25 @@ test("pilot isolation, daily limit, revocation and scoped deletion", async t => 
   assert.equal((await a.db.prepare("SELECT COUNT(*) AS n FROM delivery_events").first()).n, 0);
 });
 
+
+test("idle installations sweep expired practice work on an authorized proposal only", async t => {
+  const p = await create(t);
+  await approved(p, "old");
+  await approved(p, "current");
+  await approved(p, "separate");
+  await p.db.prepare("UPDATE delivery_events SET retain_until=1 WHERE ticket='old'").run();
+  await p.db.prepare("UPDATE delivery_events SET space='other',retain_until=1 WHERE ticket='separate'").run();
+  const count = async ticket => (await p.db.prepare(
+    "SELECT COUNT(*) AS n FROM delivery_events WHERE ticket=?",
+  ).bind(ticket).first()).n;
+  assert.equal((await read(p.request("operator", "board"))).items.length, 1);
+  await read(p.request("browser", "tickets/new", cmd("propose", 0, proposal)), 403);
+  assert.equal(await count("old"), 2);
+  await approved(p, "new");
+  assert.equal(await count("old"), 0);
+  assert.equal(await count("current"), 2);
+  assert.equal(await count("separate"), 2);
+});
 
 test("a replaced or lost receipt reopens the review, even if the count is unchanged", async t => {
   const p = await create(t);
@@ -239,4 +268,30 @@ test("a replaced or lost receipt reopens the review, even if the count is unchan
     assert.equal(reopened.reconcile, true);
     await send("reviewer", cmd("accept", 9, { run, reviewer: proposal.reviewer, reference: "signed-2" }), 409);
   }
+});
+
+test("an earlier permit cannot be recycled by changing case after an intervening review", async t => {
+  const p = await create(t);
+  const { send } = await approved(p, "perms", { maxRuns: 3 });
+  let revision = 2;
+  for (const n of [1, 2]) {
+    const { run, release } = await read(p.request("browser", "jobs/perms"));
+    const { probes } = await send("browser", cmd("claim", revision++, { run }));
+    await send("browser", cmd("browser", revision++, {
+      run, tool: { runner: "1.2.0", browser: "Chromium-151.0" },
+      probes: probes.map(probe => ({ ...probe, release, signal: "missing_field",
+        labelIndex: null, fingerprint: null, elapsedMs: 1 })),
+    }));
+    await pause(1050);
+    await send("receiver", cmd("receipts", revision++, { run, probes: probes.map((probe, i) => ({
+      ...probe, available: true, matches: 0, other: 0, digest: String(i+1).repeat(64),
+    })) }));
+    await send("operator", cmd("cost", revision++, { run, humanMinutes: 5, directCents: 0 }));
+    if (n === 1) await send("operator", cmd("authorize", revision++,
+      { ...approval, permission: "permit-2", release: "build-102" }));
+  }
+  for (const permission of ["permit-1", "PERMIT-1", "PERMIT-2"]) {
+    await send("operator", cmd("authorize", revision, { ...approval, permission, release: "build-103" }), 409);
+  }
+  await send("operator", cmd("authorize", revision, { ...approval, permission: "permit-3", release: "build-103" }));
 });
