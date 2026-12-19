@@ -3,7 +3,7 @@
 import { createInterface } from "node:readline";
 import { workspace } from "./workspace-runtime.mjs";
 
-const runner = await workspace();
+const runner = await workspace({ practiceBuild: "build-101" });
 try {
   for await (const line of createInterface({ input: process.stdin })) {
     const data = JSON.parse(line);

@@ -48,6 +48,7 @@ test("every monitored service is in the page without JavaScript", () => {
     "https://slop-checker.lazynext.com/",
     "https://checker.lazynext.com/.well-known/agent.json",
     "https://penpot.lazynext.com/",
+    "https://workspace.lazynext.com/",
   ]);
   const pills = staticHtml.match(/data-check="[^"]+">needs JavaScript</g) ?? [];
   assert.equal(pills.length, urls.length);
@@ -72,7 +73,7 @@ function serverChecks() {
     async (url, options) => {
       calls.push({ url, options });
       if (url === publicPages[3]) throw new Error("timeout");
-      return new Response(null, { status: [200, 503, 302][publicPages.indexOf(url)] });
+      return new Response(null, { status: [200, 503, 302, null, 200][publicPages.indexOf(url)] });
     },
     { default: {
       async match(key) { return cache.get(key.url)?.clone(); },
@@ -86,22 +87,22 @@ function serverChecks() {
   return { calls, writes, get };
 }
 
-test("server checks only the four public pages and carries no visitor credentials", async () => {
+test("server checks only five public pages and carries no visitor credentials", async () => {
   const { get, calls, writes } = serverChecks();
   const response = await get();
   const result = await response.json();
-  assert.equal(publicPages.length, 4);
+  assert.equal(publicPages.length, 5);
   assert.deepEqual(calls.map(c => c.url), publicPages);
   assert.ok(calls.every(({ options }) => options.method === "HEAD" && !options.headers &&
     options.redirect === "manual" && options.cache === "no-store" && options.signal));
   assert.ok(Number.isFinite(Date.parse(result.checkedAt)));
   assert.deepEqual(result.pages.map(row => row.url), publicPages);
-  assert.deepEqual(result.pages.map(row => row.status), [200, 503, null, null]);
+  assert.deepEqual(result.pages.map(row => row.status), [200, 503, null, null, 200]);
   assert.match(response.headers.get("cache-control"), /s-maxage=45/);
   await Promise.all(writes);
   assert.deepEqual(await (await get()).json(), result);
   assert.equal(await (await get("HEAD")).text(), "");
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
 });
 
 test("status readings reject target overrides and writes before any request", async () => {

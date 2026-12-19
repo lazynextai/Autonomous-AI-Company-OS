@@ -313,6 +313,24 @@ test("the practice deployment cannot create a client preview job", async (t) => 
   assert.equal((await j.show(client)).pilotAvailable, false);
 });
 
+test("a pinned rehearsal rejects an unrelated preview and replacement evidence requires a fresh check", async (t) => {
+  const j = await job(t, "signup", { practiceBuild: "approved-build" });
+  await j.action(j.owner, "plan", plan);
+  const { ticket } = await j.show();
+  await j.action(j.owner, "release", { release: "other-build" }, 409);
+  await j.action(j.owner, "release", { release: "approved-build" });
+  assert.equal((await j.show()).ticket, ticket);
+  await j.action(j.owner, "new-check", { note: "The earlier practice window ended." });
+  const now = await j.show();
+  assert.notEqual(now.ticket, ticket);
+  assert.equal(now.release, "approved-build");
+  assert.equal(now.checkReady, false);
+  assert.equal(now.proof, null);
+  const worker = await j.grant("maker");
+  assert.equal((await j.show(worker)).ticket, undefined);
+  await j.action(worker, "new-check", note, 403);
+});
+
 const dedicated = "LN-" + "2".repeat(32);
 const planDigest = "a".repeat(64);
 const readiness = {

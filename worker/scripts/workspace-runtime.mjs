@@ -38,7 +38,7 @@ async function schema(db, file) {
   }
 }
 const secret = () => randomBytes(32).toString("hex");
-export async function workspace({ ai = true, pilotCompany, controlCompany = pilotCompany } = {}) {
+export async function workspace({ ai = true, pilotCompany, controlCompany = pilotCompany, practiceBuild } = {}) {
   const storage = await mkdtemp(join(tmpdir(), "ln-workspace-"));
   let mf;
   const close = async () => {
@@ -74,6 +74,7 @@ export async function workspace({ ai = true, pilotCompany, controlCompany = pilo
             d1Databases: { WORK_DB: "work" },
             bindings: {
               WORKSPACE_AI: ai ? "enabled" : "disabled",
+              ...(practiceBuild ? { PRACTICE_BUILD: practiceBuild } : {}),
               ...(pilotCompany
                 ? {
                     PILOT_COMPANY: pilotCompany,

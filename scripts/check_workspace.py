@@ -7,6 +7,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import subprocess
 from contextlib import contextmanager
 from pathlib import Path
@@ -271,6 +272,62 @@ def read_offline(box, private, public):
     context.close()
 
 
+def signup_practice(box, owner):
+    """Check the owner can prepare a practice job without authorizing any run."""
+    click(owner, "New request")
+    fill(owner, "title", "Practice newsletter")
+    owner.locator("select[name=kind]").select_option("signup")
+    expect(owner.locator("select[name=kind] option[value=pilot]")).to_have_count(0)
+    fill(owner, "request", "Use only the invented newsletter form.")
+    fill(owner, "success", "Confirm a single record for each attempt.")
+    click(owner, "Save request")
+    fill(owner, "due", "2099-04-24")
+    owner.locator("form[data-form=plan] input[type=checkbox]").check()
+    click(owner, "Approve plan and start")
+    expect(owner.locator("input[name=release]")).to_have_value("build-101")
+    click(owner, "Set preview version")
+    link = owner.get_by_role("link", name="Open Release checks")
+    href = link.get_attribute("href")
+    job = owner.url.split("#")[1]
+    assert re.fullmatch(r"LN-[0-9a-f]{32}", job)
+    assert re.fullmatch(
+        re.escape(DASH + "/delivery#job=" + job)
+        + r"&check=LN-[0-9a-f]{32}&build=build-101",
+        href,
+    )
+    expect(owner.get_by_text("Practice evidence required")).to_be_visible()
+    box.inspect(owner, "practice")
+    click(owner, "Help me draft")
+    prompt = owner.locator("dialog [name=prompt]")
+    expect(prompt).to_have_value(re.compile("invented newsletter"))
+    prompt.fill("Write a short checklist for a sample form.")
+    expect(owner.locator("dialog input[type=checkbox]")).not_to_be_checked()
+    owner.locator("dialog input[type=checkbox]").check()
+    click(owner, "Use one AI request")
+    answer = owner.locator("dialog [name=answer]")
+    expect(answer).to_have_value(
+        "Practice suggestion. Review before use. Write a short checklist for a sample form."
+    )
+    box.inspect(owner, "suggestion")
+    click(owner, "Use as an unsaved draft")
+    expect(owner.locator("[name=text]")).to_have_value(re.compile("short checklist"))
+    click(owner, "Look for gaps")
+    expect(prompt).to_have_value(re.compile("Draft: Practice suggestion"))
+    click(owner, "Close")
+    fill(owner, "sources", "Practice notes")
+    fill(owner, "limits", "No submission yet")
+    click(owner, "Save draft")
+    expect(owner.get_by_role("button", name="Submit for review")).to_have_count(0)
+    decision(owner, "Replace this check", "New test window required.")
+    assert link.get_attribute("href") != href
+    expect(owner.get_by_text("Practice evidence required")).to_be_visible()
+    decision(owner, "Stop job", "Local test complete.")
+    click(owner, "Erase stopped job")
+    fill(owner, "confirm", job)
+    click(owner, "Erase stopped job")
+    expect(owner.get_by_role("heading", name="Work overview")).to_be_visible()
+
+
 def exercise(box, owner):
     client = invite(box, owner, "customer", 390)
     worker = invite(box, owner, "worker", 768)
@@ -405,6 +462,7 @@ def exercise(box, owner):
     fill(owner, "confirm", owner.url.split("#")[1])
     click(owner, "Erase stopped job")
     expect(owner.get_by_role("heading", name="Work overview")).to_be_visible()
+    signup_practice(box, owner)
     click(owner, "Company settings")
     box.inspect(owner, "settings")
     click(owner, "Remove this empty company")
