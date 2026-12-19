@@ -136,6 +136,12 @@ export function render(name) {
   const path = canonical === 'index' ? '/' : '/' + canonical;
   const url = 'https://lazynext.com' + path;
   const title = subject + ' | Lazynext';
+  // A new URL keeps the signup sample separate from historical campaign artwork.
+  const preview = canonical !== 'legal';
+  const image = 'https://lazynext.com/' + (preview ? 'signup-review.png' : 'favicon.png');
+  const alt = preview
+    ? 'Sample signup report. The first check found no test records. After repair, both arrived and the result is ready for review.'
+    : 'Lazynext';
   const body = source(canonical).replaceAll('{{report}}', source('report')).replaceAll('{{legal-title}}', subject)
     .replace('{{comparison}}', comparison).replace('{{connectors}}', connectorRows)
     .replace('{{engineVersion}}', comparisonData.chromium)
@@ -158,8 +164,14 @@ export function render(name) {
 <meta property="og:description" content="${description}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="${url}">
-<meta property="og:image" content="https://lazynext.com/favicon.png">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="${image}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="${preview ? 1200 : 128}">
+<meta property="og:image:height" content="${preview ? 630 : 128}">
+<meta property="og:image:alt" content="${alt}">
+<meta name="twitter:card" content="${preview ? 'summary_large_image' : 'summary'}">
+<meta name="twitter:image" content="${image}">
+<meta name="twitter:image:alt" content="${alt}">
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
 <link rel="stylesheet" href="/site.css">

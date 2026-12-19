@@ -6,6 +6,28 @@ import {pageNames, render, connectorCatalogue} from "../src/render.mjs";
 
 const get = name => readFileSync(new URL('../public/'+name,import.meta.url),"utf8");
 
+test("agency pages share a sample report with accurate dimensions and alternative text", () => {
+  for (const name of pageNames) {
+    const legal = ['legal','terms','privacy'].includes(name);
+    const image = legal ? 'favicon.png' : 'signup-review.png';
+    const png = readFileSync(new URL('../public/'+image,import.meta.url));
+    assert.equal(png.subarray(1,4).toString(), 'PNG');
+    const sizes = [png.readUInt32BE(16),png.readUInt32BE(20)];
+    assert.deepEqual(sizes,legal ? [128,128] : [1200,630]);
+    const html = get(name+'.html');
+    for (const attr of ['property="og:image"','name="twitter:image"']) {
+      assert.ok(html.includes(`<meta ${attr} content="https://lazynext.com/${image}">`));
+    }
+    assert.ok(html.includes(`<meta name="twitter:card" content="${legal?'summary':'summary_large_image'}">`));
+    assert.ok(html.includes(`property="og:image:width" content="${sizes[0]}"`));
+    assert.ok(html.includes(`property="og:image:height" content="${sizes[1]}"`));
+    if (!legal) {
+      assert.match(html,/property="og:image:alt" content="Sample signup report\./);
+      assert.match(html,/name="twitter:image:alt" content="Sample signup report\./);
+    }
+  }
+});
+
 test('published pages match the source fragments and use local assets', () => {
   for (const page of pageNames) {
     const content = get(page+'.html');
