@@ -1,17 +1,28 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { body } from "./delivery/http";
 import { Invalid, requireThat } from "./delivery/model";
-import { actor, dashboard, enter, issueOwnerPass, origin, revoke } from "./workspace/access";
+import { actor, dashboard, enter, issueOwnerPass, revoke } from "./workspace/access";
 import type { WorkspaceEnv } from "./workspace/access";
 import { assist } from "./workspace/assistant";
+import { accessMode, checkedAccess, guestLimit, workspaceOrigin } from "./workspace/policy";
 import { exact } from "./workspace/model";
-import { create, saveSpace, update } from "./workspace/store";
+import { create, project, saveSpace, update } from "./workspace/store";
 import { home, view } from "./workspace/views";
 
 // The public HTTP worker has no owner signup, email, credentials or dashboard
 // access. Only the dashboard binds to this named entry point.
 export class WorkspaceOwner extends WorkerEntrypoint<WorkspaceEnv> {
   async open() {
+    requireThat(this.env.WORKSPACE_MODE !== "agency", "Use the dedicated workspace.", 403);
+    return issueOwnerPass(this.env.WORK_DB);
+  }
+  async openAgency(host: string) {
+    // Permit the owner to recover records and close access even after expiry.
+    requireThat(
+      this.env.WORKSPACE_MODE === "agency" && workspaceOrigin(this.env) === "https://" + host,
+      "Dedicated owner route is unavailable.",
+      403,
+    );
     return issueOwnerPass(this.env.WORK_DB);
   }
 }
@@ -40,6 +51,8 @@ const files = new Set([
   "/ui.js",
   "/jobs.js",
   "/board.js",
+  "/brief.js",
+  "/ready.js",
   "/style.css",
   "/mark.png",
   "/robots.txt",
@@ -49,6 +62,7 @@ async function handle(req: Request, env: WorkspaceEnv) {
   const url = new URL(req.url),
     path = url.pathname,
     method = req.method;
+  const origin = workspaceOrigin(env);
   requireThat(url.origin === origin && !url.search, "Page unavailable.", 404);
   const read = method === "GET";
   if (files.has(path) && (read || method === "HEAD")) {
@@ -61,6 +75,8 @@ async function handle(req: Request, env: WorkspaceEnv) {
   requireThat(read || method === "POST", "Unsupported method.", 405);
   requireThat(env.WORK_DB, "Workspace is unavailable.", 503);
   const db = env.WORK_DB;
+  if (env.WORKSPACE_MODE === "agency") env = await checkedAccess(env);
+  if (path === "/api/availability" && read) return response({ mode: accessMode(env) });
   const site = req.headers.get("sec-fetch-site");
   if (path === "/api/open") {
     requireThat(
@@ -76,11 +92,16 @@ async function handle(req: Request, env: WorkspaceEnv) {
     const value = await enter(db, data, true);
     return response({ ok: true }, 200, { ...launch, "set-cookie": value });
   }
-  requireThat(!site || site === "same-origin" || (read && site === "none"), "Open the workspace directly.", 403);
+  requireThat(
+    !site || site === "same-origin" || (read && site === "none"),
+    "Open the workspace directly.",
+    403,
+  );
   if (!read) {
     requireThat(req.headers.get("origin") === origin, "Use the workspace directly.", 403);
     if (path === "/api/join") {
-      return response({ ok: true }, 200, { "set-cookie": await enter(db, await body(req), false) });
+      const until = guestLimit(env);
+      return response({ ok: true }, 200, { "set-cookie": await enter(db, await body(req), false, until) });
     }
     if (path === "/api/logout" || path === "/api/logout-all") {
       exact(await body(req));
@@ -88,11 +109,25 @@ async function handle(req: Request, env: WorkspaceEnv) {
     }
   }
   const user = await actor(req, db);
+  if (user.role !== "owner") {
+    guestLimit(env);
+    if (read && path === "/api/home") await project(env, user, user.project!);
+  }
   if (read && path === "/api/home") return response(await home(env, user));
   if (!read && path === "/api/jobs") return response(await create(env, user, await body(req)), 201);
   const company = /^\/api\/spaces(?:\/(LN-[a-f0-9]{32}))?$/.exec(path);
-  if (!read && company)
-    return response(await saveSpace(db, user, await body(req), company[1]), company[1] ? 200 : 201);
+  if (!read && company) {
+    const data = await body(req);
+    if (env.WORKSPACE_MODE === "agency")
+      requireThat(
+        !!env.PILOT_COMPANY &&
+          company[1] === env.PILOT_COMPANY &&
+          (data.action === "erase" || accessMode(env) === "agency"),
+        "Use the dedicated agency only.",
+        403,
+      );
+    return response(await saveSpace(db, user, data, company[1]), company[1] ? 200 : 201);
+  }
   const job = /^\/api\/jobs\/(LN-[a-f0-9]{32})(?:\/(assist|handover|archive))?$/.exec(path);
   if (job) {
     const [, id, area] = job;
@@ -117,7 +152,9 @@ export default {
       return await handle(req, env);
     } catch (e) {
       const message =
-        e instanceof Invalid ? e.message : "The workspace could not confirm this change. Refresh before retrying.";
+        e instanceof Invalid
+          ? e.message
+          : "The workspace could not confirm this change. Refresh before retrying.";
       return response({ error: message }, e instanceof Invalid ? e.status : 503);
     }
   },

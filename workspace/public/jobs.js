@@ -55,20 +55,28 @@ const matters = {
 };
 
 export const access = (j) => h`<section class="panel stack"><h2>Who can open this job?</h2>
+   ${
+     j.closed
+       ? callout(
+           "Owner only",
+           "New codes and guest access are closed. Old codes and guest sessions cannot be used.",
+         )
+       : h`
   <p>Use a different person for each role. A code grants access to anyone holding it. Give it privately to the intended person. Keep the reviewer separate from the people doing the work.</p>
-  ${callout("One person per role", "Each code works once within 24 hours. A session lasts eight hours. Replacing a code signs out the current person in that role.")}
+  ${callout("One person per role", j.audience === "agency" ? "A code works once for up to 15 minutes. A session lasts up to eight hours. Guest access stops at the agreed end time. Replacing a code signs out the prior person." : "Each code works once within 24 hours. A session lasts eight hours. Replacing a code signs out the current person in that role.")}`
+   }
   ${Object.entries(matters).map(([key, value]) => {
     const seat = j.seats.find((s) => s.role === key);
     return h`<div class="access-row">
       <div><h3>${roles[key]}</h3><p>${value}</p>
-        <small>${seat ? (seat.phase === "code" ? "Unused code expires " : "Signed in until ") + time(seat.expires) : "No current access"}</small>
+        <small>${seat && j.closed ? "Previous access blocked" : seat ? (seat.phase === "code" ? "Unused code expires " : "Signed in until ") + time(seat.expires) : "No current access"}</small>
       </div>
       <div class="actions">
-        ${button(seat ? "replace" : "invite", seat ? "Replace " + roles[key].toLowerCase() + " code" : "Create " + roles[key].toLowerCase() + " code", "lock", "secondary", key)}
+        ${!j.closed && button(seat ? "replace" : "invite", seat ? "Replace " + roles[key].toLowerCase() + " code" : "Create " + roles[key].toLowerCase() + " code", "lock", "secondary", key)}
         ${seat && button("revoke", "Remove access", "", "danger", key)}
       </div></div>`;
   })}
-  <p class="hint">No invitations or reminders are sent. Guests open workspace.lazynext.com and paste their code.</p>
+  ${!j.closed && h`<p class="hint">No invitations or reminders are sent. Guests open ${location.hostname} and paste their code.</p>`}
 </section>`;
 
 export const timeline = (j) => h`<div class="stack">
@@ -99,7 +107,7 @@ const moneyTime = (minutes, cents) => h`<div class="pair">
   </div><p class="hint">Limits apply to recorded tasks. No money moves.</p>`;
 export const planItem = (j, item = {}) => h`<fieldset class="task-item">
   <legend>Task</legend>${input("label", "What needs to be done?", item.label, 230, 4)}
-  <div class="pair">${select("role", "Assigned to", roleList, item.role)}
+  <div class="pair">${select("role", "Assigned to", j.closed ? { owner: roleList.owner } : roleList, j.closed ? "owner" : item.role)}
   ${select("specialty", "Responsibility", specials(j), item.specialty || "qa")}</div>
   ${button("remove-task", "Remove task", "close", "quiet")}</fieldset>`;
 
@@ -110,7 +118,7 @@ const assist = (ai, mode) =>
   <span class="hint">${ai.maximum - ai.used} of ${ai.maximum} AI requests left today</span></div>`;
 
 const planning = (j, ai) => h`<section class="panel stack">
-  <div class="apart"><h2>Plan the work</h2>${button("clarify", "Ask for more details", "", "secondary")}</div>
+  <div class="apart"><h2>Plan the work</h2>${!j.closed && button("clarify", "Ask for more details", "", "secondary")}</div>
   <p>Edit the suggested tasks, set a limit and choose who will do each one. Only you can approve the plan.</p>
   <form class="stack" data-form="plan">
     ${area("scope", "What will you deliver?", j.suggested.scope, 800, 8)}
@@ -166,12 +174,15 @@ function receipt(j, owner) {
     ${
       j.proof &&
       h`<div><p>Release check · <strong>${j.proof.status}</strong></p>
-      ${j.proof.checks.map((c) => h`<p>${c.width} pixels · ${c.result.replaceAll("_", " ")}</p>`)}
+      ${j.proof.checks.map((c) => h`<p>${c.form ? "Form " + c.form + " · " : ""}${c.width} pixels · ${c.result.replaceAll("_", " ")}</p>`)}
       <small>Evidence expires ${time(j.proof.expires)}</small></div>`
     }
     ${
       j.checkReady
-        ? callout("Practice evidence confirmed", "Both widths and the separate release review match this job.")
+        ? callout(
+            "Practice evidence confirmed",
+            "Both widths and the separate release review match this job.",
+          )
         : callout(
             "Practice evidence required",
             !j.release
@@ -244,11 +255,16 @@ function editor(j, owner, ai) {
     ${findings(j)}
     ${owner && assist(ai, "gaps")}
     ${
-      complete
-        ? h`<form data-form="submit" class="stack">
+      j.closed
+        ? callout(
+            "Review is closed",
+            "Save your internal draft here. External review and sharing are unavailable in this workspace.",
+          )
+        : complete
+          ? h`<form data-form="submit" class="stack">
       ${confirm("I’ve saved my changes and checked the evidence. Submit this version to the reviewer.")}
       ${submit("Submit for review", "primary", "arrow")}</form>`
-        : h`<p class="hint">To submit, finish all tasks, save the work with evidence and limits, and resolve required checks.</p>`
+          : h`<p class="hint">To submit, finish all tasks, save the work with evidence and limits, and resolve required checks.</p>`
     }
   </section>`;
 }
@@ -257,17 +273,18 @@ export function handover(copy) {
   return h`<article class="panel stack printable">
     <div class="apart"><h2 class="eyebrow">${copy.company} · Handover ${copy.version}</h2><span class="print-only">${status(copy.status)}</span></div>
     <h2 class="print-only">${copy.request.title}</h2>
+    ${copy.audience !== "agency" && h`<p><strong>Practice record · No real customer decision</strong></p>`}
     ${prose("Requested outcome", copy.request.success)}
     ${prose("Agreed scope", copy.scope)}
     ${work(copy.work)}
     ${
       copy.check &&
       h`<div class="notice warn"><div><strong>${copy.check.mode === "practice" ? "Practice form" : "Approved preview"} · ${copy.check.release}</strong>
-      ${copy.check.checks.map((c) => h`<p>${c.width} pixels · ${c.result}</p>`)}<p>Evidence expires ${time(copy.check.expires)}</p></div></div>`
+      ${copy.check.checks.map((c) => h`<p>${c.form ? "Form " + c.form + " · " : ""}${c.width} pixels · ${c.result}</p>`)}<p>Evidence expires ${time(copy.check.expires)}</p></div></div>`
     }
     <p>${copy.notice}</p>
     <p>Reviewed ${time(copy.reviewedAt)} · Shared ${time(copy.sharedAt)}</p>
-    ${copy.response && prose("Customer decision · " + time(copy.response.at), copy.response.note)}
+    ${copy.response && prose((copy.audience === "agency" ? "Customer decision · " : "Practice response · ") + time(copy.response.at), copy.response.note)}
     <small>Job ${copy.job}<br>Reviewed version <code>${copy.reviewedVersion}</code></small>
     <div class="actions no-print">${button("print", "Print or save PDF", "print", "secondary")}
       ${button("handover", "Download record", "download")}</div>
@@ -281,8 +298,13 @@ function actions(j, role, ai) {
     client = role === "client",
     reviewer = role === "reviewer",
     maker = role === "maker";
+  if (j.archived && owner)
+    return callout("Closed for new work", "Open History to inspect and save the private record.");
   if (j.waiting)
-    return callout("Waiting for a version", "When work is submitted for review, refresh to see the evidence.");
+    return callout(
+      "Waiting for a version",
+      "When work is submitted for review, refresh to see the evidence.",
+    );
   if (j.stage === "cancelled")
     return callout(
       "Job stopped",
@@ -294,7 +316,7 @@ function actions(j, role, ai) {
       return callout("Waiting for the request", "The owner or customer needs to complete the brief.");
     return h`<section class="panel stack"><h2>Describe the request</h2>
       ${j.question && callout("More details requested", j.question)}
-      ${owner && h`<p>Fill this in yourself or use <strong>Access</strong> to make a private code for the customer.</p>`}
+      ${owner && !j.closed && h`<p>Fill this in yourself or use <strong>Access</strong> to make a private code for the customer.</p>`}
       <form class="stack" data-form="request">${requestFields(j.brief, j.pilotAvailable)}${submit("Submit request", "primary", "arrow")}</form></section>`;
   }
   if (j.stage === "planning")
@@ -328,18 +350,21 @@ function actions(j, role, ai) {
         : callout(
             "Awaiting the reviewer",
             owner
-              ? "Use Access to give a separate reviewer a code."
+              ? j.closed
+                ? "The original submission is preserved. Reviewer access is closed."
+                : "Use Access to give a separate reviewer a code."
               : "The reviewer must approve this version or request changes.",
           ))
     }
     ${
       j.stage === "approved" &&
+      !j.closed &&
       owner &&
       !j.blocked &&
       h`${callout("Review approved", j.versions.at(-1).review.note)}
       ${decide("share", "Share in customer workspace")}`
     }
-    ${j.stage === "shared" && owner && !j.blocked && callout("Ready for the customer", "They can now open the handover. Give them access privately if needed. No message has been sent.")}
+    ${j.stage === "shared" && owner && !j.closed && !j.blocked && callout("Ready for the customer", "They can now open the handover. Give them access privately if needed. No message has been sent.")}
     ${maker && j.stage === "approved" && !j.blocked && callout("Review approved", "The owner can now share the handover.")}
     ${reviewer && j.reviewNote && prose("Your review", j.reviewNote)}`;
 }
@@ -385,6 +410,7 @@ function side(j, role) {
       <p>Remaining · ${j.balance.minutes} min · ${amount(j.balance.cents)}</p>
       ${
         owner &&
+        !j.archived &&
         j.stage === "work" &&
         h`<details><summary>Change limits</summary>
         <form class="stack" data-form="limits">${moneyTime(j.plan.maxMinutes, j.plan.maxCents)}
@@ -397,7 +423,7 @@ function side(j, role) {
       h`<section class="panel stack"><h2>Job controls</h2>
       ${j.stage !== "cancelled" && button("tab", "Manage access", "person", "secondary", "access")}
       <small>Reference <code>${j.id}</code></small>
-      ${["review", "approved", "shared", "accepted"].includes(j.stage) && button("reopen", "Reopen work", "refresh", "secondary")}
+      ${!j.archived && ["review", "approved", "shared", "accepted"].includes(j.stage) && button("reopen", "Reopen work", "refresh", "secondary")}
       ${j.stage === "cancelled" ? button("erase", "Erase stopped job", "", "danger") : button("cancel", "Stop job", "", "danger")}
     </section>`
     }
@@ -408,7 +434,7 @@ export function job(state) {
     role = state.data.account.role,
     owner = role === "owner";
   return h`${owner && button("home", "All jobs", "back", "quiet breadcrumb")}
-    ${heading(kinds[j.brief?.kind] || "Private job", j.brief?.title || (j.waiting ? "Review" : "Customer request"), "", j.blocked ? h`<span class="badge">On hold</span>` : status(j.stage))}
+    ${heading((j.audience === "practice" && !j.practice ? "Practice · " : "") + (kinds[j.brief?.kind] || "Private job"), j.brief?.title || (j.waiting ? "Review" : "Customer request"), "", j.blocked ? h`<span class="badge">On hold</span>` : status(j.stage))}
     ${!j.blocked && ribbon(j)}
     ${
       owner &&
@@ -432,23 +458,26 @@ function pilot(j, owner) {
     <h2>Private preview evidence</h2>
     ${
       j.checkReady
-        ? callout("Matching preview approved", "The release review and both receipt checks match the agreed plan.")
+        ? callout(
+            "Matching preview approved",
+            "Every planned form has two matching records and a separate review.",
+          )
         : callout(
             "Awaiting separate approval",
-            "The private pilot needs its own permission, keyboard test, test list and visual review. No submissions run here.",
+            "Check the approved plan, independent review, time and costs for every form. An owner must confirm the complete evidence set. No submissions run here.",
             "warn",
           )
     }
     ${j.release && prose("Exact preview version", j.release)}
     ${
       j.proof &&
-      h`<div>${j.proof.checks.map((c) => h`<p>${c.width} pixels · ${c.result.replaceAll("_", " ")}</p>`)}
+      h`<div>${j.proof.checks.map((c) => h`<p>${c.form ? "Form " + c.form + " · " : ""}${c.width} pixels · ${c.result.replaceAll("_", " ")}</p>`)}
       <small>Evidence expires ${time(j.proof.expires)}</small></div>`
     }
     ${
       owner &&
-      h`<p>Use these references on the isolated control board. Confirm the same version and agreed plan there.</p>
-      ${prose("Source issue", j.id)}${prose("Check reference", j.ticket)}
+      h`<p>Use these references on the isolated control board. Use the job reference for each task and the check reference for the changed form. A retest keeps the same issue and needs a new version and plan.</p>
+      ${prose("Job reference", j.id)}${prose("Check reference", j.ticket)}
       ${
         j.stage === "work" &&
         h`<form class="stack" data-form="release">

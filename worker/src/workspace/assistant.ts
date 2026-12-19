@@ -13,7 +13,8 @@ const instructions = {
   gaps: "Review the draft against the requested outcome. List the specific gaps, unanswered questions and evidence a person should check.",
 };
 const day = () => new Date().toISOString().slice(0, 10);
-const enabled = (env: WorkspaceEnv) => env.WORKSPACE_AI === "enabled" && !!env.AI;
+const enabled = (env: WorkspaceEnv) =>
+  env.WORKSPACE_MODE !== "agency" && env.WORKSPACE_AI === "enabled" && !!env.AI;
 const maximum = 10;
 
 export async function meter(env: WorkspaceEnv) {
@@ -29,7 +30,7 @@ export async function assist(env: WorkspaceEnv, user: Actor, id: string, data: P
   requireThat(enabled(env), "The AI connection is off. Your work is still available.", 503);
   exact(data, "mode", "text", "confirm", "revision");
   const mode = choice(data.mode, ["plan", "draft", "gaps"] as const);
-  const p = await project(env.WORK_DB, user, id);
+  const p = await project(env, user, id);
   fresh(p.revision === data.revision);
   requireThat(
     mode === "plan" ? p.stage === "planning" : p.stage === "work",

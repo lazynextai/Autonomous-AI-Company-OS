@@ -24,7 +24,8 @@ AXE = ROOT / "worker/node_modules/axe-core/axe.min.js"
 
 
 class Fixture:
-    def __init__(self, browser, pipe, images, audit):
+    def __init__(self, browser, pipe, images, audit, agency=False):
+        self.web = "https://agency-fixture.lazynext.com" if agency else WEB
         self.browser, self.pipe = browser, pipe
         self.images, self.audit = images, audit
         self.errors = []
@@ -45,7 +46,7 @@ class Fixture:
                 content_type="text/html",
             )
             return
-        if u.scheme != "https" or u.netloc != "workspace.lazynext.com" or u.query:
+        if u.scheme != "https" or u.netloc != urlsplit(self.web).netloc or u.query:
             self.errors.append("Unapproved connection")
             route.abort()
             return
@@ -89,17 +90,17 @@ class Fixture:
     def owner(self, page):
         page.goto(DASH + "/workspace")
         status = page.evaluate(
-            """async code => {
-          const reply = await fetch('https://workspace.lazynext.com/api/open', {
+            """async ({code,web}) => {
+          const reply = await fetch(web + '/api/open', {
             method:'POST',credentials:'include',headers:{'content-type':'text/plain'},
             body:JSON.stringify({code})
           });
           return reply.status;
         }""",
-            self.call(command="owner")["code"],
+            {"code": self.call(command="owner")["code"], "web": self.web},
         )
         assert status == 200, "Dashboard pass was rejected"
-        page.goto(WEB + "/")
+        page.goto(self.web + "/")
         expect(page.locator(".sidebar")).to_be_visible()
 
     def inspect(self, page, name, widths=(320, 390, 768, 1280)):
@@ -132,7 +133,7 @@ class Fixture:
 
 
 @contextmanager
-def fixture(engine="chromium", images=None, audit=False):
+def fixture(engine="chromium", images=None, audit=False, *, agency=False):
     env = {
         k: os.environ[k]
         for k in ("PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SystemRoot")
@@ -145,7 +146,7 @@ def fixture(engine="chromium", images=None, audit=False):
             launch(pw) if engine == "chromium" else getattr(pw, engine).launch(env=env)
         )
         with subprocess.Popen(
-            ["node", "worker/scripts/workspace-browser.mjs"],
+            ["node", "worker/scripts/workspace-browser.mjs"] + (["--agency"] if agency else []),
             cwd=ROOT,
             text=True,
             env=env,
@@ -153,7 +154,7 @@ def fixture(engine="chromium", images=None, audit=False):
             stdout=subprocess.PIPE,
         ) as pipe:
             try:
-                box = Fixture(browser, pipe, images, audit)
+                box = Fixture(browser, pipe, images, audit, agency)
                 yield box
                 assert not box.errors, box.errors
                 assert box.call(command="finish")["external"] == 0
@@ -249,7 +250,20 @@ def read_offline(box, private, public):
     check(public)
     expect(page.locator("#status")).to_contain_text("saved handover")
     expect(page.locator("#view")).to_contain_text("Repeat the check")
+    expect(page.locator("#view")).to_contain_text("Practice only.")
     expect(page.locator("#view")).not_to_contain_text("Activity")
+    page.get_by_role("button", name="Close record").click()
+    example = {
+        **public["handover"], "audience": "agency",
+        "check": {"mode": "pilot", "release": "sample",
+                  "expires": 1893456000000,
+                  "checks": [{"width": width, "result": "pass", "form": form}
+                             for form in (1, 2, 3) for width in (390, 1280)]},
+    }
+    saved = json.dumps(example, separators=(",", ":"), ensure_ascii=False).encode()
+    check({"handover": example, "checksum": hashlib.sha256(saved).hexdigest()})
+    expect(page.locator("#view")).to_contain_text("Form 3 · 1280 pixels")
+    expect(page.locator("#view")).to_contain_text("Check for withdrawal")
     page.get_by_role("button", name="Close record").click()
     check(private)
     expect(page.locator("#status")).to_contain_text("All submitted versions match")
@@ -472,6 +486,126 @@ def exercise(box, owner):
     expect(owner.get_by_text("One-time access code")).to_be_visible()
 
 
+def preparation(box):
+    assert box.call(command="prepare")["closed"]
+    owner = box.page()
+    owner.goto(WEB + "/")
+    expect(owner.get_by_role("heading", name="Customer access is closed")).to_be_visible()
+    expect(owner.locator("input,form")).to_have_count(0)
+    box.inspect(owner,"closed")
+    box.owner(owner)
+    fill(owner,"name","Invented studio")
+    fill(owner,"goal","Keep sample work separate and collect no customer records.")
+    click(owner,"Create company")
+    click(owner,"Prepare for an agency")
+    expect(owner.get_by_role("heading",name="Your first agency")).to_be_visible()
+    assert owner.url == WEB + "/#first-agency"
+    owner.reload()
+    expect(owner.locator("#prep-count")).to_contain_text("0 of 5")
+    traffic = []
+    def watch(request):
+        if request.url.startswith(WEB + "/api/"):
+            traffic.append(request.method)
+    owner.on("request",watch)
+    click(owner,"Use an example")
+    expect(owner.locator("#brief-result")).to_contain_text("2 email-only forms")
+    box.inspect(owner,"first-agency")
+    owner.locator("#brief-ref").fill("LN-R3-1111")
+    expect(owner.locator("#brief-result")).to_contain_text("Possible fit")
+    for item in owner.locator("[data-gate]").all():
+        item.check()
+    expect(owner.locator("#prep-count")).to_contain_text("5 of 5 marked checked. Customer access remains closed.")
+    with owner.expect_download() as file:
+        click(owner,"Save private checklist")
+    text = file.value.path().read_text()
+    assert "LN-R3-1111" in text and "Access remains closed" in text and "Invented studio" not in text
+    assert text.count("[Marked checked]") == 5
+    owner.locator("#brief-ref").fill("<example>")
+    with owner.expect_download() as file:
+        click(owner,"Save private checklist")
+    text = file.value.path().read_text()
+    assert "<example>" not in text and "No planning reference" in text
+    click(owner,"Clear choices")
+    expect(owner.locator("#prep-count")).to_contain_text("0 of 5")
+    owner.remove_listener("request",watch)
+    assert not traffic
+    click(owner,"Back")
+    click(owner,"New request")
+    expect(owner.locator('[data-do="blank"]')).to_have_count(0)
+    click(owner,"Fill in example")
+    expect(owner.locator('[name="kind"]')).to_have_value("signup")
+    box.inspect(owner,"practice-example")
+    click(owner,"Save request")
+    expect(owner.get_by_role("heading",name="Plan the work")).to_be_visible()
+    assert owner.locator('select[name="role"] option[value="maker"]').count() == 0
+    click(owner,"Access")
+    expect(owner.locator('[data-do="invite"],[data-do="replace"]')).to_have_count(0)
+    expect(owner.locator("main")).to_contain_text("New codes and guest access are closed")
+    box.inspect(owner,"closed-access")
+    click(owner,"Sign out")
+    expect(owner.get_by_role("heading",name="Customer access is closed")).to_be_visible()
+    owner.context.close()
+
+
+def authorized_example(box):
+    # This dedicated hostname only exists inside this test. Browser routes go
+    # through the fixture pipe, and all other connections cause failure.
+    owner = box.page()
+    box.owner(owner)
+    expect(owner.locator("main")).to_contain_text("Separate agency workspace")
+    expect(owner.locator('[data-do="create-company"]')).to_have_count(0)
+    click(owner, "New request")
+    expect(owner.locator('[name="kind"] option')).to_have_count(1)
+    expect(owner.locator('[name="kind"]')).to_have_value("pilot")
+    click(owner, "Open a blank job")
+    click(owner, "Create customer code")
+    expect(owner.locator("#access-code")).to_have_count(0)
+    fill(owner, "recipient", "visitor-1")
+    click(owner, "Create one-time code")
+    expect(owner.locator("#access-code")).to_have_count(0)
+    owner.locator("dialog input[type=checkbox]").check()
+    box.inspect(owner,"confirm-agency-role")
+    click(owner, "Create one-time code")
+    code = owner.locator("#access-code").input_value()
+    expect(owner.locator("dialog")).to_contain_text(urlsplit(box.web).netloc)
+    expect(owner.locator("dialog")).to_contain_text("15 minutes")
+    click(owner, "Close")
+    guest = box.page(390)
+    guest.goto(box.web + "/")
+    fill(guest, "code", code)
+    click(guest, "Open job")
+    expect(guest.locator('[name="kind"]')).to_have_value("pilot")
+    expect(guest.locator('[name="kind"] option')).to_have_count(1)
+    assert "visitor-1" not in guest.content()
+    assert code not in guest.url
+    fill(guest, "title", "Sample review")
+    fill(guest, "request", "Review the newsletter signup on our invented example.")
+    fill(guest, "success", "One test record appears at each size.")
+    click(guest, "Submit request")
+    expect(guest.locator("main")).to_contain_text("Request received")
+    box.inspect(guest, "example-customer")
+    click(owner, "Refresh")
+    click(owner, "Job")
+    expect(owner.locator("main")).to_contain_text("Sample review")
+    expect(owner.locator('[data-do="assistant"]')).to_have_count(0)
+    box.inspect(owner, "example-plan")
+    click(owner, "Access")
+    click(owner, "Create reviewer code")
+    fill(owner, "recipient", "VISITOR-1")
+    owner.locator("dialog input[type=checkbox]").check()
+    click(owner, "Create one-time code")
+    expect(owner.locator('dialog [role="alert"]')).to_contain_text("different verified person")
+    expect(owner.locator("#access-code")).to_have_count(0)
+    click(owner,"Close")
+    click(owner,"Remove access")
+    click(owner,"Remove access")
+    click(guest,"Refresh")
+    expect(guest.locator('[name="code"]')).to_be_visible()
+    assert "Sample review" not in guest.content()
+    guest.context.close()
+    owner.context.close()
+
+
 def main():
     args = argparse.ArgumentParser()
     args.add_argument(
@@ -482,6 +616,9 @@ def main():
     opts = args.parse_args()
     with fixture(opts.engine, opts.images, opts.audit) as box:
         exercise(box, setup(box))
+        preparation(box)
+    with fixture(opts.engine, opts.images, opts.audit, agency=True) as box:
+        authorized_example(box)
 
 
 if __name__ == "__main__":

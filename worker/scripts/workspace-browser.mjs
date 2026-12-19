@@ -3,12 +3,29 @@
 import { createInterface } from "node:readline";
 import { workspace } from "./workspace-runtime.mjs";
 
-const runner = await workspace({ practiceBuild: "build-101" });
+const pilotCompany = process.argv.includes("--agency") ? "LN-" + "a".repeat(32) : undefined;
+const runner = await workspace(pilotCompany ? { pilotCompany } : { practiceBuild: "build-101" });
 try {
+  if (pilotCompany)
+    await runner.db
+      .prepare("INSERT INTO work_spaces VALUES(?,?,?,?,1,?)")
+      .bind(
+        pilotCompany,
+        "Invented studio",
+        "agency-accessibility",
+        "Keep all example work separate.",
+        Date.now(),
+      )
+      .run();
   for await (const line of createInterface({ input: process.stdin })) {
     const data = JSON.parse(line);
     if (data.command === "owner") {
       process.stdout.write(JSON.stringify({ code: await runner.pass() }) + "\n");
+      continue;
+    }
+    if (data.command === "prepare") {
+      await runner.configure(null, "prepare");
+      process.stdout.write(JSON.stringify({ closed: true }) + "\n");
       continue;
     }
     if (data.command === "finish") {

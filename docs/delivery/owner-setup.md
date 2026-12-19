@@ -4,7 +4,7 @@
 
 | Need | Starting point | Where it stops |
 | --- | --- | --- |
-| Take a request through work, review and customer handover | [Open the private workspace](../workspace/README.md) from the owner dashboard. | One owner, one job per guest code, separate reviewer and customer decisions. Hosted signup checks use the practice installation. |
+| Prepare a first request and handover | [Open the private workspace](../workspace/README.md) from the owner dashboard. | Owner preparation and invented drafts only. The local rehearsal exercises all roles. Each real agency requires separate approval and storage. |
 | Try a local company and repeatable form review | Run `make demo` after the [quick start](../../README.md#start-with-a-disposable-agency). | Disposable storage, simulated permissions, no company or provider account. |
 | Evaluate an owner profile in a private environment | Use [the owner entry point](../../worker/src/company-worker.ts) and the steps below. | A single owner can review settings and select a bundled starter. It has no external action, payment or client access. |
 | Verify an approved client preview | Follow the [separate delivery handbook](README.md). | Isolated scope, inbox, browser and reviewer. Selecting a company profile grants no authority here. |

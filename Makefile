@@ -67,7 +67,7 @@ delivery-ui-test:
 .PHONY: workspace-test
 workspace-test:
 	cd worker && node --test test/workspace.test.mjs
-	PYTHONPATH=. $(PY) -m pytest -q tests/delivery/test_workspace_practice.py
+	PYTHONPATH=. $(PY) -m pytest -q tests/delivery/test_workspace_practice.py tests/delivery/test_workspace_agency.py
 	PYTHONPATH=. $(PY) scripts/check_workspace.py --audit
 
 site-test:

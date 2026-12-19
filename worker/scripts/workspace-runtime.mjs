@@ -38,7 +38,18 @@ async function schema(db, file) {
   }
 }
 const secret = () => randomBytes(32).toString("hex");
-export async function workspace({ ai = true, pilotCompany, controlCompany = pilotCompany, practiceBuild } = {}) {
+export async function workspace({
+  ai = true,
+  pilotCompany,
+  controlCompany = pilotCompany,
+  practiceBuild,
+  mode = pilotCompany ? "agency" : "practice",
+  host = "agency-fixture.lazynext.com",
+  permission = true,
+  accessFrom = Date.now() - 60000,
+  accessUntil = Date.now() + 3600000,
+} = {}) {
+  const target = pilotCompany ? "https://" + host : origin;
   const storage = await mkdtemp(join(tmpdir(), "ln-workspace-"));
   let mf;
   const close = async () => {
@@ -59,7 +70,7 @@ export async function workspace({ ai = true, pilotCompany, controlCompany = pilo
     },
   };
   try {
-    mf = new Miniflare(
+    const runtime = async (review, activeMode = mode, end = accessUntil) =>
       convertV4MiniflareOptions({
         port: 0,
         host: "127.0.0.1",
@@ -73,12 +84,16 @@ export async function workspace({ ai = true, pilotCompany, controlCompany = pilo
             script: await bundle("workspace"),
             d1Databases: { WORK_DB: "work" },
             bindings: {
-              WORKSPACE_AI: ai ? "enabled" : "disabled",
+              WORKSPACE_MODE: activeMode,
+              WORKSPACE_AI: ai && !pilotCompany ? "enabled" : "disabled",
               ...(practiceBuild ? { PRACTICE_BUILD: practiceBuild } : {}),
               ...(pilotCompany
                 ? {
                     PILOT_COMPANY: pilotCompany,
                     PILOT_CONTROL_SPACE: "test-space",
+                    PILOT_HOST: host,
+                    PILOT_START: new Date(accessFrom).toISOString(),
+                    PILOT_END: new Date(end).toISOString(),
                   }
                 : {}),
             },
@@ -86,7 +101,7 @@ export async function workspace({ ai = true, pilotCompany, controlCompany = pilo
               ...(pilotCompany
                 ? { PILOT_PROOF: { name: "rehearsal", entrypoint: "PilotProof" } }
                 : { RECEIPTS: { name: "rehearsal", entrypoint: "WorkspaceReceipts" } }),
-              AI: { name: "helper", entrypoint: "Model" },
+              ...(!pilotCompany ? { AI: { name: "helper", entrypoint: "Model" } } : {}),
               ASSETS: async (request) => {
                 const url = new URL(request.url);
                 const name = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
@@ -113,8 +128,28 @@ export async function workspace({ ai = true, pilotCompany, controlCompany = pilo
               DELIVERY_MODE: pilotCompany ? "pilot" : "fixture",
               DELIVERY_SPACE: "test-space",
               DELIVERY_WINDOW_SECONDS: pilotCompany ? "5" : "1",
-              ...(pilotCompany ? { PILOT_COMPANY: controlCompany } : {}),
-              DELIVERY_PREVIEW_ORIGIN: pilotCompany ? "https://preview.example.invalid" : "http://127.0.0.1:39901",
+              ...(pilotCompany
+                ? {
+                    PILOT_COMPANY: controlCompany,
+                    PILOT_REVIEW: JSON.stringify(review ?? null),
+                    ...(permission
+                      ? {
+                          PILOT_AUTHORIZATION: JSON.stringify({
+                            company: pilotCompany,
+                            space: "test-space",
+                            host,
+                            start: new Date(accessFrom).toISOString(),
+                            end: new Date(end).toISOString(),
+                            privacyRef: "fixture-clearance",
+                            scopeRef: "fixture-agreement",
+                          }),
+                        }
+                      : {}),
+                  }
+                : {}),
+              DELIVERY_PREVIEW_ORIGIN: pilotCompany
+                ? "https://preview.example.test"
+                : "http://127.0.0.1:39901",
               DELIVERY_DESTINATION: "test-list",
               DELIVERY_REVIEWER: "review-1",
               DELIVERY_RUN_LIMIT: "10",
@@ -133,23 +168,30 @@ export async function workspace({ ai = true, pilotCompany, controlCompany = pilo
               "export class Model extends WorkerEntrypoint { async run(name,body) {" +
               'if (body.messages[1].content.includes("simulate outage")) throw new Error("test");' +
               'return {response:"Practice suggestion. Review before use. "+body.messages[1].content}; }}' +
-              "export default { async fetch(r,env) {return new Response(await env.OWNER.open())} };",
+              (pilotCompany
+                ? "export default { async fetch(r,env) {return new Response(await env.OWNER.openAgency(" +
+                  JSON.stringify(host) +
+                  "))} };"
+                : "export default { async fetch(r,env) {return new Response(await env.OWNER.open())} };"),
           },
         ],
-      }),
-    );
+      });
+    mf = new Miniflare(await runtime());
+    const configure = async (review, newMode, end) => {
+      await mf.setOptions(await runtime(review, newMode, end));
+    };
     const db = await mf.getD1Database("WORK_DB", "workspace");
     const receipts = await mf.getD1Database("DELIVERY_DB", "rehearsal");
     await schema(db, "workspace/001_workspace.sql");
     await schema(receipts, "delivery/001_pilot.sql");
-    const helper = await mf.getWorker("helper");
-    const control = await mf.getWorker("rehearsal");
+
     const pass = async () => {
+      const helper = await mf.getWorker("helper");
       const response = await helper.fetch("https://private.invalid/");
       if (!response.ok) throw Error("Test owner binding unavailable");
       return response.text();
     };
-    const send = (path, options = {}) => mf.dispatchFetch(origin + path, options);
+    const send = (path, options = {}) => mf.dispatchFetch(target + path, options);
     const call = (path, cookie, data, overrides = {}) => {
       const owner = path === "/api/open";
       const post = data !== undefined;
@@ -157,7 +199,10 @@ export async function workspace({ ai = true, pilotCompany, controlCompany = pilo
         method: post ? "POST" : "GET",
         headers: {
           ...(post
-            ? { "content-type": owner ? "text/plain" : "application/json", origin: owner ? dashboard : origin }
+            ? {
+                "content-type": owner ? "text/plain" : "application/json",
+                origin: owner ? dashboard : target,
+              }
             : {}),
           "sec-fetch-site": owner ? "same-site" : "same-origin",
           ...(cookie ? { cookie } : {}),
@@ -172,6 +217,7 @@ export async function workspace({ ai = true, pilotCompany, controlCompany = pilo
       return response.headers.get("set-cookie").split(";")[0];
     };
     const delivery = async (role, id, action, revision, data) => {
+      const control = await mf.getWorker("rehearsal");
       const res = await control.fetch("https://delivery.internal/delivery/tickets/" + id, {
         method: action ? "POST" : "GET",
         headers: { authorization: "Bearer " + tokens[role], "content-type": "application/json" },
@@ -181,7 +227,27 @@ export async function workspace({ ai = true, pilotCompany, controlCompany = pilo
       if (!res.ok) throw Error("Test check: " + res.status + " " + value.error);
       return value;
     };
-    return { db, receipts, close, pass, send, call, login, delivery, external: () => external };
+    const evidence = async (id) => {
+      const control = await mf.getWorker("rehearsal");
+      const r = await control.fetch("https://delivery.internal/delivery/export/" + id, {
+        headers: { authorization: "Bearer " + tokens.operator },
+      });
+      if (!r.ok) throw Error("Test export was unavailable");
+      return r.json();
+    };
+    return {
+      db,
+      configure,
+      evidence,
+      receipts,
+      close,
+      pass,
+      send,
+      call,
+      login,
+      delivery,
+      external: () => external,
+    };
   } catch (e) {
     await close();
     throw e;

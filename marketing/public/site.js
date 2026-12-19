@@ -16,33 +16,6 @@ if (toggle) {
   });
   toggle.hidden = false;
 }
-const planner = byId('planner');
-if (planner) {
-  const checks = [...planner.querySelectorAll('input[type="checkbox"]')];
-  const alternatives = {
-    monitor: 'For routine uptime, compare a simple monitoring tool first.',
-    mail: 'A test record cannot prove live email delivery or assignment to a sales team.',
-    enough: 'Keep the check you already trust. Consider an outside review only if it leaves a costly question open.',
-  };
-  function update() {
-    const count = checks.filter(el => el.checked).length;
-    const alternative = alternatives[byId('need').value];
-    const ready = count === checks.length && !alternative;
-    const scope = ready ? 'a supervised pilot' : 'the requirements for a front-end review';
-    const draft = alternative
-      ? 'I have a question about the limits of the signup review. This message does not authorize access, test submissions or charges.'
-      : `I would like to discuss ${scope} for an email-only form. ${count} of ${checks.length} prerequisites look possible. Please help us confirm the remaining scope and next steps. This message does not authorize access, test submissions or charges.`;
-    byId('fit').textContent = `${count} of ${checks.length} ready. ` + (alternative || (ready
-      ? 'Discuss a pilot. Written approval is still required.'
-      : 'Start with a discussion only. Delivery stays unknown.'));
-    byId('draft').value = draft;
-    byId('email').href = 'mailto:support@lazynext.com?subject=Supervised%20pilot%20discussion&body=' + encodeURIComponent(draft);
-  }
-  planner.addEventListener('change', update);
-  window.addEventListener('pageshow', update);
-  planner.hidden = false;
-  update();
-}
 const estimate = byId('estimate');
 if (estimate) {
   const inputs = [...estimate.querySelectorAll('input')];

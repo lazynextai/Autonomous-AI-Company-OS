@@ -134,16 +134,26 @@ textarea{font-size:1rem;padding:.9rem;width:100%;border:1px solid var(--faded);b
 #headline{font-size:clamp(2.36rem,4.15vw,3.95rem);line-height:1.09}
 .offer-line{font-size:1rem;max-width:30rem;color:var(--faded)}
 .choice-label{display:block;margin:1.5rem 0 .45rem;font-weight:650}
-#need,.estimate input{box-sizing:border-box;font:inherit;color:inherit;background:var(--paper);padding:.6rem .75rem;
+#need,#forms,.estimate input{box-sizing:border-box;font:inherit;color:inherit;background:var(--paper);padding:.6rem .75rem;
   border:1px solid var(--faded);border-radius:.55rem;width:100%;min-height:44px}
-#need{font-size:1rem}
+#need,#forms{font-size:1rem}
+.planner-layout{align-items:start}
+#planner,#planner fieldset{min-width:0}
+#summary[hidden]{display:none}
+#summary ul{margin:0;padding-left:1.2rem}
+#summary .button{border:0;width:100%}
+#summary h2{font-size:clamp(1.6rem,3vw,2.25rem)}
+.brief-tag{display:flex;gap:.35rem .85rem;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:1rem}
+#plan-code{font:600 1.05rem var(--mono);color:var(--blue)}
+#reset-plan{border:0;background:none;min-height:44px;text-decoration:underline;color:var(--blue)}
+@media print{#reset-plan,.estimate{display:none}}
 .estimate{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(1rem,3vw,2rem)}
 .estimate fieldset{margin-top:0;min-width:0}
 .estimate label{display:grid;grid-template-columns:minmax(0,1fr) minmax(6rem,32%);align-items:center;font-size:1rem}
 .estimate input{font-variant-numeric:tabular-nums}
 #reset-values{color:var(--blue);text-decoration:underline;text-underline-offset:.2em;background:none;border:0;
   min-height:44px;padding:.45rem 0;margin-top:.5rem}
-@media(max-width:25rem){.estimate label{display:block}.estimate input{margin-top:.4rem}#need{font-size:.94rem}}
+@media(max-width:25rem){.estimate label{display:block}.estimate input{margin-top:.4rem}#need,#forms{font-size:.94rem}}
 .tablebox{overflow:auto;border:1px solid var(--line);border-radius:.85rem;margin:2rem 0}
 table{width:100%;border-collapse:collapse;min-width:38rem;font-size:.98rem;text-align:left;font-variant-numeric:tabular-nums}
 caption{text-align:left;padding:1rem;color:var(--faded)}

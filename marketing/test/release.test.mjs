@@ -45,6 +45,15 @@ test('published pages match the source fragments and use local assets', () => {
   assert.doesNotMatch(get("llms.txt"), /real billing|runs itself|autonomous company/i);
   assert.match(get('pricing.html'), /100 per IP and 500 per license/);
   assert.match(get('pilot.html'), /mailto:support@lazynext.com/);
+  assert.doesNotMatch(get('pilot.html').split('<footer')[0], /mailto:|id="draft"|<textarea|type="email"|Open a private job/);
+  for (const page of ['index','docs','pilot','pricing']) {
+    assert.match(get(page+'.html'), /Customer access is closed/);
+    assert.doesNotMatch(get(page+'.html'), /open a job with their code|request a supervised pilot|guests can join|give each code/i);
+  }
+  assert.equal(get('brief.js'),readFileSync(new URL('../../workspace/public/brief.js',import.meta.url),'utf8'));
+  for (const name of ['brief.js','planner.js']) {
+    assert.doesNotMatch(get(name), /fetch\(|XMLHttpRequest|localStorage|sessionStorage|sendBeacon|document.cookie|mailto:/);
+  }
 });
 
 test('the public sample includes a blocker, verified retest and explicit unknown with no private traces', () => {
@@ -169,4 +178,21 @@ test("two identical confirmation panels do not imply the same destination",()=>{
     }
   }
   assert.doesNotMatch(get("routing.json"),/@|https?:|trace|token|localhost/i);
+});
+
+test("planning references have a closed vocabulary and cannot carry arbitrary inputs", async () => {
+  const {readBrief} = await import("../public/brief.js");
+  const outputs = new Set();
+  for (const need of "RMEK") for (const size of "123X") for (let n=0;n<16;n++) {
+    const code = "LN-"+need+size+"-"+n.toString(2).padStart(4,"0");
+    const b = readBrief(code.toLowerCase());
+    assert.equal(b.code,code);
+    assert.ok(b.text.includes("Customer access is closed"));
+    assert.equal(b.title==="Possible fit", need==="R" && size!=="X" && n===15);
+    outputs.add(b.text);
+  }
+  assert.equal(outputs.size,256);
+  for(const value of ["LN-R3-1111?next", "LN-E9-1111", "client@example.invalid", "<script>", null, 1, "LN-R3-1111 x"]) {
+    assert.equal(readBrief(value),null);
+  }
 });

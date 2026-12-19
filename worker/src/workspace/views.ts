@@ -1,3 +1,4 @@
+import { accessMode, guestJob } from "./policy";
 import { lintCopy } from "../copygate";
 import { requireThat } from "../delivery/model";
 import { live, pilotCompany } from "./access";
@@ -10,13 +11,31 @@ import { project, proofFor, spaceById } from "./store";
 
 export async function home(env: WorkspaceEnv, user: Actor & { expires: number }) {
   const db = env.WORK_DB;
-  const account = { role: user.role, expires: user.expires, project: user.project };
+  const dedicated = env.WORKSPACE_MODE === "agency";
+  const mode = accessMode(env);
+  const account = {
+    mode,
+    dedicated,
+    archived: dedicated && mode === "prepare",
+    role: user.role,
+    expires: user.expires,
+    project: user.project,
+  };
   if (user.role !== "owner") return { account };
+  const space = dedicated ? env.PILOT_COMPANY : null;
+  if (dedicated)
+    requireThat(space && /^LN-[a-f0-9]{32}$/.test(space), "Check the dedicated installation.", 503);
   const [spaces, jobs] = await db.batch([
-    db.prepare("SELECT id,name,template,goal,revision FROM work_spaces ORDER BY created,id"),
-    db.prepare(
-      "SELECT id,space,title,stage,kind,updated,due,minutes,cents,revision FROM work_projects ORDER BY updated DESC,id",
-    ),
+    db
+      .prepare(
+        "SELECT id,name,template,goal,revision FROM work_spaces WHERE (? IS NULL OR id=?) ORDER BY created,id",
+      )
+      .bind(space, space),
+    db
+      .prepare(
+        "SELECT id,space,title,stage,kind,updated,due,minutes,cents,revision FROM work_projects WHERE (? IS NULL OR space=?) ORDER BY updated DESC,id",
+      )
+      .bind(space, space),
   ]);
   return {
     account,
@@ -25,6 +44,7 @@ export async function home(env: WorkspaceEnv, user: Actor & { expires: number })
     jobs: jobs.results,
     ai: await meter(env),
     pilotCompany: pilotCompany(env),
+    guestEnd: pilotCompany(env) ? env.PILOT_END : null,
   };
 }
 
@@ -34,6 +54,7 @@ function handover(p: Project, c: Space, proof: ReceiptSummary | null) {
     return null;
   return {
     format: "lazynext-handover/1",
+    ...(p.audience ? { audience: p.audience } : {}),
     company: c.name,
     job: p.id,
     version: v.number,
@@ -60,13 +81,20 @@ function handover(p: Project, c: Space, proof: ReceiptSummary | null) {
         ? "Only the approved preview and synthetic destination were checked. Live email and production remain untested."
         : proof
           ? "Practice form only. No customer website or live email delivery was tested."
-          : "This is a record of a team review. External actions and claims have not been independently verified by Lazynext.",
+          : p.audience
+            ? "Internal practice record. No real customer approval, purchase or release is established."
+            : "This is a record of a team review. External actions and claims have not been independently verified by Lazynext.",
   };
 }
 
-export async function view(env: WorkspaceEnv, user: Actor, id: string, format: "job" | "handover" | "archive") {
+export async function view(
+  env: WorkspaceEnv,
+  user: Actor,
+  id: string,
+  format: "job" | "handover" | "archive",
+) {
   const db = env.WORK_DB,
-    p = await project(db, user, id);
+    p = await project(env, user, id);
   const c = await spaceById(db, p.space);
   const proof = await proofFor(env, p);
   const owner = user.role === "owner";
@@ -83,6 +111,7 @@ export async function view(env: WorkspaceEnv, user: Actor, id: string, format: "
     .first();
   requireThat(stillLive, "Refresh to check the latest job and access.", 409);
 
+  if (user.role !== "owner") guestJob(env, p);
   if (format === "handover") {
     allowed(owner || client);
     requireThat(publicCopy, "Handover is unavailable. Check review and current evidence.", 409);
@@ -102,8 +131,11 @@ export async function view(env: WorkspaceEnv, user: Actor, id: string, format: "
   }
 
   const base = {
+    closed: accessMode(env) === "prepare",
+    archived: env.WORKSPACE_MODE === "agency" && accessMode(env) === "prepare",
     id,
     company: c.name,
+    audience: p.audience ?? (p.brief?.kind === "pilot" ? "agency" : "practice"),
     revision: p.revision,
     stage: p.stage,
     brief: p.brief,
@@ -123,16 +155,24 @@ export async function view(env: WorkspaceEnv, user: Actor, id: string, format: "
       handover: publicCopy,
       requestedChanges: v?.response && !v.response.accepted ? v.response.note : undefined,
     };
-  if (reviewer && !locked(p)) return { id, company: c.name, stage: p.stage, revision: p.revision, waiting: true };
+  if (reviewer && !locked(p))
+    return { id, company: c.name, stage: p.stage, revision: p.revision, waiting: true };
   const internal = {
     ...base,
     version: v?.number ?? 0,
     proof,
     release: p.release,
     digest: locked(p) ? v?.digest : undefined,
-    items: p.plan?.items.map((i) => ({ label: i.label, role: i.role, specialty: i.specialty, result: i.result })),
+    items: p.plan?.items.map((i) => ({
+      label: i.label,
+      role: i.role,
+      specialty: i.specialty,
+      result: i.result,
+    })),
     work: locked(p) ? v?.draft : p.draft,
-    findings: p.draft ? lintCopy([p.draft.text, p.draft.sources, p.draft.limits].join("\n")).slice(0, 15) : [],
+    findings: p.draft
+      ? lintCopy([p.draft.text, p.draft.sources, p.draft.limits].join("\n")).slice(0, 15)
+      : [],
     feedback:
       v?.reopened?.note ??
       (v?.response && !v.response.accepted ? v.response.note : undefined) ??
@@ -163,6 +203,7 @@ export async function view(env: WorkspaceEnv, user: Actor, id: string, format: "
     history: p.history,
     ticket: p.ticket,
     seats: seats.results,
+    participants: p.participants,
     handover: publicCopy,
   };
 }

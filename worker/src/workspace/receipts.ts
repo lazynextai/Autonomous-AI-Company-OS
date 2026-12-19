@@ -8,15 +8,9 @@ import { compatible, currentEvidence, effective, verdict } from "../delivery/mod
 const valid = (s: string) => typeof s === "string" && /^LN-[a-f0-9]{32}$/.test(s);
 
 export type PilotBinding = { company: string; scope: string; planDigest: string };
-export async function summarize(
-  env: DeliveryEnv,
-  project: string,
-  ticket: string,
-  now: number,
-  pilot?: PilotBinding,
-) {
+async function one(env: DeliveryEnv, project: string, ticket: string, now: number, pilot?: PilotBinding) {
   const { scope, db } = config(env);
-  if (!valid(project) || !valid(ticket) || ticket === project) return null;
+  if (!valid(project) || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$/.test(ticket) || ticket === project) return null;
   if (
     pilot
       ? scope.mode !== "pilot" ||
@@ -45,7 +39,8 @@ export async function summarize(
     return null;
   const status = effective(t, now);
   if (status === "expired" || status === "revoked") return null;
-  const checks = run?.probes.map((p) => ({ width: p.width, result: verdict(p, run.release) })) ?? [];
+  const checks: { width: number; result: string; form?: number }[] =
+    run?.probes.map((p) => ({ width: p.width, result: verdict(p, run.release) })) ?? [];
   const passed = Boolean(
     run &&
       status === "accepted" &&
@@ -56,7 +51,9 @@ export async function summarize(
       run.reportedAt &&
       run.observedAt >= run.reportedAt &&
       (!pilot ||
-        (review.visualReview &&
+        (t.costRun === run.id &&
+          t.costs.recordedRuns === t.attempts &&
+          review.visualReview &&
           run.readiness?.isolation &&
           run.readiness?.clearance &&
           run.readiness?.cleanup &&
@@ -76,4 +73,99 @@ export async function summarize(
     passed,
   };
 }
+// The full, independently checked set is installed privately after the offline
+// review. No workspace role or request can choose the list of required forms.
+type Pins = {
+  format: string;
+  project: string;
+  planDigest: string;
+  release: string;
+  asOf: number;
+  validUntil: number;
+  required: number;
+  heads: [string, string][];
+};
+export async function summarize(
+  env: DeliveryEnv,
+  project: string,
+  ticket: string,
+  now: number,
+  pilot?: PilotBinding,
+  review?: string,
+) {
+  if (!valid(ticket)) return null;
+  const primary = await one(env, project, ticket, now, pilot);
+  if (!pilot || !primary || !primary.passed) return primary;
+  const hold = { ...primary, passed: false };
+  if (!review || review.length > 2048) return hold;
+  const pins: Pins = JSON.parse(review);
+  if (
+    pins.format !== "workspace-review/1" ||
+    pins.project !== project ||
+    pins.planDigest !== pilot.planDigest ||
+    pins.release !== primary.release ||
+    !Number.isSafeInteger(pins.asOf) ||
+    !Number.isSafeInteger(pins.validUntil) ||
+    pins.asOf > now ||
+    now >= pins.validUntil ||
+    pins.validUntil - pins.asOf > 86400000 ||
+    !Array.isArray(pins.heads) ||
+    pins.required !== pins.heads.length ||
+    pins.heads.length < 1 ||
+    pins.heads.length > 3 ||
+    pins.heads.some(
+      (pair) =>
+        !Array.isArray(pair) ||
+        pair.length !== 2 ||
+        typeof pair[0] !== "string" ||
+        typeof pair[1] !== "string" ||
+        !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$/.test(pair[0]) ||
+        !/^[a-f0-9]{64}$/.test(pair[1]),
+    ) ||
+    pins.heads[0][0] !== ticket ||
+    new Set([project, ...pins.heads.map(([id]) => id)].map((id) => id.toLowerCase())).size !==
+      pins.heads.length + 1
+  )
+    return hold;
+  const all = [primary];
+  for (const [id] of pins.heads.slice(1)) {
+    const extra = await one(env, project, id, now, pilot);
+    if (!extra?.passed || extra.release !== primary.release) return hold;
+    all.push(extra);
+  }
+  if (all.some((item, index) => item.digest !== pins.heads[index][1] || item.expires < pins.validUntil))
+    return hold;
+  // Check every head together again, after validating the individual chains.
+  const { db, scope } = config(env);
+  const current = await db.batch<{ digest: string; at_ms: number }>(
+    pins.heads.map(([id]) =>
+      db
+        .prepare(
+          "SELECT digest,at_ms FROM delivery_events WHERE space=? AND ticket=? ORDER BY revision DESC LIMIT 1",
+        )
+        .bind(scope.space, id),
+    ),
+  );
+  if (
+    current.some(
+      (item, i) =>
+        item.results?.[0]?.digest !== pins.heads[i][1] || Number(item.results[0].at_ms) > pins.asOf,
+    ) ||
+    Date.now() >= pins.validUntil
+  )
+    return hold;
+  const value = new TextEncoder().encode(
+    JSON.stringify([pilot.planDigest, pins.release, pins.heads, pins.validUntil]),
+  );
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", value)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+  return {
+    ...primary,
+    digest,
+    expires: pins.validUntil,
+    checks: all.flatMap((p, i) => p.checks.map((c) => ({ ...c, form: i + 1 }))),
+  };
+}
+
 export type ReceiptSummary = NonNullable<Awaited<ReturnType<typeof summarize>>>;

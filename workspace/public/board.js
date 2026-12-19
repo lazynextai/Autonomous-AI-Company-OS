@@ -22,7 +22,7 @@ import {
 } from "./ui.js";
 
 const dashboard = "https://dashboard.lazynext.com/workspace";
-export const login = () => h`<main class="welcome" id="main">
+export const login = (mode = "prepare") => h`<main class="welcome" id="main">
   <div class="welcome-story">${brand}
     <div><div class="eyebrow">Private workspace</div>
       <h1 tabindex="-1">From the first request to the final handover.</h1>
@@ -34,13 +34,19 @@ export const login = () => h`<main class="welcome" id="main">
   </div>
   <div class="entry"><div class="stack">
     <span class="token">${icon("lock")}</span>
-    <div><h2>Open your job</h2><p>Customers, workers and reviewers can join with a private code from the owner.</p></div>
+    ${
+      mode === "prepare"
+        ? h`<div><h2>Customer access is closed</h2>
+       <p>The owner can prepare for a review. To explore the process, try the planner with no sign-in or personal details.</p></div>
+       <a class="btn primary wide" href="https://lazynext.com/pilot">Check pilot fit ${icon("arrow")}</a>`
+        : h`<div><h2>Open your job</h2><p>Customers, workers and reviewers can join with a private code from the owner.</p></div>
     <form data-form="join" class="stack">
       <label>One-time access code<input type="password" name="code" autocomplete="off" autocapitalize="off"
         required minlength="64" maxlength="64" spellcheck="false" placeholder="Paste your code"></label>
       ${submit("Open job", "primary wide", "arrow")}
     </form>
-    <p class="hint">The code works once within 24 hours. If you’ve signed out or your session ended, ask the owner for a new code.</p>
+    <p class="hint">The code works once within ${mode === "agency" ? "15 minutes or until the agreed end time, whichever comes first" : "24 hours"}. If you’ve signed out or your session ended, ask the owner for a new code.</p>`
+    }
     <div class="division">Company owner</div>
     <a href="${dashboard}" class="btn secondary wide">Open from the dashboard ${icon("arrow")}</a>
     <a href="https://lazynext.com/privacy" class="privacy">How we handle information</a>
@@ -49,7 +55,11 @@ export const login = () => h`<main class="welcome" id="main">
 
 export const groups = {
   all: { title: "All jobs", icon: "grid", match: () => true },
-  requests: { title: "Requests", icon: "tray", match: (j) => ["inbox", "planning", "clarify"].includes(j.stage) },
+  requests: {
+    title: "Requests",
+    icon: "tray",
+    match: (j) => ["inbox", "planning", "clarify"].includes(j.stage),
+  },
   work: { title: "In progress", icon: "case", match: (j) => j.stage === "work" },
   review: { title: "Review", icon: "shield", match: (j) => ["review", "approved"].includes(j.stage) },
   handover: { title: "Handovers", icon: "hand", match: (j) => ["shared", "accepted"].includes(j.stage) },
@@ -69,8 +79,9 @@ const ownerNav = (state, company) => h`${
       )
     }
     <div class="nav-rule"></div>
+    ${!state.data.account.dedicated && state.data.account.mode === "prepare" && h`<button type="button" data-do="first-agency" aria-current="${state.page === "first-agency" ? "page" : "false"}">${icon("flag")}First agency</button>`}
     ${company && h`<button type="button" data-do="settings" aria-current="${state.page === "settings" ? "page" : "false"}">${icon("settings")}Company settings</button>`}
-    ${button("create-company", "Add company", "plus")}
+    ${!state.data.account.dedicated && button("create-company", "Add company", "plus")}
     <a href="https://dashboard.lazynext.com/">${icon("back")}Owner dashboard</a>
   </nav>`;
 export function shell(state, content) {
@@ -97,10 +108,28 @@ export function shell(state, content) {
       </div>
     </aside>
     <div class="canvas"><header class="topline">
-      <span>${icon("lock")} Private workspace</span>
+      <span>${icon("lock")} ${account.mode === "prepare" ? "Owner only" : "Private workspace"}</span>
       <div>${button("help", "Help")}${button("refresh", "Refresh", "refresh")}</div>
     </header>
-    <main id="main" tabindex="-1">${content}</main>
+    <main id="main" tabindex="-1">
+      ${
+        owner &&
+        !account.dedicated &&
+        account.mode === "prepare" &&
+        state.page !== "first-agency" &&
+        h`<div class="closed-strip">
+      <div><strong>Practice only · Customer access is closed</strong>
+      <p>Use invented details. Keep agency names, contact details and private links out.</p></div>
+      ${button("first-agency", "Prepare for an agency", "flag", "secondary")}</div>`
+      }
+      ${
+        owner &&
+        account.archived &&
+        h`<div class="closed-strip"><div><strong>Guest access is closed</strong>
+      <p>New work and invitations are unavailable. You can still inspect the history, remove access or stop a job.</p></div></div>`
+      }
+      ${owner && account.mode === "agency" && h`<div class="closed-strip"><div><strong>Separate agency workspace</strong><p>Guest access ends ${time(state.data.guestEnd)}. Verify each role before giving access.</p></div></div>`}
+      ${content}</main>
     <footer>${icon("clock")} Session ends ${time(account.expires)} · Times on this device</footer>
     </div>
   </div>`;
@@ -135,11 +164,14 @@ export function settings(state) {
   const jobs = state.data.jobs.filter((j) => j.space === c.id);
   return h`${heading("Company settings", c.name, starterNames[c.template], button("home", "Back to jobs", "back", "secondary"))}
   <div class="two-columns"><div class="stack">
-    <form class="panel stack" data-form="settings"><h2>Company details</h2>
+    ${
+      !state.data.account.archived &&
+      h`<form class="panel stack" data-form="settings"><h2>Company details</h2>
       ${input("name", "Company or team name", c.name, 70, 2)}
       ${area("goal", "Team goal", c.goal, 400, 8)}
       ${submit("Save company details")}
-    </form>
+    </form>`
+    }
     <details class="panel"><summary>Team responsibilities · ${profile.roles.length}</summary>
       <p>These roles guide planning. A task belongs to the owner or the worker with a private code.</p>
       <dl>${profile.roles.map((r) => h`<dt>${r.title}</dt><dd>${r.mission}</dd>`)}</dl>
@@ -154,7 +186,7 @@ export function settings(state) {
       <p>Only the owner can send text to Cloudflare AI. The assistant cannot send messages, change a job or make a decision.</p>
     </section>
     <section class="panel stack"><h2>Access and storage</h2>
-      <p>Manage invitations inside each job. Stopping a job closes all guest access. Removing a company requires an empty job list.</p>
+      <p>${state.data.account.mode === "prepare" ? "Invitations and guest access are closed. You can still remove old access inside each job." : "Manage invitations inside each job. Stopping a job closes all guest access."} Removing a company requires an empty job list.</p>
       ${button("logout-all", "Sign out all owner sessions", "exit", "secondary")}
       ${!jobs.length && button("remove-company", "Remove this empty company", "", "danger")}
     </section>
@@ -162,20 +194,27 @@ export function settings(state) {
 }
 
 export const requestFields = (b = {}, pilot = false) => h`${input("title", "Job title", b.title, 110, 3)}
-  ${select("kind", "What do you need?", pilot ? kinds : Object.fromEntries(Object.entries(kinds).filter(([k]) => k !== "pilot")), b.kind || "document")}
-  <p class="hint">Signup form practice uses one invented newsletter form on a private preview. It cannot check a customer’s live website.</p>
+  ${select("kind", "What do you need?", pilot ? { pilot: kinds.pilot } : Object.fromEntries(Object.entries(kinds).filter(([k]) => k !== "pilot")), pilot ? "pilot" : b.kind || "document")}
+  <p class="hint">${pilot ? "Describe only the authorized private preview. Keep names, links and real addresses out." : "Signup form practice uses one invented newsletter form on a private preview. It cannot check a customer’s live website."}</p>
   ${area("request", "What should change?", b.request, 1500, 12, 4)}
   ${area("success", "How will you know it worked?", b.success, 700, 8)}
   ${privacy}`;
 
 export const intake = (
   state,
-) => h`${heading("New request", "Start a job", "Enter the details or let the customer describe the work.", button("home", "Back", "back", "secondary"))}
+) => h`${heading("New request", "Start a job", state.data.account.mode === "prepare" ? "Save an internal example. Customer invitations and external review are closed." : "Enter the details or let the customer describe the work.", button("home", "Back", "back", "secondary"))}
   <div class="two-columns">
     <form class="stack panel" data-form="new">${requestFields({}, state.space === state.data.pilotCompany)}${submit("Save request", "primary", "arrow")}</form>
-    <section class="panel stack"><span class="token">${icon("tray")}</span><h2>Ask the customer</h2>
+    ${
+      state.data.account.mode === "prepare"
+        ? h`<section class="panel stack">
+    <span class="token">${icon("tray")}</span><h2>Try a practice brief</h2>
+    <p>Start with an invented agency and a signup form repair. Nothing is saved until you choose Save request.</p>
+    ${button("sample-request", "Fill in example", "sheet", "secondary")}</section>`
+        : h`<section class="panel stack"><span class="token">${icon("tray")}</span><h2>Ask the customer</h2>
       <p>Open a blank job and create a private customer code. You decide how to give it to them. Lazynext sends nothing.</p>
-      ${button("blank", "Open a blank job", "plus", "secondary")}</section>
+      ${button("blank", "Open a blank job", "plus", "secondary")}</section>`
+    }
   </div>`;
 
 export const nextStep = {
@@ -194,16 +233,19 @@ export const rows = (state, query = "") => {
     (j) =>
       j.space === state.space &&
       groups[state.filter].match(j) &&
-      [j.title, kinds[j.kind], stages[j.stage], j.id].join(" ").toLowerCase().includes(query.trim().toLowerCase()),
+      [j.title, kinds[j.kind], stages[j.stage], j.id]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
   );
   if (!found.length)
     return h`<div class="empty">${icon("tray")}<h2>${query ? "No matching jobs" : "No jobs in this view"}</h2>
     <p>${query ? "Try a different title or reference." : "New requests and work will appear here as they move through each step."}</p>
-    ${button("new", "New request", "plus", "secondary")}</div>`;
+    ${!state.data.account.archived && button("new", "New request", "plus", "secondary")}</div>`;
   return h`<ul class="jobs">${found.map(
     (j) => h`<li><button type="button" data-do="job" data-value="${j.id}" class="row">
     <span class="job-title"><span class="job-icon">${icon({ document: "sheet", support: "tray", change: "case", signup: "shield", pilot: "shield" }[j.kind] || "tray")}</span>
-      <span><strong>${j.title}</strong><small>${kinds[j.kind] || "Customer intake"}</small></span></span>
+      <span><strong>${j.title}</strong><small>${state.data.account.mode === "prepare" && j.kind !== "signup" ? "Practice · " : ""}${kinds[j.kind] || "Customer intake"}</small></span></span>
     <span>${status(j.stage)}<small>${
       ["signup", "pilot"].includes(j.kind) && ["review", "approved", "shared", "accepted"].includes(j.stage)
         ? "Open to recheck the evidence"
@@ -216,8 +258,10 @@ export const rows = (state, query = "") => {
 export function board(state) {
   const c = state.data.spaces.find((item) => item.id === state.space);
   const jobs = state.data.jobs.filter((j) => j.space === c.id);
-  const overdue = jobs.filter((j) => j.due && j.due < today() && !["accepted", "cancelled"].includes(j.stage));
-  return h`${heading(c.name, "Work overview", c.goal, button("new", "New request", "plus", "primary"))}
+  const overdue = jobs.filter(
+    (j) => j.due && j.due < today() && !["accepted", "cancelled"].includes(j.stage),
+  );
+  return h`${heading(c.name, "Work overview", c.goal, !state.data.account.archived && button("new", "New request", "plus", "primary"))}
     <div class="metrics">${["requests", "work", "review", "handover"].map(
       (key) => h`<button type="button" data-do="group"
       data-value="${key}" aria-pressed="${state.filter === key}"><span>${icon(groups[key].icon)}${groups[key].title}</span>
@@ -231,9 +275,11 @@ export function board(state) {
         <label class="search">${icon("search")}<span class="sr">Search jobs</span><input type="search" id="search" placeholder="Search jobs"></label></div></div>
       <div id="rows">${rows(state)}</div>
     </section>`
-        : h`<section class="panel start stack"><span class="token">${icon("tray")}</span>
+        : state.data.account.archived
+          ? callout("No jobs", "The separate review is closed.")
+          : h`<section class="panel start stack"><span class="token">${icon("tray")}</span>
       <h2>Bring in your first request</h2>
-      <p>Start with a brief or invite someone to fill it in. Agree the tasks, record the work and let a separate reviewer check the result before handover.</p>
+      <p>${state.data.account.mode === "prepare" ? "Start with the practice example. You can plan the work and save drafts while access stays closed." : "Start with a brief or invite someone to fill it in. Agree the tasks, record the work and let a separate reviewer check the result before handover."}</p>
       <div class="actions">${button("new", "Start a job", "arrow", "primary")}${button("help", "How access works", "", "secondary")}</div>
     </section>`
     }`;

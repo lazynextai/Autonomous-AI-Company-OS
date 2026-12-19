@@ -3,22 +3,23 @@
 import { useRef, useState } from "react";
 import { ArrowRight, ClipboardList, ShieldCheck, SendToBack } from "lucide-react";
 import { Card, PageHeader } from "@/components/ui";
+import { agencyOrigin, practice } from "@/lib/workspace";
 
-const workspace = "https://workspace.lazynext.com";
+const dedicated = agencyOrigin(process.env.NEXT_PUBLIC_AGENCY_HOST);
 const steps = [
   {
-    title: "Start a request",
-    text: "Describe a job or create a private code for a customer. Codes are never emailed automatically.",
+    title: "Finish the privacy review",
+    text: "Confirm that required reporting is complete and decide what can be stored. Keep private records separate.",
     Icon: ClipboardList,
   },
   {
-    title: "Plan and review",
-    text: "Set the limit, assign tasks and collect evidence. A separate reviewer checks a specific version.",
+    title: "Get written permission",
+    text: "Agree which private form to check, when to stop and when to erase test records. Do not enter a customer’s details here.",
     Icon: ShieldCheck,
   },
   {
-    title: "Hand over the work",
-    text: "Share the reviewed version inside the job. The customer can accept it or ask for changes.",
+    title: "Check before handover",
+    text: "Use a separate test list and an independent reviewer. Hold the handover if any result is missing or has changed.",
     Icon: SendToBack,
   },
 ];
@@ -28,7 +29,10 @@ export default function WorkspacePage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
-  async function open() {
+  async function open(view: "practice" | "prepare" | "agency") {
+    const agency = view === "agency";
+    const target = agency ? dedicated : practice;
+    if (!target) return;
     if (busy.current) return;
     busy.current = true;
     setPending(true);
@@ -38,16 +42,16 @@ export default function WorkspacePage() {
         method: "POST",
         cache: "no-store",
         redirect: "error",
-        headers: { "x-workspace-action": "open" },
+        headers: { "x-workspace-action": agency ? "open-agency" : "open" },
       });
       if (pass.status === 401) {
-        setError("Only the company owner can open this area. Guests can use the link below.");
+        setError("Only the company owner can open this area.");
         return;
       }
       if (!pass.ok) throw Error();
       const { code } = await pass.json();
       if (!/^[a-f0-9]{64}$/.test(code)) throw Error();
-      const session = await fetch(workspace + "/api/open", {
+      const session = await fetch(target + "/api/open", {
         method: "POST",
         cache: "no-store",
         credentials: "include",
@@ -56,7 +60,7 @@ export default function WorkspacePage() {
         body: JSON.stringify({ code }),
       });
       if (!session.ok || !(await session.json()).ok) throw Error();
-      window.location.assign(workspace + "/");
+      window.location.assign(target + (view === "prepare" ? "/#first-agency" : "/"));
     } catch {
       setError("We couldn’t open the workspace. Check your owner sign-in and try again in a minute.");
     } finally {
@@ -69,30 +73,49 @@ export default function WorkspacePage() {
     <div className="max-w-5xl mx-auto space-y-6 text-fg">
       <PageHeader
         title="Client workspace"
-        subtitle="One place to manage a request from the first brief to a customer decision."
+        subtitle="Prepare for your first agency and keep practice work separate."
       />
       <Card className="space-y-5">
-        <h2 className="text-lg font-semibold">Open as the company owner</h2>
+        <h2 className="text-lg font-semibold">Customer access is closed in the practice workspace</h2>
         <p className="text-sm opacity-85">
-          This opens a separate eight-hour session for your jobs. Sign out there when you finish, even if you also
-          sign out here.
+          Only you can open it. Use the checklist to plan a review without inviting anyone. Your choices stay
+          on this device. Sign out of the workspace separately when you finish.
         </p>
-        <button
-          className="inline-flex items-center gap-2 rounded-lg bg-[#075cd6] text-white font-semibold py-3 px-5 disabled:opacity-60"
-          disabled={pending}
-          onClick={open}
-        >
-          {pending ? "Opening…" : "Open workspace"} <ArrowRight size={17} />
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <button
+            className="inline-flex items-center gap-2 rounded-lg bg-[#075cd6] text-white font-semibold py-3 px-5 disabled:opacity-60"
+            disabled={pending}
+            onClick={() => open("prepare")}
+          >
+            {pending ? "Opening…" : "Prepare for first agency"} <ArrowRight aria-hidden="true" size={17} />
+          </button>
+          <button
+            type="button"
+            onClick={() => open("practice")}
+            disabled={pending}
+            className="rounded-lg border border-current font-semibold py-3 px-5 disabled:opacity-60"
+          >
+            Open workspace
+          </button>
+          {dedicated && (
+            <button
+              type="button"
+              onClick={() => open("agency")}
+              disabled={pending}
+              className="rounded-lg border border-current font-semibold py-3 px-5 disabled:opacity-60"
+            >
+              Open separate agency workspace
+            </button>
+          )}
+        </div>
         {error && (
           <p role="alert" className="text-sm font-medium">
             {error}
           </p>
         )}
         <p className="text-sm">
-          Have a one-time guest code?{" "}
-          <a className="text-accentSoft underline" href={workspace + "/"}>
-            Open a single job
+          <a className="text-accentSoft underline" href="https://lazynext.com/pilot">
+            Preview the public planning checklist
           </a>
         </p>
       </Card>
