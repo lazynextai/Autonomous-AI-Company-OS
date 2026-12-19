@@ -89,7 +89,7 @@ export async function apply(
   const row = await current(db, scope.space, id, now);
   requireThat(revision === (row?.revision ?? 0), "Ticket changed. Reload and review the latest evidence.", 409);
   requireThat(revision < 500 || action === "revoke", "Review limit reached. Start a new ticket.", 409);
-  if (action === "accept" || action === "claim") await history(db, scope.space, id, now);
+  if (action === "accept" || action === "claim" || action === "authorize") await history(db, scope.space, id, now);
   const t = transition(row ? snapshot(row) : null, scope, action, data, now);
   if (action === "browser" || action === "accept") {
     // Check the runner's own account of the control against the approved
@@ -105,7 +105,7 @@ export async function apply(
   }
   if (action === "authorize") {
     const old = await db.prepare(
-      "SELECT 1 FROM delivery_events WHERE space=? AND ticket=? AND action='authorize' AND json_extract(snapshot,'$.run.permission')=? LIMIT 1",
+      "SELECT 1 FROM delivery_events WHERE space=? AND ticket=? AND action='authorize' AND json_extract(snapshot,'$.run.permission')=? COLLATE NOCASE LIMIT 1",
     ).bind(scope.space, id, t.run!.permission).first();
     requireThat(!old, "Each release review requires a new permission reference.", 409);
   }

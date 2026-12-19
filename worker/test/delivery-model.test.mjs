@@ -62,6 +62,14 @@ test("old evidence cannot qualify and pilot sign-off requires a separate visual 
   assert.equal(transition(ticket, company, "reject", decision, start + 9500).status, "blocked");
   const signed = transition(ticket, company, "accept", { ...decision, visualReview: true }, start + 9500);
   assert.equal(signed.review.visualReview, true);
+  assert.throws(() => transition(ticket, company, "accept", { ...decision,
+    reference: approval.permission.toUpperCase(), visualReview: true }, start + 9500), /independent/);
+  const costed = transition(signed, company, "cost", { run, humanMinutes: 5, directCents: 0 }, start + 10000);
+  const ready = { ...costed, spec: { ...costed.spec, maxRuns: 2 } };
+  const again = { ...approval, readiness, permission: "go-again" };
+  assert.throws(() => transition(ready, company, "authorize", again, start + 11000), /changed release/);
+  assert.throws(() => transition(ready, company, "authorize", { ...again, release: "r2", permission: "GO" }, start + 11000), /new authorization/);
+  assert.equal(transition(ready, company, "authorize", { ...again, release: "r2" }, start + 11000).status, "authorized");
   const legacy = structuredClone(ticket);
   legacy.run.tool.runner = "1.1.0";
   assert.equal(effective(legacy, start + 9500), "unknown");

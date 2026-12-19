@@ -12,6 +12,7 @@ from . import DISPLAY_WIDTHS, RUNNER_VERSION, STABLE_MS, WIDTHS
 from .intake import compile_issue, digest, from_markdown, now_ms, read_json
 from .report import STYLE, esc, human, private_file, stamp, verify
 from .transport import Client, Stopped, token
+from .work import work_record
 
 LIMIT = 4194304
 
@@ -111,6 +112,7 @@ def assess(
                 "The scope or acceptance criteria changed for one of the checks."
             )
         row.update(revision=len(entries), head=heads[issue], reason=last["reason"])
+        row["workRecord"] = work_record(entries, pinned=True)
         run = last.get("run", {})
         oldest = min(oldest, last["retainUntil"])
         if now >= last["retainUntil"]:
@@ -188,9 +190,9 @@ def assess(
             row.update(reason="current_display_review_required")
             continue
         ref = last["review"]["reference"]
-        if ref in reviews:
+        if ref.casefold() in reviews:
             raise Stopped("Use a separate review decision for each check.")
-        reviews.add(ref)
+        reviews.add(ref.casefold())
         row.update(
             state="accepted",
             reason="signed_off",

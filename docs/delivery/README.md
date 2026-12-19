@@ -145,10 +145,14 @@ python -m verification decide check-41 accept --visual-review --run "$REVIEWED_R
 ```sh
 python -m verification export check-41 --audit .delivery/private.json \
   --report .delivery/handover.html --head "$CURRENT_TRUSTED_HEAD"
-python -m verification verify .delivery/private.json --head "$CURRENT_TRUSTED_HEAD"
+python -m verification verify .delivery/private.json --head "$CURRENT_TRUSTED_HEAD" --work
 ```
 
 Share only an approved, reviewed copy of the report. The private export contains references, test traces and the complete history. The report omits raw traces and credentials, but can still identify the preview and reviewer code. The hash chain detects changed, reordered and missing events relative to an independently saved digest. It cannot authenticate a database administrator who rewrites the whole chain and the reference together.
+
+The private work record links the task and permission to a particular release, destination count, reviewer decision and total observed costs, including failed attempts. A positive record requires the supplied audit reference, current runner, matching evidence, complete costs and acceptance. Use the full release assessment for a decision. A passing record describes only the preview. It cannot start another action or establish a payment, sale, conversion or production result.
+
+Permission references are compared without regard to capitalization. A settled pilot requires a changed release for another attempt. For interruptions, reconcile the original reservation and inspect any receipts before considering further work. A closed or ambiguous action never grants another submission.
 
 ### Optional decision page for the reviewer
 

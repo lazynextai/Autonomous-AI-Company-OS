@@ -13,6 +13,7 @@ from pathlib import Path
 from . import DISPLAY_WIDTHS, PROTOCOL, RUNNER_VERSION, STABLE_MS, WIDTHS
 from .intake import identifier
 from .transport import Client, Stopped, checksum, code
+from .work import verify_work, work_record
 
 ORDER = (
     "space",
@@ -124,7 +125,7 @@ def verify_positive(t: dict) -> None:
         if not (
             d["accepted"] is True
             and d["reference"]
-            and d["reference"] != run["permission"]
+            and d["reference"].casefold() != run["permission"].casefold()
             and run["observedAt"] <= d["at"] < run["expiresAt"]
             and t["lastAccepted"]
             == {"release": run["release"], "at": d["at"], "reference": d["reference"]}
@@ -189,6 +190,7 @@ def verify(document: dict, trusted_head: str | None = None) -> list[dict]:
             previous, trusted_head
         ):
             raise ValueError
+        verify_work(document["events"], entries)
         return entries
     except (
         KeyError,
@@ -280,6 +282,8 @@ def browser_summary(b: dict) -> str:
 def handover(document: dict, trusted_head: str | None = None) -> str:
     entries = verify(document, trusted_head)
     last = entries[-1]
+    work = work_record(entries, pinned=trusted_head is not None)
+    costs = work["recordedEffort"]
     spec = last["spec"]
     synthetic = spec["mode"] == "fixture"
     when = document["exportedAt"]
@@ -362,6 +366,11 @@ See “{esc(spec["confirmation"])}” and one new record in the agreed test dest
 <p>Designated reviewer <b>{esc(spec["reviewer"])}</b> · Latest decision reference <b>{esc(reference)}</b> ·
 Draft repair <b>{esc(repair.get("reference", "None"))}</b></p></section>
 {"".join(blocks) or "<p>No submitted check yet.</p>"}
+<section><h2>Work recorded</h2><p>{costs["recordedRuns"]} of {last["attempts"]} attempts have a cost record.
+The operator recorded {costs["humanMinutes"]} minutes and ${costs["directCents"]/100:.2f} in direct expenses.
+{"Costs are still incomplete." if not work["allAttemptsCosted"] else ""}</p>
+<p>{"The copy matches the supplied reference." if trusted_head is not None else "An independent copy of the reference has yet to be checked."}
+Any effect on sales remains unmeasured. This report authorizes no repeat action.</p></section>
 <section><h2>What still needs review</h2><p>Confirm the change with the release owner. Check related journeys, assistive technology,
 messages and any processing after the observation window. A receipt hash identifies the observed set of test records.
 This check covers one path, one browser engine and keyboard submissions at 390 and 1280 px. Additional display samples

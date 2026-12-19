@@ -250,3 +250,29 @@ test("a replaced or lost receipt reopens the review, even if the count is unchan
     await send("reviewer", cmd("accept", 9, { run, reviewer: proposal.reviewer, reference: "signed-2" }), 409);
   }
 });
+
+test("an earlier permit cannot be recycled by changing case after an intervening review", async t => {
+  const p = await create(t);
+  const { send } = await approved(p, "perms", { maxRuns: 3 });
+  let revision = 2;
+  for (const n of [1, 2]) {
+    const { run, release } = await read(p.request("browser", "jobs/perms"));
+    const { probes } = await send("browser", cmd("claim", revision++, { run }));
+    await send("browser", cmd("browser", revision++, {
+      run, tool: { runner: "1.2.0", browser: "Chromium-151.0" },
+      probes: probes.map(probe => ({ ...probe, release, signal: "missing_field",
+        labelIndex: null, fingerprint: null, elapsedMs: 1 })),
+    }));
+    await pause(1050);
+    await send("receiver", cmd("receipts", revision++, { run, probes: probes.map((probe, i) => ({
+      ...probe, available: true, matches: 0, other: 0, digest: String(i+1).repeat(64),
+    })) }));
+    await send("operator", cmd("cost", revision++, { run, humanMinutes: 5, directCents: 0 }));
+    if (n === 1) await send("operator", cmd("authorize", revision++,
+      { ...approval, permission: "permit-2", release: "build-102" }));
+  }
+  for (const permission of ["permit-1", "PERMIT-1", "PERMIT-2"]) {
+    await send("operator", cmd("authorize", revision, { ...approval, permission, release: "build-103" }), 409);
+  }
+  await send("operator", cmd("authorize", revision, { ...approval, permission: "permit-3", release: "build-103" }));
+});

@@ -386,7 +386,11 @@ export function transition(
     const permission = code(data.permission, "Approval reference");
     requireThat(scope.mode === "pilot" || data.readiness === undefined, "No client records in a rehearsal.");
     const checked = scope.mode === "pilot" ? readiness(data.readiness, scope.reviewer) : undefined;
-    requireThat(!run || run.permission !== permission, "A new authorization reference is required.", 409);
+    requireThat(!run || run.permission.toLowerCase() !== permission.toLowerCase(), "A new authorization reference is required.", 409);
+    if (run && scope.mode === "pilot" && run.release === release && run.startedAt) {
+      requireThat(!["accepted", "blocked", "reopened"].includes(status),
+        "Review the existing evidence. A settled result requires a changed release.", 409);
+    }
     t.run = {
       id: random(), release, permission, authorizedAt: now,
       ...(checked ? { readiness: checked } : {}),
@@ -463,7 +467,7 @@ export function transition(
     requireThat(status === "verified" && run.id === data.run && data.reviewer === t.spec.reviewer,
       "A current verified run and the designated reviewer are required.", 409);
     const reference = code(data.reference, "Review reference");
-    requireThat(reference !== run.permission, "Provide independent review evidence.");
+    requireThat(reference.toLowerCase() !== run.permission.toLowerCase(), "Provide independent review evidence.");
     const accepted = action === "accept";
     if (accepted) {
       requireThat(currentEvidence(run), "A fresh display and reply check is required.", 409);

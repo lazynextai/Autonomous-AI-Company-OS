@@ -1,0 +1,184 @@
+"""Link a supervised job to its approved release, attempts, costs and observed outcome.
+
+Pure read-only projection of the existing event log. Nothing here grants access,
+changes task status or substitutes for checking the separately held reference.
+"""
+
+from __future__ import annotations
+
+from . import RUNNER_VERSION, WIDTHS
+
+
+def _require(condition):
+    if not condition:
+        raise ValueError("The work history is inconsistent.")
+
+
+def verify_work(events, entries):
+    """Check who was allowed to change each fact, even in a re-hashed copy."""
+    permissions, runs, reserved, seen_costs = set(), set(), set(), set()
+    previous = {}
+    count = 0
+    zero = {"humanMinutes": 0, "directCents": 0, "recordedRuns": 0}
+    for e, t in zip(events, entries, strict=True):
+        action, at = e["action"], e["at_ms"]
+        prior, run = previous.get("run", {}), t.get("run", {})
+        old, costs = previous.get("costs", zero), t["costs"]
+        _require(t["createdAt"] == entries[0]["createdAt"] == events[0]["at_ms"])
+        _require(
+            t["retainUntil"] == entries[0]["retainUntil"] and at < t["retainUntil"]
+        )
+        _require(previous.get("status") != "revoked")
+        _require(
+            set(costs) == set(zero)
+            and all(type(v) is int and v >= 0 for v in costs.values())
+        )
+        if action == "authorize":
+            permit = run["permission"].casefold()
+            _require(permit and permit not in permissions and run["id"] not in runs)
+            _require(run["authorizedAt"] == at < run["expiresAt"] <= t["retainUntil"])
+            _require(not run["probes"] and not run.get("startedAt"))
+            _require(t["status"] == "authorized" and not t.get("review"))
+            _require(not prior.get("startedAt") or prior["id"] in seen_costs)
+            permissions.add(permit)
+            runs.add(run["id"])
+        elif action == "propose":
+            _require(not run and t["status"] == "proposed" and not t.get("review"))
+        else:
+            _require(
+                run == prior
+                or (
+                    prior
+                    and all(
+                        run.get(k) == prior.get(k)
+                        for k in (
+                            "id",
+                            "release",
+                            "permission",
+                            "authorizedAt",
+                            "expiresAt",
+                            "readiness",
+                        )
+                    )
+                )
+            )
+            if action != "claim":
+                _require(prior.get("startedAt") == run.get("startedAt"))
+                _require(len(prior.get("probes", [])) == len(run.get("probes", [])))
+                arms = 0
+                for before, after in zip(
+                    prior.get("probes", []), run.get("probes", []), strict=True
+                ):
+                    _require(
+                        before["trace"] == after["trace"]
+                        and before["width"] == after["width"]
+                    )
+                    if before.get("armedAt") != after.get("armedAt"):
+                        _require(
+                            action == "arm"
+                            and "armedAt" not in before
+                            and after["armedAt"] == at
+                        )
+                        arms += 1
+                    if action != "browser":
+                        _require(before.get("browser") == after.get("browser"))
+                    if action != "receipts":
+                        _require(before.get("receipt") == after.get("receipt"))
+                _require(arms == int(action == "arm"))
+            if action not in ("accept", "reject", "reopen"):
+                _require(t.get("review") == previous.get("review"))
+            for field, owner in (
+                ("reportedAt", "browser"),
+                ("observedAt", "receipts"),
+                ("tool", "browser"),
+            ):
+                if action != owner:
+                    _require(run.get(field) == prior.get(field))
+        if action == "claim":
+            count += 1
+            _require(previous["status"] == "authorized" and run["startedAt"] == at)
+            _require(at < run["expiresAt"] and t["status"] == "running")
+            _require([p["width"] for p in run["probes"]] == list(WIDTHS))
+            for p in run["probes"]:
+                _require(set(p) == {"width", "trace"} and p["trace"] not in reserved)
+                reserved.add(p["trace"])
+        elif action == "browser":
+            _require(previous["status"] == "running" and run["reportedAt"] == at)
+        elif action == "receipts":
+            _require(
+                run["observedAt"] == at and run["observeAfter"] <= at < run["expiresAt"]
+            )
+        elif action == "accept":
+            _require(
+                previous["status"] == "verified"
+                and t["status"] == "accepted"
+                and t["review"]["at"] == at
+                and at < run["expiresAt"]
+            )
+        if action == "cost":
+            _require(
+                run.get("startedAt")
+                and t["costRun"] == run["id"]
+                and run["id"] not in seen_costs
+            )
+            _require(0 <= costs["humanMinutes"] - old["humanMinutes"] <= 10080)
+            _require(0 <= costs["directCents"] - old["directCents"] <= 10000000)
+            seen_costs.add(run["id"])
+        else:
+            _require(costs == old and t.get("costRun") == previous.get("costRun"))
+        _require(
+            costs["recordedRuns"] == len(seen_costs)
+            and t["attempts"] == count <= t["spec"]["maxRuns"]
+        )
+        previous = t
+
+
+def work_record(entries, *, pinned: bool):
+    """Minimum private decision record. No traces, identities, raw payloads or URLs."""
+    t = entries[-1]
+    run, costs, spec = t.get("run", {}), t["costs"], t["spec"]
+    review = t.get("review") or {}
+    matched = sum(
+        bool(
+            p.get("receipt", {}).get("available")
+            and p["receipt"]["matches"] == 1
+            and not p["receipt"]["other"]
+            and not p["receipt"].get("conflict")
+        )
+        for p in run.get("probes", [])
+    )
+    current = run.get("tool", {}).get("runner") == RUNNER_VERSION
+    complete = bool(
+        t["attempts"]
+        and t["attempts"] == costs["recordedRuns"]
+        and run.get("startedAt")
+        and t.get("costRun") == run.get("id")
+    )
+    outcome = (
+        "accepted_preview"
+        if pinned
+        and complete
+        and current
+        and t["status"] == "accepted"
+        and matched == len(WIDTHS)
+        else "hold"
+    )
+    return {
+        "task": spec["task"],
+        "release": run.get("release"),
+        "permission": run.get("permission"),
+        "mode": spec["mode"],
+        "recordedEffort": dict(costs),
+        "allAttemptsCosted": complete,
+        "auditReferenceMatched": pinned,
+        "destination": spec["destination"],
+        "matchingObservations": matched,
+        "expectedObservations": len(WIDTHS),
+        "reviewer": spec["reviewer"],
+        "decisionRef": review.get("reference"),
+        "observedOutcome": outcome,
+        "productionDelivery": "unmeasured",
+        "businessImpact": "unmeasured",
+        "authorizesRetry": False,
+        "authorizesDeployment": False,
+    }

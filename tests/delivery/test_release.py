@@ -147,6 +147,9 @@ def test_two_complete_release_cycles_and_held_out_neighbour(tmp_path):
     assert a["checks"][2]["reason"] == "missing_receipt"
     assert b["result"] == "owner_review" and b["accepted"] == 3
     assert b["observedEffort"] == {"runSlots": 3, "humanMinutes": 15, "directCents": 0}
+    assert all(rec["workRecord"]["observedOutcome"] == "accepted_preview" for rec in b["checks"])
+    assert all(rec["workRecord"]["businessImpact"] == "unmeasured" for rec in b["checks"])
+    assert a["checks"][2]["workRecord"]["observedOutcome"] == "hold"
     assert a["observedEffort"]["humanMinutes"] == 21
     for path in (second / "summary/Review.html", second / "summary/Draft.md"):
         text = path.read_text()
