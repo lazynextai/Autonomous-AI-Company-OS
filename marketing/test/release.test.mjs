@@ -48,7 +48,8 @@ test('published pages match the source fragments and use local assets', () => {
   assert.doesNotMatch(get('pilot.html').split('<footer')[0], /mailto:|id="draft"|<textarea|type="email"|Open a private job/);
   for (const page of ['index','docs','pilot','pricing']) {
     assert.match(get(page+'.html'), /Customer access is closed/);
-    assert.doesNotMatch(get(page+'.html'), /open a job with their code|request a supervised pilot|guests can join|give each code/i);
+    const main = get(page+'.html').split('<footer')[0];
+    assert.doesNotMatch(main, /mailto:|first email|redacted ticket|open a job with their code|request a supervised pilot|guests can join|give each code/i);
   }
   assert.equal(get('brief.js'),readFileSync(new URL('../../workspace/public/brief.js',import.meta.url),'utf8'));
   for (const name of ['brief.js','planner.js']) {
