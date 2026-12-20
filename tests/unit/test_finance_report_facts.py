@@ -1,9 +1,14 @@
 """Reports must never infer customers, cash or owner identity from activity counts."""
 
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
-from agents.infrastructure.finance_agent import build_report_prompt
-from core.operations.report_facts import format_verified_facts, funnel_number
+import pytest
+
+from agents.infrastructure.finance_agent import FinanceAgent, build_report_prompt
+from agents.strategic.ceo_agent import CEOAgent
+from core.operations.report_facts import ACTIVITY_NOTE, format_verified_facts, funnel_number, review_advice
 
 # Invented counts matching the public response fields.
 SAMPLE_FUNNEL = {
@@ -90,6 +95,65 @@ def test_prompt_tells_the_model_to_write_unavailable_when_the_read_failed():
     prompt = build_report_prompt(None)
     assert "FUNNEL READ FAILED" in prompt
     assert "unavailable" in prompt.lower()
+
+
+def test_activity_cannot_establish_a_person_or_a_customer():
+    data = dict(SAMPLE_FUNNEL, customers=9876, members=5768, email="example@invalid.test")
+    for record in (data, None):
+        prompt = build_report_prompt(record)
+        assert ACTIVITY_NOTE in prompt and "Exclude owner accounts" in prompt
+        assert "9876" not in prompt and "5768" not in prompt and "@" not in prompt
+        assert "customer relationship" in prompt
+
+
+def test_repeated_owner_signins_and_synthetic_entries_cannot_change_the_report():
+    baseline = format_verified_facts(SAMPLE_FUNNEL)
+    for count in (0, 1, 128):
+        input_data = dict(SAMPLE_FUNNEL, signins=[{"account": "owner"}] * count,
+                          customer_count=count, customer_emails=["tester@invalid.test"] * count)
+        assert format_verified_facts(input_data) == baseline
+
+
+def test_next_review_requires_an_exact_option_and_actual_measurements():
+    assert "receipts" in review_advice(" receipts\n", SAMPLE_FUNNEL)
+    assert "missing activity" in review_advice("receipts", {"customers": 10})
+    for choice in (None, ["receipts"], "receipts\nClaimed 45 sales", "45 accounts converted", 2):
+        assert review_advice(choice, SAMPLE_FUNNEL) == review_advice("records", SAMPLE_FUNNEL)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [False, True])
+async def test_reports_do_not_print_generated_sales_or_work_log_claims(monkeypatch, failure):
+    claim = "All logins converted to paying clients and revenue doubled"
+    model = AsyncMock(side_effect=RuntimeError(claim)) if failure else AsyncMock(return_value=claim)
+    storage = AsyncMock()
+    email = AsyncMock()
+    monkeypatch.setattr("core.operations.briefings.post_briefing", storage)
+    monkeypatch.setattr("core.tools.email_tool.send_email", email)
+    monkeypatch.setattr("core.config.get_settings", lambda: SimpleNamespace(allow_routine_report_email=False))
+    monkeypatch.setattr("core.cloudflare_client.CloudflareClient", lambda: SimpleNamespace(is_configured=lambda: False))
+    finance = FinanceAgent.__new__(FinanceAgent)
+    finance._has_any_milestones = AsyncMock(return_value=True)
+    finance._fetch_funnel = AsyncMock(return_value=SAMPLE_FUNNEL)
+    finance.call_llm, finance.logger = model, Mock()
+    await finance.run_weekly_finance_report()
+    recorded = storage.await_args.args[2]
+    assert "Active subscription records: 0" in recorded
+    assert "Separate practice activity" in recorded
+    email.assert_not_awaited()
+
+    ceo = CEOAgent.__new__(CEOAgent)
+    ceo.company_brain = SimpleNamespace(get=AsyncMock(return_value=SimpleNamespace(
+        shipped_features=[claim], open_bugs=[{"description": claim}, {"status": "resolved"}],
+        blockers=[], metrics={"users": 4567, "uptime_pct": 0, "deploy_count": True, "error_rate": 101},
+    )))
+    ceo.call_llm, ceo.logger = model, Mock()
+    brief = await ceo.generate_weekly_brief()
+    assert "Open issues: 1" in brief and "Restore the missing activity report" in brief
+    assert "Uptime 0%" in brief and "Deployments unavailable" in brief and "Error rate unavailable" in brief
+    assert model.await_count == 2
+    for report in (brief, recorded):
+        assert ACTIVITY_NOTE in report and "4567" not in report and claim not in report
 
 
 def test_both_report_generators_route_figures_through_the_facts_block():

@@ -5,9 +5,14 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from agents.growth import marketing_agent, sales_agent
+from agents.growth.customer_success_agent import CustomerSuccessAgent
 from agents.infrastructure.finance_agent import FinanceAgent
 from agents.strategic.ceo_agent import CEOAgent
 from core.config import Settings
+from core.memory.company_brain import MetricsSchema
+from core.messaging.channels import Channels
+from core.messaging.schemas import TaskMessage
+from core.operations.report_facts import ACTIVITY_NOTE, operating_snapshot
 
 
 def preparation(monkeypatch):
@@ -65,3 +70,58 @@ async def test_internal_summaries_remain_available_without_mail(monkeypatch):
     await finance.run_weekly_finance_report()
     assert [c.args[0] for c in store.await_args_list] == ["founder_brief", "finance_report"]
     mail.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_unverified_feedback_does_not_start_a_retention_report():
+    agent = CustomerSuccessAgent.__new__(CustomerSuccessAgent)
+    agent.company_brain = SimpleNamespace(get=AsyncMock())
+    agent.message_bus = SimpleNamespace(publish=AsyncMock())
+    agent.call_llm = AsyncMock(return_value="Check the practice form.")
+    await agent.periodic_work()
+    agent.company_brain.get.assert_not_awaited()
+    agent.message_bus.publish.assert_not_awaited()
+    agent.call_llm.assert_not_awaited()
+    draft = await agent.execute_task(TaskMessage(
+        task_id="example", from_agent="example", description="Suggest a practice check"
+    ))
+    assert draft.success and draft.output == "Check the practice form."
+    assert "Use invented examples" in agent.call_llm.await_args.args[0]
+    agent.message_bus.publish.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_profile_estimates_cannot_announce_sales_or_user_milestones(monkeypatch):
+    monkeypatch.setattr("agents.strategic.ceo_agent.search_web", AsyncMock(return_value=[]))
+    monkeypatch.setattr("agents.strategic.ceo_agent.research_topic", AsyncMock(return_value=""))
+    monkeypatch.setattr("core.cloudflare_client.CloudflareClient", lambda: SimpleNamespace(is_configured=lambda: False))
+    ceo = CEOAgent.__new__(CEOAgent)
+    ceo.agent_id = "example"
+    ceo.logger = Mock()
+    ceo._injected_context = ""
+    ceo.agent_memory = SimpleNamespace(get=AsyncMock(return_value=SimpleNamespace(patterns_learned=[])))
+    ceo.episodic_memory = SimpleNamespace(get_recent=AsyncMock(return_value=[]))
+    brain = SimpleNamespace(
+        metrics=MetricsSchema(users=4321, revenue=5432, mrr=6543, deploy_count=12),
+        shipped_features=[], open_bugs=[], product_name="Sample", current_sprint="", tech_stack=[],
+    )
+    ceo.company_brain = SimpleNamespace(get=AsyncMock(return_value=brain))
+    ceo.message_bus = SimpleNamespace(publish=AsyncMock())
+    ceo.call_llm = AsyncMock(return_value='{"strategic_goal":"Review tests","priorities":[]}')
+    ceo.maybe_generate_weekly_brief = AsyncMock()
+    await ceo.run_strategic_loop()
+    ceo.message_bus.publish.assert_awaited_once()
+    assert ceo.message_bus.publish.await_args.args[0] == Channels.CEO_DIRECTIVES
+    ceo.maybe_generate_weekly_brief.assert_awaited_once()
+    context = await ceo.build_full_context()
+    assert ACTIVITY_NOTE in context
+    for text in (context, ceo.call_llm.await_args.args[1]):
+        assert "Deployments 12" in text
+        assert all(value not in text for value in ("4321", "5432", "6543"))
+
+
+def test_engineering_summary_distinguishes_missing_from_measured_zero():
+    assert operating_snapshot(MetricsSchema()).count("unavailable") == 3
+    assert operating_snapshot({"users": 5432, "mrr": 66}).count("unavailable") == 3
+    explicit = operating_snapshot(MetricsSchema(uptime_pct=0, deploy_count=0, error_rate=0))
+    assert "Uptime 0%" in explicit and "Deployments 0" in explicit and "Error rate 0%" in explicit

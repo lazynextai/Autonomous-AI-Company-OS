@@ -8,21 +8,23 @@ from core.messaging.channels import Channels
 from core.messaging.schemas import TaskMessage
 from core.operations.report_facts import (
     format_verified_facts,
-    funnel_number,
     hard_rules,
+    review_advice,
+    review_prompt,
 )
 
 
 def build_report_prompt(funnel: dict | None) -> str:
-    """The narrative prompt. Facts are quoted in; numbers are forbidden."""
-    return f"""You are the Finance Agent. Write the 3-5 sentence narrative part of a weekly finance report.
+    """The model selects a follow-up check. The report renders its own facts."""
+    return f"""Prioritize the next review for the weekly finance report.
+
+{CONTEXT}
 
 {format_verified_facts(funnel)}
 
 {hard_rules(funnel)}
 
-Cover: the metrics above, any trend that the numbers themselves show, and one concrete recommendation.
-Plain text only, no headings, no placeholders."""
+{review_prompt()}"""
 
 
 class FinanceAgent(BaseAgent):
@@ -89,14 +91,12 @@ Output concise, professional reports. Use actual data provided. Never use placeh
         # letting the model fill the gap.
         funnel = await self._fetch_funnel()
         facts = format_verified_facts(funnel)
-        prompt = f"""{build_report_prompt(funnel)}
-
-{CONTEXT}
-Treat figures from the free tool as separate operational data."""
-        narrative = await self.call_llm(self.get_system_prompt(), prompt)
-        # Facts first, narrative second: the numbers are quoted from D1 and the
-        # prose is explicitly labelled as commentary.
-        report = f"{facts}\n\nWhat this means:\n{str(narrative).strip()}"
+        try:
+            choice = await self.call_llm(self.get_system_prompt(), build_report_prompt(funnel))
+        except Exception:
+            self.logger.warning("finance_review_choice_unavailable")
+            choice = None
+        report = f"{facts}\n\nNext check\n{review_advice(choice, funnel)}"
         from core.operations.briefings import post_briefing
         await post_briefing("finance_report", "Weekly Finance Report", report)
         try:

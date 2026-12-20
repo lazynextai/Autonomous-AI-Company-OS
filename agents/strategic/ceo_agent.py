@@ -7,8 +7,14 @@ from agents.base_agent import BaseAgent, TaskResult
 from core.operations.offering import CONTEXT, NAME
 from core.config import get_settings
 from core.messaging.channels import Channels
-from core.messaging.schemas import DirectiveMessage, MilestoneMessage, TaskMessage
-from core.operations.report_facts import format_verified_facts, hard_rules
+from core.messaging.schemas import DirectiveMessage, TaskMessage
+from core.operations.report_facts import (
+    format_verified_facts,
+    hard_rules,
+    operating_snapshot,
+    review_advice,
+    review_prompt,
+)
 from core.tools.search_tool import search_web
 from core.tools.scrape_tool import research_topic
 
@@ -28,20 +34,11 @@ When generating content:
 
 
 class CEOAgent(BaseAgent):
-    """CEO agent - strategic direction, milestones, weekly briefs."""
+    """CEO agent - strategic direction and weekly briefs."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._last_brief_date = None
-        self._milestone_thresholds = {
-            "first_deployment": 1,  # First deployment milestone
-            "first_user": 1,
-            "10_users": 10,
-            "100_users": 100,
-            "first_dollar": 1,
-            "100_mrr": 100,
-            "1000_mrr": 1000,
-        }
 
     def get_subscribed_channels(self) -> list[Channels]:
         return [Channels.QA_ALERTS]
@@ -89,7 +86,9 @@ class CEOAgent(BaseAgent):
 
         directive = await self.generate_directive(search_context, brain)
         await self.message_bus.publish(Channels.CEO_DIRECTIVES, directive)
-        await self.check_milestones()
+        # Only independently verified milestones belong in the log. The
+        # deployment agent records actual releases. A profile cannot attest
+        # to an independent user, a receipt or recurring revenue.
         await self.maybe_generate_weekly_brief()
 
     async def generate_directive(self, search_context: str, brain) -> DirectiveMessage:
@@ -100,7 +99,7 @@ class CEOAgent(BaseAgent):
 CURRENT STATE:
 {CONTEXT}
 - Already shipped in the free checker: {shipped if shipped else 'Unknown'}
-- Internal maintenance estimates only: {brain.metrics}
+- Internal maintenance activity only: {operating_snapshot(brain.metrics)}
 - Market context: {search_context[:500]}
 
 RULES:
@@ -151,87 +150,6 @@ Return ONLY the JSON object."""
             deadline=deadline,
             priorities=[],
         )
-
-    async def check_milestones(self) -> None:
-        brain = await self.company_brain.get()
-        m = brain.metrics
-        users = getattr(m, "users", 0) or (m.get("users", 0) if isinstance(m, dict) else 0)
-        mrr = getattr(m, "mrr", 0) or (m.get("mrr", 0) if isinstance(m, dict) else 0)
-        revenue = getattr(m, "revenue", 0) or (m.get("revenue", 0) if isinstance(m, dict) else 0)
-
-        for name, threshold in self._milestone_thresholds.items():
-            # Check if milestone already logged
-            already_logged = await self._is_milestone_logged(name)
-            if already_logged:
-                continue
-            
-            milestone_achieved = False
-            description = ""
-            
-            if "user" in name and users >= threshold:
-                milestone_achieved = True
-                description = f"Reached {users} users"
-            elif "mrr" in name and mrr >= threshold:
-                milestone_achieved = True
-                description = f"Reached ${mrr} MRR"
-            elif "dollar" in name and revenue >= threshold:
-                milestone_achieved = True
-                description = "First revenue"
-            
-            if milestone_achieved:
-                # Save milestone to database
-                await self._save_milestone(name, description)
-                
-                # Broadcast milestone message
-                await self.message_bus.publish(
-                    Channels.MILESTONE_BROADCASTS,
-                    MilestoneMessage(
-                        from_agent=self.agent_id,
-                        milestone_type=name,
-                        description=description,
-                    ),
-                )
-    
-    async def _is_milestone_logged(self, milestone_type: str) -> bool:
-        """Check if milestone already exists in milestone_log."""
-        try:
-            from core.cloudflare_client import CloudflareClient
-            client = CloudflareClient()
-            if not client.is_configured():
-                return False
-            
-            def _check():
-                r = client.table("milestone_log").select("id").eq("milestone_type", milestone_type).limit(1).execute()
-                return len(r.data or []) > 0
-            
-            return await asyncio.to_thread(_check)
-        except Exception as e:
-            self.logger.warning("milestone_check_failed", milestone=milestone_type, error=str(e))
-            return False
-    
-    async def _save_milestone(self, milestone_type: str, description: str) -> None:
-        """Save milestone to milestone_log table."""
-        try:
-            from core.cloudflare_client import CloudflareClient
-            from datetime import datetime, timezone
-            
-            client = CloudflareClient()
-            if not client.is_configured():
-                return
-            
-            payload = {
-                "milestone_type": milestone_type,
-                "description": description,
-                "achieved_at": datetime.now(timezone.utc).isoformat(),
-            }
-            
-            def _insert():
-                client.table("milestone_log").insert(payload).execute()
-            
-            await asyncio.to_thread(_insert)
-            self.logger.info("milestone_saved", milestone_type=milestone_type, description=description)
-        except Exception as e:
-            self.logger.warning("milestone_save_failed", milestone_type=milestone_type, error=str(e))
 
     async def maybe_generate_weekly_brief(self) -> None:
         # Only post briefings after first milestone is achieved
@@ -295,14 +213,7 @@ Return ONLY the JSON object."""
         brain = await self.company_brain.get()
         now = datetime.now(timezone.utc)
         date_str = now.strftime("%B %d, %Y")
-        metrics = brain.metrics
-        m_uptime = getattr(metrics, "uptime_pct", 100) or (metrics.get("uptime_pct", 100) if isinstance(metrics, dict) else 100)
-        m_errors = getattr(metrics, "error_rate", 0) or (metrics.get("error_rate", 0) if isinstance(metrics, dict) else 0)
-        m_deploys = getattr(metrics, "deploy_count", 0) or (metrics.get("deploy_count", 0) if isinstance(metrics, dict) else 0)
-        # brain.metrics has no writer for users/revenue — the live product funnel
-        # is the only source of those counts, and it feeds the SAME verified-facts
-        # block the finance report uses. `None` = read failed (quote nothing),
-        # never `{}` (which would print zeros as if they were measurements).
+        # Neither technical activity nor company profile defaults establish sales.
         funnel: dict | None = None
         try:
             from core.cloudflare_client import CloudflareClient
@@ -326,28 +237,33 @@ Return ONLY the JSON object."""
         bug_descs = [(b.get("description", str(b)) if isinstance(b, dict) else getattr(b, "description", str(b))) for b in bugs[:5]] if bugs else []
         blocker_descs = [(b.get("description", str(b)) if isinstance(b, dict) else getattr(b, "description", str(b))) for b in blockers[:5]] if blockers else []
 
-        prompt = f"""Generate a Founder Briefing email. Use the EXACT date: {date_str}. Never use placeholders.
-
-COMPANY DATA:
+        facts = format_verified_facts(funnel)
+        health = operating_snapshot(brain.metrics)
+        prompt = f"""Prioritize the next check for the founder on {date_str}.
 Current offer: {NAME}
 {CONTEXT}
 The operational figures below cannot establish agency demand or revenue.
 - Shipped: {shipped if shipped else 'None yet'}
 - Bugs: {bug_descs if bug_descs else 'None'}
 - Blockers: {blocker_descs if blocker_descs else 'None'}
-- Metrics: Uptime={m_uptime}%, Error rate={m_errors}%, Deploys={m_deploys}
+- Metrics: {health}
 
-{format_verified_facts(funnel)}
+{facts}
 
 {hard_rules(funnel)}
 
-Use these section headers in order. Fill each with real content from the data above:
-- ## Founder Briefing with **Date:** {date_str}
-- ### What Shipped
-- ### Metrics Delta
-- ### Failures
-- ### Blockers
-- ### CEO Strategic Directive: Next Week Plan
-
-RULES: Use {date_str} for the date. Never write [Current Date]. Populate each section from the company data. Be concise. Output ONLY the email body in markdown."""
-        return await self.call_llm(CEO_SYSTEM_PROMPT, prompt)
+{review_prompt()}"""
+        try:
+            choice = await self.call_llm(CEO_SYSTEM_PROMPT, prompt)
+        except Exception:
+            self.logger.warning("founder_review_choice_unavailable")
+            choice = None
+        # Never let a generated paragraph or a past work-log title rewrite
+        # activity as sales. Keep the original descriptions in the work log.
+        return (
+            f"## Founder Briefing\n{date_str} · {NAME}\n\n"
+            f"### Work log\nFeatures recorded as shipped: {len(shipped)}\n"
+            f"Open issues: {len(bugs)} · Blockers: {len(blockers)}\n{health}\n\n"
+            f"### Activity snapshot\n{facts}\n\n"
+            f"### Next check\n{review_advice(choice, funnel)}"
+        )

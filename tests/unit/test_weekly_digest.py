@@ -13,6 +13,7 @@ No network, no KV, no Brevo - all readers and the sender are stubbed.
 
 import json
 import time
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -36,7 +37,50 @@ def _isolate_env(monkeypatch):
     monkeypatch.delenv("CONN_BREAKER_MODE", raising=False)
     monkeypatch.setattr(wd, "breaker_figures", lambda: [])
     monkeypatch.setattr(wd, "_settings_lzk", lambda: "")
+    monkeypatch.setattr(wd, "get_settings", lambda: SimpleNamespace(allow_routine_report_email=False))
     return monkeypatch
+
+
+@pytest.fixture
+def enabled_report_email(monkeypatch):
+    monkeypatch.setattr(wd, "get_settings", lambda: SimpleNamespace(allow_routine_report_email=True))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("setting", [False, None, "true", 1])
+async def test_disabled_digest_stops_before_read_or_delivery(monkeypatch, setting):
+    def unexpected(*args, **kwargs):
+        pytest.fail("disabled digest reached a read or write")
+
+    monkeypatch.setattr(wd, "get_settings", lambda: SimpleNamespace(allow_routine_report_email=setting))
+    for name in ("kv_read", "build_digest", "post_briefing", "send_email", "_write_last_run"):
+        monkeypatch.setattr(wd, name, unexpected)
+    assert await wd.main([]) == 0
+
+
+def test_funnel_discloses_test_activity_and_ignores_unsupported_totals(monkeypatch):
+    data = {
+        "billing_mode": "test", "email_contacts": 23, "subscriptions_active": 8,
+        "waitlist": True, "leads": -1, "trials_active": 4.5, "licenses_free": "16",
+        "paying_customers": 4567, "users": 8231, "customer_email": "example@invalid.test",
+    }
+    monkeypatch.setattr(wd, "get_json", lambda path: (data, None))
+    section = wd.funnel_section()
+    values = {f.label: f.value for f in section.figures}
+    assert values["email_contacts"] == "23" and values["subscriptions_active"] == "8"
+    assert all(values[k] == wd.UNAVAILABLE for k in ("waitlist", "leads", "trials_active", "licenses_free"))
+    digest = wd.Digest("example", [section])
+    for text in (wd.render_text(digest), wd.render_html(digest)):
+        assert "Test billing" in text and "Exclude internal tests" in text
+        assert "4567" not in text and "8231" not in text and "@" not in text
+
+
+@pytest.mark.parametrize("data,err", [([], None), (None, "untrusted sales claim")])
+def test_invalid_funnel_read_never_becomes_a_claim(monkeypatch, data, err):
+    monkeypatch.setattr(wd, "get_json", lambda path: (data, err))
+    result = wd.render_text(wd.Digest("example", [wd.funnel_section()]))
+    assert "funnel: unavailable" in result
+    assert "untrusted sales claim" not in result and "Exclude internal tests" in result
 
 
 def _digest() -> wd.Digest:
@@ -348,7 +392,7 @@ def _capture_get(path: str, token: str | None = None, base: str | None = None):
 
 @pytest.mark.asyncio
 async def test_non_dry_run_send_path_uses_tag_digest_and_writes_last_run(
-    monkeypatch,
+    monkeypatch, enabled_report_email,
 ):
     """A real (gated) run sends with tag 'digest', persists, marks last_run."""
     monkeypatch.setattr(wd, "kv_read", lambda key: (None, None))
@@ -374,7 +418,7 @@ async def test_non_dry_run_send_path_uses_tag_digest_and_writes_last_run(
 
 
 @pytest.mark.asyncio
-async def test_recent_last_run_skips_without_sending(monkeypatch):
+async def test_recent_last_run_skips_without_sending(monkeypatch, enabled_report_email):
     """A run inside the 6.5-day window prints and exits 0, sending nothing."""
     recent = str(int(time.time() * 1000 - 2 * 24 * 3_600_000))
     monkeypatch.setattr(wd, "kv_read", lambda key: (recent, None))
@@ -392,7 +436,7 @@ async def test_recent_last_run_skips_without_sending(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_send_failure_leaves_last_run_unwritten(monkeypatch):
+async def test_send_failure_leaves_last_run_unwritten(monkeypatch, enabled_report_email):
     """A failed send must not mark the digest as sent — the next run retries."""
     monkeypatch.setattr(wd, "kv_read", lambda key: (None, None))
     monkeypatch.setattr(wd, "get_json", _capture_get)

@@ -17,6 +17,8 @@ from a read performed by this process; an unreadable read renders
 
 Cadence and the gate
 --------------------
+Routine report email is off by default. A disabled digest performs no reads
+or writes unless a preview is explicitly requested. Alerts remain separate.
 No new cron entry. The script gates itself on KV `digest:last_run`: it only
 prompts a send when that key is absent or at least 6.5 days old, so it is safe
 to invoke from any existing daily/hourly scheduler. A successful send writes
@@ -48,7 +50,9 @@ os.chdir(Path(__file__).resolve().parent.parent)
 
 # Imported at module level (after the path fix) so the send and persistence
 # seams are patchable in tests — main() never re-imports them behind a stub.
+from core.config import get_settings  # noqa: E402
 from core.operations.briefings import post_briefing  # noqa: E402
+from core.operations.report_facts import ACTIVITY_NOTE, funnel_number  # noqa: E402
 from core.tools.email_tool import send_email  # noqa: E402
 
 UA = "lazynext-weekly-digest/1.0"
@@ -129,14 +133,10 @@ class Digest:
 
 
 def _base() -> str:
-    from core.config import get_settings
-
     return (get_settings().cloudflare_api_url or os.environ.get("CLOUDFLARE_API_URL", "")).rstrip("/")
 
 
 def _token() -> str:
-    from core.config import get_settings
-
     return get_settings().cloudflare_api_token or os.environ.get("CLOUDFLARE_API_TOKEN", "")
 
 
@@ -427,8 +427,6 @@ def automation_section(now_ms: float) -> Section:
 
 def _settings_lzk() -> str:
     try:
-        from core.config import get_settings
-
         return str(getattr(get_settings(), "lazynext_api_key", "") or "")
     except Exception:  # noqa: BLE001 - optional fallback only
         return ""
@@ -436,7 +434,7 @@ def _settings_lzk() -> str:
 
 def funnel_section() -> Section:
     """Funnel counters verbatim, or `unavailable` - never a guess."""
-    section = Section("Funnel")
+    section = Section("Funnel", notes=[ACTIVITY_NOTE])
     internal_source = "GET /api/v1/billing/funnel (internal bearer)"
     data, err = get_json("/api/v1/billing/funnel")
     source = internal_source
@@ -449,14 +447,13 @@ def funnel_section() -> Section:
             source = "GET /api/v1/billing/funnel (lzk read key)"
             if lzk_err or data is None:
                 data, err = None, f"{err}; lzk read failed: {lzk_err}"
-    if err or data is None:
-        section.figures.append(Figure("funnel", UNAVAILABLE, internal_source, error=err))
+    if err or not isinstance(data, dict):
+        section.figures.append(Figure("funnel", UNAVAILABLE, source, error="activity totals not available"))
         return section
+    if data.get("billing_mode") == "test":
+        section.notes.append("Test billing is enabled. Test transactions cannot establish sales.")
     for key in FUNNEL_KEYS:
-        value = data.get(key)
-        section.figures.append(
-            Figure(key, str(value) if isinstance(value, (int, float)) else UNAVAILABLE, source)
-        )
+        section.figures.append(Figure(key, funnel_number(data, key), source))
     return section
 
 
@@ -608,6 +605,11 @@ def _write_last_run(now_ms: float) -> tuple[bool, str | None]:
 
 async def main(argv: list[str]) -> int:
     dry_run = "--dry-run" in argv
+    # A scheduled health check also calls this function. Only the routine
+    # digest is optional. Independent failure and recovery alerts stay on.
+    if not dry_run and get_settings().allow_routine_report_email is not True:
+        print("Weekly report email is off. Skipping the digest.")
+        return 0
     now_ms = time.time() * 1000
 
     raw, read_err = kv_read(DIGEST_KV_KEY)

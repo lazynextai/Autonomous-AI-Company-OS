@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 import structlog
 
 from core.operations.offering import CONTEXT
+from core.operations.report_facts import ACTIVITY_NOTE, operating_snapshot
 from core.config import get_model_for_role
 from core.memory.agent_memory import AgentMemory
 from core.memory.company_brain import CompanyBrain
@@ -171,7 +172,8 @@ class BaseAgent(ABC):
             brain = await self.company_brain.get()
             parts.append(f"Companion being maintained: {brain.product_name}")
             parts.append(f"Current sprint: {brain.current_sprint}")
-            parts.append(f"Internal operating estimates only: {brain.metrics}")
+            parts.append(operating_snapshot(brain.metrics))
+            parts.append(ACTIVITY_NOTE)
             parts.append(f"Open bugs: {sum(1 for b in brain.open_bugs if (b.get('status', 'open') if isinstance(b, dict) else getattr(b, 'status', 'open')) == 'open')}")
             parts.append(f"Tech stack: {brain.tech_stack}")
         except Exception as e:
