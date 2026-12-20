@@ -64,6 +64,28 @@ def funnel_number(funnel: dict | None, key: str) -> str:
     return str(int(value))
 
 
+def operating_snapshot(metrics: object) -> str:
+    """Limit shared model context to measured engineering activity.
+
+    The profile can hold seeded user and sales estimates. Never pass those
+    estimates through as evidence of a commercial relationship.
+    """
+    if hasattr(metrics, "model_dump"):
+        metrics = metrics.model_dump(exclude_unset=True)
+    data = metrics if isinstance(metrics, dict) else {}
+
+    def rate(key: str) -> str:
+        value = data.get(key)
+        if type(value) in (float, int) and 0 <= value <= 100:
+            return f"{value:g}%"
+        return "unavailable"
+
+    return (
+        f"Uptime {rate('uptime_pct')} · Error rate {rate('error_rate')} · "
+        f"Deployments {funnel_number(data, 'deploy_count')}"
+    )
+
+
 def format_verified_facts(funnel: dict | None) -> str:
     """Deterministic, D1-sourced facts block. The LLM supplies no numbers."""
     subs = funnel_number(funnel, "subscriptions_active")

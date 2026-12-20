@@ -8,6 +8,7 @@ import uuid
 
 from agents.base_agent import BaseAgent, TaskResult
 from core.operations.offering import CONTEXT, NAME
+from core.operations.report_facts import operating_snapshot
 from core.cloudflare_client import CloudflareClient
 from core.config import get_settings
 from core.messaging.channels import Channels
@@ -71,7 +72,7 @@ class SalesAgent(BaseAgent):
         brain = await self.company_brain.get()
         prompt = f"""Create a short outbound sales batch plan for today.
 {CONTEXT}
-Internal estimates only, never buyer evidence: {brain.metrics}
+Engineering activity only, never buyer evidence: {operating_snapshot(brain.metrics)}
 
 Return plain text with:
 1) ICP segment
