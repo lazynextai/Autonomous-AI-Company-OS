@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 
 import { replayMarkup } from './replay.mjs';
+import { scenarioMarkup, scenarioOptions } from './handover.mjs';
 
 const source = (name) => readFileSync(new URL('./pages/' + name + '.html', import.meta.url), 'utf8').trim();
 const labels = {
@@ -119,6 +120,7 @@ function connectorRows() {
 }
 
 const pages = {
+  handover: ['Can you trust six signup records?', 'Try seven handover decisions with three forms. Compare each test entry with its original and spot a missing signup even when the total looks right.'],
   replay: ['Try a signup repair', 'See how two test signups can produce an unsafe handover. Compare eight invented outcomes, from a missing record to a late duplicate. No account needed.'],
   index: ['Form release checks for web agencies', 'See whether a repaired signup reaches the right test list. Two supervised reviews on a private preview, proposed at $450 for 30 days.'],
   sample: ['A newsletter release report', 'Compare a missing test receipt with a verified retest at two widths. Both show a confirmation. Synthetic demonstration.'],
@@ -146,6 +148,7 @@ export function render(name) {
     ? 'Sample signup report. The first check found no test records. After repair, both arrived and the result is ready for review.'
     : 'Lazynext';
   const body = source(canonical).replaceAll('{{report}}', source('report')).replaceAll('{{legal-title}}', subject)
+    .replace('{{scenarios}}', scenarioMarkup).replace('{{scenarioOptions}}', scenarioOptions)
     .replace('{{replay}}', replayMarkup).replace('{{comparison}}', comparison).replace('{{connectors}}', connectorRows)
     .replace('{{engineVersion}}', comparisonData.chromium)
     .replace('{{axeVersion}}', comparisonData.one_run[0].axe['390'].version)
@@ -178,6 +181,7 @@ export function render(name) {
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
 <link rel="stylesheet" href="/site.css">
+${name === 'handover' ? '<link rel="stylesheet" href="/handover.css">\n<script type="module" src="/handover.js"></script>' : ''}
 <script defer src="/site.js"></script>${name === 'replay' ? '\n<script type="module" src="/replay.js"></script>' : ''}${name === 'pilot' ? '\n<script type="module" src="/planner.js"></script>' : ''}
 ${name === 'index' ? '<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Lazynext","url":"https://lazynext.com/","logo":"https://lazynext.com/favicon.png"},{"@type":"WebSite","name":"Lazynext","url":"https://lazynext.com/","publisher":{"@type":"Organization","name":"Lazynext"}}]}</script>' : ''}
 </head>
@@ -199,7 +203,7 @@ ${body}
 <div class="wrap foot">
   <div>${logo}<p>Release checks for web agencies.</p><a href="mailto:support@lazynext.com">support@lazynext.com</a></div>
   <nav aria-label="Checks"><strong>Checks</strong>
-    <a href="/sample">Sample report</a><a href="/replay">Try a repair</a><a href="/benchmark">Test results</a><a href="/pricing">Pricing</a><a href="/pilot">Supervised pilot</a>
+    <a href="/sample">Sample report</a><a href="/replay">Try a repair</a><a href="/handover">Handover exercise</a><a href="/benchmark">Test results</a><a href="/pricing">Pricing</a><a href="/pilot">Supervised pilot</a>
   </nav>
   <nav aria-label="Tools"><strong>Tools</strong>
     <a href="https://checker.lazynext.com/">Accessibility Checker</a><a href="https://slop.lazynext.com/">AI Slop Checker</a>

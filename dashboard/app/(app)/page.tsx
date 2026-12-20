@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { offering } from "@/lib/offering";
 import { queryApi, parseJson } from "@/lib/api";
 import { PageHeader, Card, StatCard, StatusBadge, Empty, timeAgo } from "@/components/ui";
 import SetupChecklist from "@/components/SetupChecklist";
@@ -19,12 +21,13 @@ export default function DashboardPage() {
   const [brain, setBrain] = useState<any>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
         const brainRows = await queryApi<any>(
-          "SELECT * FROM company_brain LIMIT 1"
+          "SELECT metrics, agent_statuses FROM company_brain LIMIT 1"
         );
         const b = brainRows[0];
         if (b) {
@@ -36,11 +39,13 @@ export default function DashboardPage() {
         }
         setTasks(
           await queryApi<Task>(
-            "SELECT * FROM task_log ORDER BY created_at DESC LIMIT 50"
+            "SELECT task_id, agent_id, description, status, created_at, completed_at FROM task_log ORDER BY created_at DESC LIMIT 50"
           )
         );
-        setLoading(false);
+        setUnavailable(!b);
       } catch {
+        setUnavailable(true);
+      } finally {
         setLoading(false);
       }
     };
@@ -65,19 +70,27 @@ export default function DashboardPage() {
         title="Overview"
         subtitle="Signup reviews, handovers and company operations"
       >
-        <div className="flex items-center gap-2 text-sm text-muted">
-          <span className="w-2 h-2 rounded-full bg-ok animate-pulse" />
-          Live
-        </div>
+        <Link className="text-sm font-semibold text-accentSoft underline underline-offset-4" href="/products">Product guide</Link>
       </PageHeader>
 
+      {unavailable && <p role="status" className="text-sm text-fg mb-4">The latest operating records are unavailable. Earlier results may be out of date.</p>}
+      <div className="mb-6 rounded-xl border border-border bg-card p-5">
+        <h2 className="text-lg font-semibold text-fg">{offering.name}</h2>
+        <p className="my-2 text-sm text-fg">{offering.mission}</p>
+        <p className="text-sm text-muted">Customer access is closed. Use invented examples only.</p>
+        <div className="mt-4 flex gap-x-5 gap-y-3 flex-wrap text-sm font-semibold text-accentSoft">
+          <Link href="/workspace" className="underline underline-offset-4">Prepare a review</Link>
+          <Link href="/delivery" className="underline underline-offset-4">Check the evidence</Link>
+          <Link href="/analytics" className="underline underline-offset-4">Owner analytics</Link>
+        </div>
+      </div>
       <SetupChecklist agentsActive={agentList.filter(([, s]) => s?.status === "active").length} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard label="Tasks done" value={counts.done} />
-        <StatCard label="Working now" value={counts.working} />
-        <StatCard label="Active agents" value={agentList.filter(([, s]) => s?.status === "active").length} />
-        <StatCard label="Uptime" value={`${metrics.uptime_pct ?? 100}%`} />
+        <StatCard label="Done in last 50 tasks" value={loading || unavailable ? "—" : counts.done} />
+        <StatCard label="Running in last 50" value={loading || unavailable ? "—" : counts.working} />
+        <StatCard label="Active agents" value={!brain ? "—" : agentList.filter(([, s]) => s?.status === "active").length} />
+        <StatCard label="Recorded uptime" value={metrics.uptime_pct == null ? "Unknown" : `${metrics.uptime_pct}%`} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-6">
@@ -119,11 +132,11 @@ export default function DashboardPage() {
           <div className="space-y-3 text-sm">
             <div>
               <div className="text-muted text-xs">Mission</div>
-              <div className="text-fg mt-0.5">{brain?.mission || "—"}</div>
+              <div className="text-fg mt-0.5">{offering.mission}</div>
             </div>
             <div>
               <div className="text-muted text-xs">Deploys</div>
-              <div className="text-fg mt-0.5">{metrics.deploy_count ?? 0}</div>
+              <div className="text-fg mt-0.5">{metrics.deploy_count ?? "Unknown"}</div>
             </div>
           </div>
         </Card>
@@ -133,7 +146,7 @@ export default function DashboardPage() {
         <div className="px-5 py-4 border-b border-border text-sm font-semibold">
           Recent tasks
         </div>
-        {tasks.length === 0 && !loading ? (
+        {tasks.length === 0 && !loading && !unavailable ? (
           <div className="p-5">
             <Empty title="No tasks yet" hint="Try make demo locally or propose an approved preview in Release checks." />
           </div>

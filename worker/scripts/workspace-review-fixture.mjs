@@ -62,7 +62,8 @@ try {
   let firstProof;
   for (const round of [1, 2]) {
     write({ project: id, ticket });
-    const { plan, digest: planDigest } = await read();
+    const { plan, digest: planDigest, inboxPlan } = await read();
+    const configure = (review) => w.configure(review, undefined, undefined, "ready", inboxPlan);
     const { release, checks, authority } = plan;
     assert.equal(checks.length, 3);
     assert.equal(checks[0].issue, ticket);
@@ -94,6 +95,7 @@ try {
       const run = (await w.delivery("operator", issue)).current.run.id;
       const { probes } = await send("browser", "claim", { run });
       for (const { trace, width } of probes) await send("browser", "arm", { run, trace, width, release });
+      for (const { trace } of probes) await w.addRecord(trace, release);
       histories.push({ issue, proposal, run, probes, send });
       await delay(2600);
       const { form, labels, button, confirmation } = proposal;
@@ -138,7 +140,7 @@ try {
           available: true,
           matches: 1,
           other: 0,
-          digest: digest([width, trace]),
+          digest: digest([trace, [["sample-" + trace, "test-list", release]]]),
         })),
       });
       await send("reviewer", "accept", {
@@ -177,19 +179,24 @@ try {
     const pins = await read();
     for (const bad of [
       { ...pins, heads: pins.heads.slice(0, 1) },
+      { ...pins, heads: pins.heads.slice(0, 1), required: 1 },
+      { ...pins, heads: [pins.heads[0], pins.heads[2], pins.heads[1]] },
       { ...pins, heads: pins.heads.map(([key, value], n) => [key, n === 2 ? "f".repeat(64) : value]) },
       { ...pins, project: "LN-" + "b".repeat(32) },
       { ...pins, release: "old-version" },
     ]) {
-      await w.configure(bad);
+      await configure(bad);
       await change("submit", {}, owner, 409);
     }
-    await w.configure(pins);
+    await configure(pins);
     await change("submit", {});
     await change("approve", { note: "Compared all three results." }, reviewer);
     await change("share", {});
     const handover = async (status = 200) => api(path + "/handover", undefined, customer, status);
     const shared = await handover();
+    assert.equal(shared.handover.check.checkedTogether, 6);
+    assert.equal((await api(path)).proof.setCheck.state, "aligned");
+    assert.ok(!JSON.stringify(shared).includes(histories[0].probes[0].trace));
     assert.deepEqual(
       shared.handover.check.checks.map((c) => c.form),
       [1, 1, 2, 2, 3, 3],
@@ -210,6 +217,31 @@ try {
     }
     assert.notEqual(accepted.check.reference, firstProof);
     assert.equal((await api(path)).versions.length, 2);
+    // Without touching any approval or controller history, remove just one
+    // independent record on the third form. No old handover can be served.
+    const lost = histories[2].probes[0].trace;
+    const records = await w.records();
+    const saved = await records.prepare("SELECT * FROM test_records WHERE trace=?").bind(lost).first();
+    await records.prepare("DELETE FROM test_records WHERE trace=?").bind(lost).run();
+    await handover(409);
+    assert.equal((await api(path, undefined, customer)).handover, null);
+    assert.equal((await api(path)).proof.setCheck.state, "missing");
+    // A new record with the same id has a different creation time.
+    await w.addRecord(lost, release);
+    await handover(409);
+    assert.equal((await api(path)).proof.setCheck.state, "timing");
+    // Reset only the disposable fixture between independent cases.
+    await records.prepare("UPDATE test_records SET created_at=?,event_id=? WHERE trace=?")
+      .bind(saved.created_at, "substitute", lost).run();
+    assert.equal((await api(path)).proof.setCheck.state, "changed");
+    await handover(409);
+    await records.prepare("UPDATE test_records SET event_id=?,destination=? WHERE trace=?")
+      .bind(saved.event_id, "wrong", lost).run();
+    assert.equal((await api(path)).proof.setCheck.state, "misrouted");
+    await handover(409);
+    await records.prepare("UPDATE test_records SET destination=? WHERE trace=?")
+      .bind(saved.destination, lost).run();
+    await handover();
     await histories[2].send("operator", "revoke", { reference: "withdrew-third-form" });
     await handover(409);
     assert.equal((await api(path, undefined, customer)).handover, null);

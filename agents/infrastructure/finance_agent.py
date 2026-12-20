@@ -1,17 +1,9 @@
-"""Finance Agent - weekly reports.
-
-Report numbers are READ FROM D1, never generated: `format_verified_facts()`
-turns the live billing funnel into a verified-facts block that is prepended to
-the LLM narrative. This exists because a previous prompt handed the model
-`licenses_pro=1` and it described that single entitlement as a paid Pro
-subscription — while the same report said $0 revenue. The one Pro license is
-the self-issued dogfood license and there are 0 subscriptions (Dodo is
-deliberately in test mode). See docs/ops/watch-calendar.md.
-"""
+"""Weekly summaries distinguish operational counts from actual money collected."""
 
 from typing import Any
 
 from agents.base_agent import BaseAgent, TaskResult
+from core.operations.offering import CONTEXT
 from core.messaging.channels import Channels
 from core.messaging.schemas import TaskMessage
 from core.operations.report_facts import (
@@ -91,7 +83,6 @@ Output concise, professional reports. Use actual data provided. Never use placeh
             self.logger.debug("skipping_report_no_milestones", message="Waiting for first milestone before posting reports")
             return
 
-        brain = await self.company_brain.get()
         # brain.metrics has no writer for users/revenue — read the live product
         # funnel (D1-backed) so the report reflects real counts. `None` means
         # the read failed: the facts block then says "unavailable" instead of
@@ -100,7 +91,8 @@ Output concise, professional reports. Use actual data provided. Never use placeh
         facts = format_verified_facts(funnel)
         prompt = f"""{build_report_prompt(funnel)}
 
-Product: {brain.product_name or 'Not defined'}"""
+{CONTEXT}
+Treat figures from the free tool as separate operational data."""
         narrative = await self.call_llm(self.get_system_prompt(), prompt)
         # Facts first, narrative second: the numbers are quoted from D1 and the
         # prose is explicitly labelled as commentary.

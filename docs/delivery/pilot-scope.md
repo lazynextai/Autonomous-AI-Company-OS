@@ -34,6 +34,8 @@ The [release tool](release.md) accepts one to three forms. Leave out unused regr
 - [ ] The agreed action uses Chromium at 390 and 1280 pixels. Each approved form may submit once per width per review. Confirm daily and overall run caps, timeout and cancellation. Three forms over two reviews allow at most twelve synthetic submissions. Any retest uses a review. No extra retry for an ambiguous response.
 - [ ] Costs are bounded before work. Record total direct spend, labor, support and repair caps plus who can approve a change. Configure independent infrastructure limits. The service has no purchase or deployment authority.
 - [ ] A separate read-only observer can check a unique synthetic trace without exposing customer content. Confirm the deadline for late arrivals, follow-up permissions and reconciliation procedure.
+- [ ] The site owner authorized reading the approved test records together to confirm each review, share, acceptance and later retrieval. Agree on the exact cutoff, the permitted roles and the stop procedure. No new submissions are needed for this reading.
+- [ ] The test list custodian has a separate copy of the original plan from before testing. Confirm the job, version, forms in order, list and expiry. Missing or changed evidence holds the handover. Saved files are historical snapshots.
 - [ ] The environment owner has rehearsed a stop, credential revocation, export, expiry, deletion and disconnected restore. A test run in the development environment does not answer this question for an agency.
 
 ## Data and people

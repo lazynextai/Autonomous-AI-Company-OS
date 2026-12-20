@@ -5,6 +5,7 @@ import time
 import uuid
 
 from agents.base_agent import BaseAgent, TaskResult
+from core.operations.offering import CONTEXT
 from core.messaging.channels import Channels
 from core.messaging.schemas import ReportMessage, TaskMessage
 
@@ -63,8 +64,7 @@ class CustomerSuccessAgent(BaseAgent):
         feedback_items = brain.user_feedback or []
         recent_feedback = [getattr(f, "content", str(f)) for f in feedback_items[:5]]
         prompt = f"""Create a customer success action plan.
-Product: {brain.product_name or "Undefined"}
-Mission: {brain.mission or "Acquire and retain users"}
+{CONTEXT}
 Recent feedback: {recent_feedback if recent_feedback else 'No feedback yet'}
 
 Return plain text with:

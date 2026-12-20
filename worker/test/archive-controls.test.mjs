@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import ts from "typescript";
+import { transpile } from "./helpers/transpile.mjs";
 
 class LocalContainer {
   stops = 0;
@@ -14,15 +14,13 @@ class LocalContainer {
 
 function service(app, name) {
   const source = readFileSync(new URL(`../../ops/${app}/src/index.ts`, import.meta.url), "utf8");
-  const js = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  const exports = {};
-  new Function("exports", "require", js)(exports, (id) => {
+  const js = transpile(source, "cjs");
+  const module = { exports: {} };
+  new Function("module", "require", js)(module, (id) => {
     assert.equal(id, "@cloudflare/containers");
     return { Container: LocalContainer };
   });
-  return exports[name];
+  return module.exports[name];
 }
 
 const fixture = {

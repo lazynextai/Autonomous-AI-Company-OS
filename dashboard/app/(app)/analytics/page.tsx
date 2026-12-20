@@ -2,107 +2,95 @@
 
 import { useEffect, useState } from "react";
 import { queryApi } from "@/lib/api";
+import { activitySql, summarizeTasks, type Row } from "@/lib/task-summary";
 import { PageHeader, Card, Empty } from "@/components/ui";
 import {
-  BarChart, Bar, LineChart, Line, PieChart, Pie, Cell,
+  BarChart, Bar, LineChart, Line, PieChart, Pie,
   XAxis, YAxis, Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
+import AgencyEvidence from "./AgencyEvidence";
 
-interface Task {
-  status: string;
-  created_at: string;
-  performance_score?: number;
+const tick = { fill: "var(--muted)", fontSize: 11 };
+const tip = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 };
+
+function Activity() {
+  const [tasks, setTasks] = useState<Row[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const rows = await queryApi<Row>(activitySql);
+        if (!stopped) { setTasks(rows); setFailed(false); }
+      } catch {
+        if (!stopped) setFailed(true);
+      } finally {
+        if (!stopped) timer = setTimeout(load, 15000);
+      }
+    }
+    void load();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, []);
+  if (failed) return <p className="my-4 text-sm" role="status">Task totals unavailable. We’ll check again shortly.</p>;
+  if (!tasks) return <p className="my-4 text-sm text-muted" role="status">Loading task totals…</p>;
+  if (!tasks.length) return <Empty title="No internal tasks yet" hint="Charts will appear when there are tasks." />;
+  const { days, statuses, scores } = summarizeTasks(tasks);
+  return <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-4">
+    <Card className="min-w-0">
+      <h3 className="text-sm font-semibold mb-4">Last 14 active days</h3>
+      <ResponsiveContainer width="100%" height={200}>
+        <BarChart data={days} title="Tasks by day">
+          <XAxis dataKey="day" tick={tick} axisLine={false} tickLine={false} />
+          <YAxis tick={tick} width={34} axisLine={false} tickLine={false} allowDecimals={false} />
+          <Tooltip contentStyle={tip} cursor={{ fill: "var(--cardHover)" }} />
+          <Bar dataKey="count" fill="var(--accent)" radius={[4,4,0,0]} isAnimationActive={false} />
+        </BarChart>
+      </ResponsiveContainer>
+      <details className="mt-3 text-sm"><summary>Daily totals</summary>
+        <ul>{days.map(d => <li key={d.date}>{d.date} · {d.count}</li>)}</ul>
+      </details>
+    </Card>
+    <Card className="min-w-0">
+      <h3 className="text-sm font-semibold mb-4">All tasks by status</h3>
+      <ResponsiveContainer width="100%" height={200}>
+        <PieChart title="Task status">
+          <Pie data={statuses} dataKey="value" nameKey="name" innerRadius={40} outerRadius={61} strokeWidth={1} stroke="var(--card)" isAnimationActive={false} />
+          <Tooltip contentStyle={tip} />
+          <Legend iconType="circle" iconSize={8} wrapperStyle={{fontSize:12}} formatter={label => <span className="text-fg">{label}</span>} />
+        </PieChart>
+      </ResponsiveContainer>
+      <details className="mt-3 text-sm"><summary>Status totals</summary>
+        <ul>{statuses.map(s => <li key={s.name}>{s.name} · {s.value}</li>)}</ul>
+      </details>
+    </Card>
+    <Card className="lg:col-span-2 min-w-0">
+      <h3 className="text-sm font-semibold mb-4">Latest 30 task scores</h3>
+      {!scores.length ? <p className="text-sm text-muted">No score has been recorded.</p> : <>
+        <ResponsiveContainer width="100%" height={200}>
+          <LineChart data={scores} title="Scores in order of task creation">
+            <XAxis dataKey="i" tick={false} axisLine={false} />
+            <YAxis domain={[0,100]} width={34} tick={tick} axisLine={false} tickLine={false} />
+            <Tooltip contentStyle={tip} />
+            <Line type="linear" dataKey="score" stroke="var(--accentSoft)" strokeWidth={2} dot={{r:2}} isAnimationActive={false} />
+          </LineChart>
+        </ResponsiveContainer>
+        <details className="mt-3 text-sm"><summary>Scores from oldest to newest</summary>
+          <p>{scores.map(s => s.score).join(", ")}</p>
+        </details>
+      </>}
+    </Card>
+  </div>;
 }
 
-const C = { ok: "#22C55E", warn: "#F59E0B", bad: "#EF4444", accent: "#8B5CF6", accentSoft: "#A78BFA" };
-
 export default function AnalyticsPage() {
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        setTasks(await queryApi<Task>("SELECT status, created_at, performance_score FROM task_log ORDER BY created_at ASC"));
-        setLoading(false);
-      } catch { setLoading(false); }
-    };
-    load();
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
-  }, []);
-
-  // tasks per day
-  const byDay = tasks.reduce<Record<string, number>>((acc, t) => {
-    const d = (t.created_at || "").slice(0, 10);
-    if (d) acc[d] = (acc[d] || 0) + 1;
-    return acc;
-  }, {});
-  const tasksPerDay = Object.entries(byDay).slice(-14).map(([day, count]) => ({ day: day.slice(5), count }));
-
-  // status distribution
-  const byStatus = ["completed", "in_progress", "pending", "failed"].map((s) => ({
-    name: s.replace("_", " "),
-    value: tasks.filter((t) => t.status === s).length,
-  })).filter((s) => s.value > 0);
-  const pieColors = [C.ok, C.accentSoft, C.warn, C.bad];
-
-  // performance trend
-  const scored = tasks.filter((t) => t.performance_score != null);
-  const perf = scored.slice(-30).map((t, i) => ({ i, score: Math.round(t.performance_score!) }));
-
-  const tipStyle = { background: "#141419", border: "1px solid #26262E", borderRadius: 8, fontSize: 12 };
-
-  return (
-    <>
-      <PageHeader title="Analytics" subtitle="How the company is performing." />
-
-      {tasks.length === 0 && !loading ? (
-        <Empty title="No data yet" hint="Charts appear once agents complete tasks." />
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <Card>
-            <h2 className="text-sm font-semibold mb-4">Tasks per day</h2>
-            <ResponsiveContainer width="100%" height={200}>
-              <BarChart data={tasksPerDay}>
-                <XAxis dataKey="day" tick={{ fill: "#9C9CAA", fontSize: 11 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: "#9C9CAA", fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
-                <Tooltip contentStyle={tipStyle} cursor={{ fill: "#1A1A21" }} />
-                <Bar dataKey="count" fill={C.accent} radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </Card>
-
-          <Card>
-            <h2 className="text-sm font-semibold mb-4">Status split</h2>
-            <ResponsiveContainer width="100%" height={200}>
-              <PieChart>
-                <Pie data={byStatus} dataKey="value" innerRadius={55} outerRadius={80} strokeWidth={0}>
-                  {byStatus.map((_, i) => <Cell key={i} fill={pieColors[i % 4]} />)}
-                </Pie>
-                <Tooltip contentStyle={tipStyle} />
-                <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: "#9C9CAA" }} />
-              </PieChart>
-            </ResponsiveContainer>
-          </Card>
-
-          <Card className="lg:col-span-2">
-            <h2 className="text-sm font-semibold mb-4">Task score trend</h2>
-            {perf.length === 0 ? (
-              <p className="text-sm text-muted">Scored tasks appear as agents finish work.</p>
-            ) : (
-              <ResponsiveContainer width="100%" height={200}>
-                <LineChart data={perf}>
-                  <XAxis dataKey="i" tick={false} axisLine={false} />
-                  <YAxis domain={[0, 100]} tick={{ fill: "#9C9CAA", fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={tipStyle} />
-                  <Line type="monotone" dataKey="score" stroke={C.accentSoft} strokeWidth={2} dot={false} />
-                </LineChart>
-              </ResponsiveContainer>
-            )}
-          </Card>
-        </div>
-      )}
-    </>
-  );
+  return <>
+    <PageHeader title="Analytics" subtitle="Compare agency results and review internal activity." />
+    <AgencyEvidence />
+    <section className="mt-9" aria-labelledby="operations">
+      <h2 className="font-semibold text-xl" id="operations">Company operations</h2>
+      <p className="text-muted mt-1 text-sm">These are internal tasks. They cannot establish customer approvals or sales.</p>
+      <Activity />
+    </section>
+  </>;
 }

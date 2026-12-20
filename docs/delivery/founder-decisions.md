@@ -4,6 +4,8 @@ Start with one question for a web agency. Before handing a repaired signup back 
 
 Run `make founder-kit` using the [local setup](../../README.md#start-with-a-disposable-agency). Open the new `Start.html` in the folder printed at the end. It works offline. The worked example and owner exercise use invented data. The fieldbook starts empty unless given an approved public shortlist. A shortlist supplies candidates only. It cannot start recruitment, imply consent or count a sale. Keep the folder and all saved copies private.
 
+Open **Alternatives.html** to compare the buyer’s current process, an existing script, a managed service and Lazynext. Include the agency’s remaining labor and spread setup only across work that can actually reuse it. Prices and times are examples. Compare equal coverage and check the buyer’s total before calculating Lazynext’s own margin.
+
 ## Changes by question
 
 | December review pages | Where to see or test the change | What still requires independent evidence |
@@ -24,6 +26,8 @@ Run `make founder-kit` using the [local setup](../../README.md#start-with-a-disp
 The observer must see the expected release, destination, time window and one distinct matching record per authorized submission in [one reading](paired-observations.md). The [interactive examples](https://lazynext.com/replay) include incomplete readings and a decision that must reopen. Only 390 and 1280 pixel widths can submit. Checks at 340, 768 and 1440 pixels inspect the loaded page without extra submissions. The visible acknowledgment must persist for 2.5 seconds. This window cannot exclude later failures. Recheck delayed evidence, leaks or duplicates, and reopen a conflicting outcome. A changed version needs new authority.
 
 The published comparison uses 60 invented situations repeated three times. The three rounds are repeatability checks on the same examples. For each round the result was 11 verified, 34 blocked and 15 inconclusive or unsupported. An ordinary browser and receipt checklist also recorded zero false passes on the known faults. No superiority claim follows. Thin fonts, unusual backgrounds, overlays, different devices and assistive technology still merit human review.
+
+Try the [six-record puzzle](https://lazynext.com/handover). The [joint list check](release-set.md) catches changes that preserve the apparent count. Comparing full records also catches those examples. Use [independent comparisons](evaluation.md#when-one-agency-changes-the-conclusion) to determine whether agencies can actually save time and money. Use the [private summary](field-guide.md#owner-summary-and-private-design-permission) to see how much depends on one customer.
 
 ## Decisions that cannot be automated
 

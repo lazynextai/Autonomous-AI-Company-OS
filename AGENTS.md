@@ -1,5 +1,9 @@
 # Lazynext — Agent Operating Notes
 
+## Current offer and safety boundaries (2026-12-20)
+
+The current product is [signup reviews and private handovers](README.md). Follow the [owner preparation guide](docs/workspace/README.md), [complete test-list check](docs/delivery/release-set.md) and [current agency brief](docs/marketing/README.md). Older deployment identifiers, campaigns, counts and dated observations below are operating history. Check them against the active configuration. Preserve safety controls, backup protections, routing, archives and account preferences. The preparation workspace uses invented examples. A new customer, message, live website test or payment always needs separate authority.
+
 ## Founder account username preference (2026-10-10)
 
 For every existing and future Lazynext account, use the first available,

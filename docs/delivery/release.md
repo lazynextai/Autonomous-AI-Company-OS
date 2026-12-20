@@ -19,6 +19,8 @@ When the input is incomplete the command returns questions and writes no proposa
 
 Preserve the 64-character plan digest with an independent reviewer **before** testing. Keep approved claims, the external release record, signatures and the actual scope document in their own authorized system. A digest establishes agreement on particular bytes. It cannot prove when permission was granted.
 
+For a workspace review, stop here until the inbox custodian has independently [saved the complete plan](release-set.md). Both records need the same job, issue order, release, destination and approved time window. A complete list of receipts is checked again in the workspace. This later check needs explicit permission. The offline summary by itself cannot clear handover.
+
 ## Work one check at a time
 
 For a newly scoped issue only, an authorized operator can use the following command with the dedicated pilot service configured as in [the operating guide](README.md). Replace `check-1` with the selected issue. Provide `PLAN_HEAD` from the reviewer, independently of the local plan. This writes one **proposal** on the release board. It grants no permission and runs no browser.

@@ -9,7 +9,11 @@
 | KV `EPHEMERAL` | No scheduled export | Includes unique signing documents and certificates, leads, trials, licenses and connector credentials | Database recovery alone cannot restore these records. |
 | Vectorize `company-knowledge` | Not exported | Rebuildable — re-ingest `knowledge_base/` + `docs/research/`. | — |
 | Container Postgres + R2 | Dated snapshots, encrypted by provisioned service images | Every 15 min while running | Verify the actual deployed image, archive format and last readable recovery point separately from status markers |
-| Worker code / dashboard / product site | Git (this repo + `Lazynext-AI/accessibility-checker`) | Continuous | — |
+| Worker code / dashboard / product site | Git (this repo + `lazynextai/accessibility-checker`) | Continuous | — |
+| Approved history | [Private encrypted Drive snapshots](../ops/history-drive/README.md) | Hourly target | Eligible company-channel, campaign, posting and media history. Verify completion, freshness and offline readability separately. |
+| Review workspace and inbox | Dedicated company or agency storage and scoped private downloads | Per installation | The weekly company database and hourly history do not cover these stores. Confirm the retention agreement. Test recovery and re-check authorization before opening a restored copy. |
+
+Do not mix saved jobs, workbooks, receipts or credentials with public release materials. Follow the [workspace recovery procedure](workspace/README.md#deployment-and-recovery-for-maintainers). A download is a readable copy, not a backup of access controls.
 
 ## Signing links
 

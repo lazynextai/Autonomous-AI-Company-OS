@@ -57,6 +57,10 @@ GROUPS = {
         "Expansion requests",
         "One current buyer per extension. Record an explicit budget separately from interest.",
     ),
+    "design": (
+        "Optional reuse",
+        "Leave blank unless an independent organization expressly permits private test design. Record one current decision per development ticket. Use a fresh, separate reference. Never add a client example, text, site address or contact.",
+    ),
 }
 BOOL = "yes|no"
 USAGE = {
@@ -243,6 +247,18 @@ FIELDS = {
         "paid_evaluation_ref": "?code",
         "independent_departments": "integer",
     },
+    "design": {
+        "ticket": "code",
+        "use_status": "withheld|withdrawn|permitted",
+        "approved_agency": "?code",
+        "approved_scope": "?code",
+        "approved_release": "?code",
+        "design_permission": "?code",
+        "design_from": "?date",
+        "design_until": "?date",
+        "confirmed_on": "?date",
+        "fault_family": "?missing_record|duplicate_record|wrong_list|unclear_confirmation|keyboard_access|wrong_form",
+    },
 }
 KEYS = {
     "interviews": ("agency",),
@@ -255,6 +271,7 @@ KEYS = {
     "owners": ("owner",),
     "studio": ("product", "month"),
     "requests": ("agency", "extension"),
+    "design": ("ticket",),
 }
 PREVIOUS_CHANNELS = [k for k in FIELDS["channels"] if k not in USAGE]
 # Optional trailing fields keep existing fieldbooks readable. Blank means
@@ -427,6 +444,8 @@ def parse(book: dict) -> dict:
     natural(book["start"], "date")
     need(book["purpose"] in ("training", "field"), "Unknown dataset classification.")
     tables = book["tables"]
+    if isinstance(tables, dict) and "design" not in tables:
+        tables = {**tables, "design": []}
     need(
         isinstance(tables, dict) and set(tables) == set(FIELDS),
         "Missing or unexpected study tables.",
@@ -474,6 +493,9 @@ def read(path: Path) -> dict:
         total = 0
         for name, fields in FIELDS.items():
             source = path / (name + ".csv")
+            if name == "design" and not source.exists():
+                result["tables"][name] = []
+                continue
             total += source.stat().st_size
             need(total <= LIMIT, "Study exceeds local size limit.")
             with source.open(encoding="utf-8-sig", newline="") as f:
@@ -491,6 +513,7 @@ def read(path: Path) -> dict:
             path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique
         )
     if isinstance(result, dict) and isinstance(result.get("tables"), dict):
+        result["tables"].setdefault("design", [])
         for name, columns in EXTRA.items():
             rows = result["tables"].get(name)
             if not isinstance(rows, list):

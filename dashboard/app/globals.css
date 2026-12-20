@@ -1,6 +1,7 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss" source(none);
+@source "./";
+@source "../components";
+@config "../tailwind.config.js";
 
 /* Design tokens — dark (default) */
 :root {
@@ -56,6 +57,18 @@
   body {
     @apply bg-bg;
     color: var(--text);
+  }
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline-color: var(--accentSoft);
+    outline-offset: 3px;
+  }
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline: 2px solid Highlight !important;
+    }
   }
 }
 

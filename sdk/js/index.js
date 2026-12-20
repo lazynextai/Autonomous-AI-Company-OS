@@ -35,7 +35,9 @@ export class Lazynext {
   health() { return this._get("/api/v1/health"); }
   // Compatibility with separately hosted installations only.
   async joinWaitlist(email) {
-    if (new URL(this.baseUrl).hostname === new URL(DEFAULT_BASE).hostname) {
+    const host = new URL(this.baseUrl).hostname.toLowerCase().replace(/\.+$/, "");
+    if (!host || host === "lazynext.com" || host.endsWith(".lazynext.com") ||
+        host.endsWith(".dry-hall-6a50.workers.dev")) {
       throw new Error("The Lazynext waiting list is closed.");
     }
     return this._post("/api/v1/waitlist", { email });

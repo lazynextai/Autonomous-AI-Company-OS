@@ -451,6 +451,7 @@ for (const pilot of [false, true])
       let revision = 3;
       for (const p of probes)
         await send("browser", "arm", revision++, { run, release, width: p.width, trace: p.trace });
+      if (pilot) for (const p of probes) await j.addRecord(p.trace, release);
       const reports = probes.map(({ trace, width }) => ({
         trace,
         width,
@@ -490,7 +491,8 @@ for (const pilot of [false, true])
           available: true,
           matches: 1,
           other: 0,
-          digest: (i ? "b" : "a").repeat(64),
+          digest: pilot ? digest([p.trace, [["sample-" + p.trace, "test-list", release]]]) :
+            (i ? "b" : "a").repeat(64),
         })),
       });
       assert.equal((await show()).proof.status, "verified");
@@ -523,7 +525,21 @@ for (const pilot of [false, true])
         assert.equal((await show()).checkReady, false);
         await j.configure({ ...review, validUntil: review.asOf });
         assert.equal((await show()).checkReady, false);
-        await j.configure(review);
+        const plan = { format: "inbox-plan/1", project: j.id, planDigest, tickets: [ticket], release,
+          space: "test-space", destination: "test-list", validFrom: review.asOf - 300000,
+          expiresAt: review.asOf + 300000 };
+        for (const [reader, pinned] of [
+          ["absent", plan], ["wrong-company", plan], ["wrong-list", plan], ["ready", undefined],
+          ["ready", { ...plan, tickets: [ticket, "lost"] }], ["ready", { ...plan, planDigest: "b".repeat(64) }],
+          ["ready", { ...plan, validFrom: review.asOf }], ["ready", { ...plan, expiresAt: review.asOf }],
+        ]) {
+          await j.configure(review, undefined, undefined, reader, pinned);
+          const held = await show();
+          assert.equal(held.checkReady, false);
+          assert.equal(held.proof.setCheck.state, "unavailable");
+          await action(owner, "submit", {}, 409);
+        }
+        await j.configure(review, undefined, undefined, "ready", plan);
       }
       assert.equal((await show()).checkReady, true);
       await action(owner, "submit");
@@ -536,6 +552,15 @@ for (const pilot of [false, true])
         ["pass", "pass"],
       );
       assert.doesNotMatch(JSON.stringify(delivered), /permit-check|witness-check|trace|review-1/);
+      if (pilot) {
+        assert.equal(delivered.check.checkedTogether, 2);
+        assert.ok(!JSON.stringify(delivered).includes(probes[0].trace));
+        await j.addRecord(probes[1].trace, release, "late-duplicate");
+        await get(call(path + "/handover", client), 409);
+        await action(client, "accept", note, 409);
+        assert.equal((await show()).proof.setCheck.state, "duplicate");
+        assert.equal((await show(client)).handover, null);
+      }
       await send("operator", "revoke", revision++, { reference: "withdrawn" });
       await get(call(path + "/handover", client), 409);
       await action(client, "accept", note, 409);

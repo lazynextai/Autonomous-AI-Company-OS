@@ -182,6 +182,37 @@ def fill(page, name, text):
     page.locator(f'[name="{name}"]').first.fill(text)
 
 
+def compare_handover(box, page, payload, title, inspect=False):
+    # Even an edited record cannot choose a URL or transmit any data.
+    requests = []
+
+    def record(request):
+        requests.append((request.method, urlsplit(request.url).path, request.post_data))
+
+    page.on("request", record)
+    try:
+        click(page, "Check a saved copy")
+        if inspect:
+            box.inspect(page, "compare-handovers")
+        page.locator("#saved-copy").set_input_files(
+            {"name": "stay-private.json", "mimeType": "application/json", "buffer": payload}
+        )
+        dialog = page.locator("dialog[open]")
+        if title is None:
+            expect(dialog.locator('[role="alert"]')).to_contain_text("unavailable")
+        else:
+            expect(dialog.get_by_role("heading", name=title, exact=True)).to_be_visible()
+        expect(dialog).not_to_contain_text("stay-private")
+        expect(dialog).not_to_contain_text("local edit only")
+        if inspect:
+            box.inspect(page, "comparison-result")
+        click(page, "Close")
+    finally:
+        page.remove_listener("request", record)
+    assert len(requests) == 1 and requests[0][0] == "GET" and requests[0][1].endswith("/handover")
+    assert requests[0][2] is None
+
+
 def setup(box):
     page = box.page()
     page.goto(WEB + "/")
@@ -255,7 +286,7 @@ def read_offline(box, private, public):
     page.get_by_role("button", name="Close record").click()
     example = {
         **public["handover"], "audience": "agency",
-        "check": {"mode": "pilot", "release": "sample",
+        "check": {"mode": "pilot", "release": "sample", "checkedTogether": 6,
                   "expires": 1893456000000,
                   "checks": [{"width": width, "result": "pass", "form": form}
                              for form in (1, 2, 3) for width in (390, 1280)]},
@@ -264,6 +295,8 @@ def read_offline(box, private, public):
     check({"handover": example, "checksum": hashlib.sha256(saved).hexdigest()})
     expect(page.locator("#view")).to_contain_text("Form 3 · 1280 pixels")
     expect(page.locator("#view")).to_contain_text("Check for withdrawal")
+    expect(page.locator("#view")).to_contain_text("joint check of 6 records")
+    expect(page.locator("#view")).to_contain_text("Check a saved copy")
     page.get_by_role("button", name="Close record").click()
     check(private)
     expect(page.locator("#status")).to_contain_text("All submitted versions match")
@@ -445,10 +478,19 @@ def exercise(box, owner):
     decision(client, "Accept handover", "This covers the agreed steps.")
     with client.expect_download() as result:
         click(client, "Download record")
-    record = json.loads(result.value.path().read_text())
+    original = result.value.path().read_bytes()
+    record = json.loads(original)
     assert record["handover"]["status"] == "accepted"
     assert record["handover"]["version"] == 2
     assert "seats" not in record["handover"]
+    compare_handover(box, client, original, "Exact match", inspect=True)
+    changed = json.loads(original)
+    changed["handover"]["work"]["text"] = "local edit only"
+    changed["checksum"] = hashlib.sha256(
+        json.dumps(changed["handover"], ensure_ascii=False, separators=(",", ":")).encode()
+    ).hexdigest()
+    compare_handover(box, client, json.dumps(changed, ensure_ascii=False, indent=2).encode(), "The copies differ")
+    compare_handover(box, client, original + b" ", "The copies differ")
     click(owner, "History")
     box.inspect(owner, "history")
     click(owner, "Save private copy")
@@ -463,6 +505,7 @@ def exercise(box, owner):
     owner.locator("#search").fill("summer")
     owner.locator(".row").click()
     decision(owner, "Reopen work", "Customer changed the number of chairs.")
+    compare_handover(box, client, original, None)
     click(client, "Refresh")
     expect(client.get_by_text("Download record")).to_have_count(0)
     click(owner, "Access")

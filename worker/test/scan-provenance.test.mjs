@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import ts from "typescript";
+import { transpile as compile } from "./helpers/transpile.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const workerSrc = join(here, "../src");
@@ -21,9 +21,7 @@ const provenanceSrc = readFileSync(join(workerSrc, "scanprovenance.ts"), "utf8")
 const indexSrc = readFileSync(join(workerSrc, "index.ts"), "utf8");
 
 const transpile = (code) =>
-  ts.transpileModule(code.replace(/^export /gm, ""), {
-    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  compile(code.replace(/^export /gm, ""));
 
 // --- src/scanprovenance.ts, whole module ---------------------------------
 const provenanceJs = transpile(provenanceSrc);

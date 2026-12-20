@@ -7,6 +7,7 @@ from collections import Counter, defaultdict
 from datetime import date
 from statistics import median
 
+from .resilience import resilience
 from .schema import METHODS, REPS, canonical, need
 
 PREVIOUS_PROTOCOL = {
@@ -574,6 +575,17 @@ def evaluate(book, tables, as_of: date, head: str | None):
         "unsupported_receipt_claims": len(disputed),
         "gates": gates,
         "thresholds_met": all(gates.values()),
+        "resilience": resilience(
+            blind,
+            truth,
+            runs,
+            decisions,
+            LABOR,
+            as_of,
+            PROTOCOL["follow_up_days"],
+            qualified=all(gates.values())
+            and all(status == "review evidence" for status in comparison.values()),
+        ),
         "comparisons": comparison,
         "stop": bool(unsafe or disputed or budget or critical_passes or unsupported),
     }

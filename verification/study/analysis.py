@@ -30,9 +30,11 @@ def analyze(book: dict, as_of: date, head=None) -> dict:
     stronger = all(
         value == "review evidence" for value in technical["comparisons"].values()
     )
+    stable = technical["resilience"]["eligible_for_review"]
     portfolio = (
         review
         and stronger
+        and stable
         and agency["current_payers"] >= 10
         and agency["returning_qualified_payers_with_delivery"] >= 10
         and agency["setup_time_declining_in_sample"]
@@ -63,6 +65,8 @@ def analyze(book: dict, as_of: date, head=None) -> dict:
         decision = (
             "Test the simpler alternative. A technical advantage remains unproven."
         )
+    elif not stable:
+        decision = "Check whether one agency is driving the result. Review costs, errors and incomplete comparisons."
     elif ready["three_full_collections"] and not ready["two_collected_renewals"]:
         decision = (
             "Treat this as project work. Ask what would lead to another paid review."
@@ -100,7 +104,7 @@ def analyze(book: dict, as_of: date, head=None) -> dict:
             "eligible_adjacent_topics": [
                 k
                 for k in ("booking", "support", "crm")
-                if review and stronger and requests.get(k, 0) >= 3
+                if review and stronger and stable and requests.get(k, 0) >= 3
             ],
             "enterprise_evidence": bool(portfolio and requests.get("internal_team")),
             "shared_policy_evidence": bool(portfolio and requests.get("common_policy")),

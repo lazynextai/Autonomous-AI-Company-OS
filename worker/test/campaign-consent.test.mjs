@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import ts from "typescript";
+import { transpile } from "./helpers/transpile.mjs";
 
 const src = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "../src/services.ts"),
@@ -34,9 +34,7 @@ const parts = [
   grab(/export async function marketingFooter[\s\S]*?\n\}/),
   grab(/export function campaignConsentBasis[\s\S]*?\n\}/),
 ].map((s) =>
-  ts.transpileModule(s, {
-    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-  }).outputText,
+  transpile(s),
 ).join("\n");
 const lifted = new Function(`${parts}; return { marketingFooter, campaignConsentBasis, unsubUrl };`)();
 

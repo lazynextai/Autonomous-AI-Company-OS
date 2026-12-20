@@ -53,6 +53,35 @@ def check(root, images=None):
                     continue
                 page.goto(path.as_uri())
                 assert page.locator("h1").count() == 1
+                if name == "Alternatives.html":
+                    def value(k):
+                        return page.locator("#view-" + k).inner_text()
+
+                    assert value("room") == "Unknown"
+                    page.locator("#sameScope").click()
+                    assert value("alternative") == "Managed service"
+                    assert value("ours") == "$570.00" and value("room") == "-$200.00"
+                    assert value("ceiling") == "$250.00"
+                    page.locator("#units").fill("4")
+                    assert value("alternative") == "Maintained script"
+                    assert value("room") == "-$300.00" and value("ceiling") == "$150.00"
+                    page.locator("#ours-fee").fill("150")
+                    assert "tie" in page.locator("#finding").inner_text()
+                    page.locator("#ours-fee").fill("120")
+                    assert value("room") == "$30.00"
+                    page.locator("#ours-scope").select_option("different")
+                    assert value("room") == "Unknown"
+                    page.locator("#sameScope").click()
+                    for option in ("monitor", "script", "current"):
+                        page.locator("#" + option + "-scope").select_option("different")
+                    assert "No comparable" in page.locator("#finding").inner_text()
+                    page.locator("#sameScope").click()
+                    for units in ("0", "2.5", ""):
+                        page.locator("#units").fill(units)
+                        assert value("ours") == value("room") == "Unknown"
+                    page.locator("#restore").click()
+                    assert value("room") == "Unknown"
+                    page.locator("#sameScope").click()
                 if name == "Owner-practice.html":
                     assert page.locator("#trial").is_hidden()
                     page.locator("#begin").click()
@@ -91,6 +120,7 @@ def check(root, images=None):
                     "Owner-practice.html",
                     "Checks.html",
                     "Safety.html",
+                    "Alternatives.html",
                 }:
                     page.screenshot(path=images / f"{path.stem}-{width}.png")
                 views += 1

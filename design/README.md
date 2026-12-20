@@ -1,5 +1,7 @@
 # Lazynext interface guide
 
+Use the [handover example](https://lazynext.com/handover) to check how a change in a single record affects the decision. Always pair the state with a reason and an action in words. Keep original and current results legible at narrow widths and in print. Show the owner whether an example, a saved snapshot or a current comparison is open.
+
 The public signup check and the private workspace serve one job. The agency needs to know what happened, which release was checked, who reviewed it and what remains unresolved. The examples below come from the working interface with invented records.
 
 [Try the repair](https://lazynext.com/replay) · [Preview a handover](https://lazynext.com/sample) · [Owner sign-in](https://dashboard.lazynext.com/workspace)

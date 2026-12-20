@@ -11,8 +11,8 @@ const STEPS = [
   },
   {
     icon: Brain,
-    title: "A local walkthrough",
-    body: "After installing the local dependencies, run make demo in the project directory. It shows how a form can appear to succeed while a test record goes missing.",
+    title: "See a missed signup",
+    body: "Open the product guide and choose Check all six records. A duplicate can hide a missing signup even when the total looks right.",
   },
   {
     icon: Plug,
@@ -22,7 +22,7 @@ const STEPS = [
   {
     icon: Rocket,
     title: "Choose what can run",
-    body: "Start with an isolated preview, a test inbox and explicit limits. The live fleet and its external actions require separate setup and authorization.",
+    body: "Use invented examples in the private workspace. Real agency work needs a privacy review, written permission, an isolated setup and a separate reviewer.",
   },
 ];
 

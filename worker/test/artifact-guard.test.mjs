@@ -1,8 +1,8 @@
 // Doc-gutting guard regression. The shipped retainedLineFraction source is
 // lifted out of src/index.ts and exercised directly (no drift between test
 // and implementation), plus the call-site wiring is asserted: the guard must
-// run inside executeTask before verifyArtifact, and bootstrap scaffold must
-// never overwrite an existing file. A rewrite keeping under half of an
+// run inside executeTask before verifyArtifact. The obsolete bootstrap
+// must never return. A rewrite keeping under half of an
 // existing file's lines is destruction — a fleet task replaced the measured
 // perf baseline with generic prose (PR closed unmerged) while byte length
 // stayed similar, so this checks retained lines, not size.
@@ -11,6 +11,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { buildSync } from "esbuild";
+import { transpile } from "./helpers/transpile.mjs";
 
 const src = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "../src/index.ts"),
@@ -58,9 +60,36 @@ test("guard runs in executeTask before verification", () => {
   assert.ok(verify > gate, "gutting guard must precede verifyArtifact");
 });
 
-test("bootstrap scaffold skips existing files", () => {
-  const add = src.indexOf("bootstrap: add");
-  const skip = src.lastIndexOf("if (exists.ok) continue", add);
-  assert.ok(add > 0 && skip > 0 && skip < add,
-    "bootstrapRepo must skip files that already exist");
+const maintenance = buildSync({
+  entryPoints: [fileURLToPath(new URL("../src/maintenance.ts", import.meta.url))],
+  bundle: true, write: false, format: "cjs", platform: "node",
+});
+const scope = { exports: {} };
+new Function("module", maintenance.outputFiles[0].text)(scope);
+const { maintenanceTarget } = scope.exports;
+
+test("a missing target never creates a company, replaces records or publishes files", async () => {
+  assert.doesNotMatch(src, /bootstrapRepo|pickProduct\(|deployProduct\(|ensureSite\(|bootstrap: add|\/user\/repos/);
+  const tick = src.slice(src.indexOf("async function agentTick"), src.indexOf("function safeJson"));
+  const agentTick = new Function("maintenanceTarget", transpile(tick) + "\nreturn agentTick")(maintenanceTarget);
+  for (const row of [null, {}, {product_name: "Different"}, {product_name: "Accessibility Checker", live_urls: "{"},
+    {product_name: "Accessibility Checker", live_urls: JSON.stringify({repo: "https://github.com/other-owner/accessibility-checker"})}]) {
+    const sqls = [];
+    const db = { prepare(sql) { sqls.push(sql); return { first: async () => row }; } };
+    const result = await agentTick({ DB: db, AI: {} }, {});
+    assert.deepEqual(sqls, ["SELECT * FROM company_brain LIMIT 1"]);
+    assert.equal(result.phase, "held");
+  }
+});
+
+test("only the existing helper can receive maintenance, even with an old repository name", () => {
+  const existing = {repo: "https://github.com/lazynextai/accessibility-checker"};
+  const choose = (repo, name="Accessibility Checker") => maintenanceTarget({
+    product_name: name, live_urls: JSON.stringify({repo, api: "ignored", site: "ignored"}),
+  });
+  for (const org of ["lazynextai", "Lazynext-AI", "Lazynext-Platform"])
+    assert.deepEqual(choose("https://github.com/" + org + "/accessibility-checker.git"), existing);
+  assert.equal(choose(existing.repo, "Other"), null);
+  for (const repo of [existing.repo + "/else", existing.repo + "?other", 42, "", null])
+    assert.equal(choose(repo), null);
 });

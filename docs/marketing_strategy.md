@@ -6,6 +6,7 @@ Start with the person responsible for releasing a client site under a maintenanc
 
 ## What to demonstrate
 
+- Try [six signups](https://lazynext.com/handover). A duplicate can hide a missing entry. Ask whether the agency’s current check would catch it, and at what cost.
 - Show the [two versions](https://lazynext.com/sample). Both display success. Ask which one has two separate matching records and why that still needs review.
 - Try the [incomplete readings](https://lazynext.com/replay). Ask what should happen if permission to read the list disappears after a decision.
 - Explain how the private workspace connects the original request to the version, reviewer, accepted work and later changes. AI can suggest text and cannot sign off.

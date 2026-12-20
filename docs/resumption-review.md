@@ -2,6 +2,8 @@
 
 The public product is a supervised check of a repaired signup on an approved preview. The private workspace holds requests, the work performed, review, correction, handover and acceptance. Use the [product page](https://lazynext.com/), [interactive cases](https://lazynext.com/replay) and [owner entry](https://dashboard.lazynext.com/workspace).
 
+The [company offer](../core/operations/offering.json) is authoritative. The connected Accessibility Checker entry is for maintenance. An empty entry stops that work. Never supply a replacement mission or create a project to clear the hold. The [service map](external-dependencies.md) describes current boundaries.
+
 ## Verify the current installation
 
 - Compare the working revision, deployment versions and public assets. Check the confirmed company domain. Never assume an old release number still applies.

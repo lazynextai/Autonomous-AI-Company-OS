@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: "Lazynext",
   description: "Owner dashboard for signup reviews, private handovers and company operations.",
   // Authenticated admin surface — never index. The X-Robots-Tag response header
-  // (proxy.ts + next.config.js headers) is the authoritative layer; this meta
+  // (proxy.ts + next.config.mjs headers) is the authoritative layer; this meta
   // tag is the belt-and-braces copy that travels with the document itself.
   robots: { index: false, follow: false },
   manifest: "/manifest.webmanifest",

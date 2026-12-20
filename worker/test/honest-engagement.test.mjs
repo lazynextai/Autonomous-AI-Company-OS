@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import ts from "typescript";
+import { transpile } from "./helpers/transpile.mjs";
 
 const src = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "../src/services.ts"),
@@ -27,16 +27,14 @@ assert.ok(patterns, "BOT_UA_PATTERNS not found in src/services.ts");
 const productHost = src.match(/const UTM_PRODUCT_HOST = "[^"]+";/);
 assert.ok(productHost, "UTM_PRODUCT_HOST not found in src/services.ts");
 
-const js = ts.transpileModule(
+const js = transpile(
   patterns[0]
     + "\n" + productHost[0]
     + "\n" + liftFn("classifyClick")
     + "\n" + liftFn("leadEngagement")
     + "\n" + liftFn("engagementSummary")
     + "\n" + liftFn("marketingStatsBody")
-    + "\n" + liftFn("addCampaignUtm"),
-  { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
-).outputText;
+    + "\n" + liftFn("addCampaignUtm"));
 const { classifyClick, leadEngagement, engagementSummary, marketingStatsBody,
   addCampaignUtm } = new Function(
   `${js}; return { classifyClick, leadEngagement, engagementSummary, `

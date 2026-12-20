@@ -42,7 +42,7 @@ class Settings(BaseSettings):
 
     # App config
     knowledge_base_dir: str = "./knowledge_base"
-    products_base_dir: str = "./products"  # Base dir for product repos; one repo per product_name in company_brain
+    products_base_dir: str = "./products"  # Parent of the existing free checker checkout
     log_level: str = "INFO"
     environment: str = "development"
     founder_email: str = ""

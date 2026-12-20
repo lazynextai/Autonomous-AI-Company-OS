@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -15,7 +15,7 @@ from verification.benchmark import AXE
 from verification.browser import launch
 from verification.study.analysis import analyze
 from verification.study.fieldbook import PUBLIC, fieldbook, report
-from verification.study.schema import empty, parse, read
+from verification.study.schema import FIELDS, empty, parse, read
 
 
 def list_sample(path: Path):
@@ -42,6 +42,66 @@ def list_sample(path: Path):
                     )
                 )
             )
+
+
+def check_use_permissions(page, root):
+    # Only invented short codes in a temporary, disconnected browser.
+    day = datetime.now(timezone.utc).date()
+    today = day.isoformat()
+    book = empty(today)
+    file = root / "permissions.html"
+    file.write_text(fieldbook(book))
+    data = book["tables"]
+
+    def add(table, **values):
+        assert values.keys() <= FIELDS[table].keys()
+        data[table].append({k: values.get(k, "") for k in FIELDS[table]})
+
+    for n in "123":
+        add("interviews", agency="Office" + n, contact_state="interviewed", qualified="unknown",
+            independent_agency="yes", date=today)
+        add("tickets", sequence=n, agency="Office" + n, ticket="Fix" + n, release="Build",
+            site="Site" + n, template="T" + n, stack="Stack", split="development", kind="historical",
+            scope_ref="Scope" + n, criteria_ref="Criteria" + n, minutes_cap="30", spend_cap_usd="5",
+            critical="no")
+        add("labels", ticket="Fix" + n, truth="broken", reviewer="Reviewer" + n, independent="yes",
+            role="primary", evidence_ref="Seen" + n)
+        add("design", ticket="Fix" + n, approved_agency="Office" + n, approved_release="Build",
+            approved_scope="Scope" + n, use_status="permitted", design_permission="Consent" + n,
+            design_from=today, design_until=(day + timedelta(days=1)).isoformat(),
+            confirmed_on=today, fault_family="duplicate_record")
+    parse(book)
+    page.goto(file.as_uri())
+
+    def prompt(expected):
+        local = root / "invented.json"
+        local.write_text(json.dumps(book))
+        page.locator("#source").set_input_files([])
+        page.locator("#source").set_input_files(local)
+        page.locator('#heading').filter(has_text="Discovery").wait_for()
+        page.locator("article").first.wait_for()
+        page.locator("#nav button").filter(has_text="Optional reuse").click()
+        page.locator("#consider").click()
+        result = page.locator("#ideas").inner_text()
+        assert expected in result, result
+        assert not any(s in result for s in ("Consent", "Office", "Fix1", "Site", "Scope"))
+    prompt("arrive twice")
+    for section, field, change in (
+        ("design","use_status","withdrawn"), ("design","use_status","withheld"),
+        ("design","approved_scope","Other"), ("design","approved_release","Other"),
+        ("design","approved_agency","Other"), ("design","confirmed_on",""),
+        ("design","design_until",today), ("design","design_permission","scope1"),
+        ("design","design_permission","Consent2"), ("tickets","split","blind"),
+        ("tickets","kind","synthetic"), ("tickets","template","T2"), ("tickets","site","Site3"),
+        ("interviews","independent_agency","unknown"), ("labels","truth","unknown"),
+    ):
+        r = data[section][0]
+        first, r[field] = r[field], change
+        prompt("No suggestion")
+        r[field] = first
+    del data["design"]
+    prompt("No suggestion")
+    assert read(root / "invented.json")["tables"]["design"] == []
 
 
 def check(images: Path | None, candidates: Path | None):
@@ -86,6 +146,8 @@ def check(images: Path | None, candidates: Path | None):
                 return route.abort()
 
             page.route("**/*", local)
+            if width == 320:
+                check_use_permissions(page, root)
 
             def audit(title, page=page, width=width):
                 assert page.evaluate(
@@ -164,7 +226,11 @@ def check(images: Path | None, candidates: Path | None):
             assert len(reopened["tables"]["interviews"]) == 1
             page.goto(blank.as_uri())
             assert not page.locator("article").count()
-            assert page.locator("#nav button").count() == 10
+            assert page.locator("#nav button").count() == 11
+            page.locator("#nav button").filter(has_text="Optional reuse").click()
+            page.locator("#consider").click()
+            assert "Practice records" in page.locator("#ideas").inner_text()
+            audit("optional")
             page.locator("#source").set_input_files(file)
             page.locator("article").wait_for()
             audit("records")

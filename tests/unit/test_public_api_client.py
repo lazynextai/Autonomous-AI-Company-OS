@@ -134,5 +134,12 @@ def test_closed_hosted_waitlist_never_transmits_an_address(monkeypatch):
         pytest.fail("unexpected network request")
 
     monkeypatch.setattr("httpx.post", reject)
-    with pytest.raises(ValueError, match="waiting list is closed"):
-        LazynextApiClient(api_key="").join_waitlist("test@example.invalid")
+    for base in (
+        "https://ai-company.lazynext.com",
+        "https://AI-Company.Lazynext.Com.:443",
+        "https://lazynext.com",
+        "https://api.lazynext.com",
+        "https://ai-company-os.dry-hall-6a50.workers.dev",
+    ):
+        with pytest.raises(ValueError, match="waiting list is closed"):
+            LazynextApiClient(api_key="", base_url=base).join_waitlist("test@example.invalid")

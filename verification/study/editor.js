@@ -61,6 +61,7 @@
   }
 
   function validate(data) {
+    if (sameColumns(data?.tables, groups.filter(g => g !== 'design'))) data.tables.design = [];
     if (!sameColumns(data, Object.keys(empty)) || data.schema !== empty.schema ||
         (empty.start ? data.start !== empty.start : !validStart(data.start)) || data.purpose !== empty.purpose ||
         !sameColumns(data.tables, groups)) return false;
@@ -215,8 +216,92 @@
     return card;
   }
 
+  // Optional, local prompt for designing a new fictional exercise. Do not
+  // repurpose held-out labels, copy a private case or train anything.
+  const designs = {
+    missing_record: 'Show a success message but leave the test list empty.',
+    duplicate_record: 'Make one invented submission arrive twice.',
+    wrong_list: 'Save an invented signup to a second isolated list.',
+    unclear_confirmation: 'Replace a confirmation with a delayed error.',
+    keyboard_access: 'Hide a control from the keyboard on a narrow screen.',
+    wrong_form: 'Show two similar forms and make the other one reply.',
+  };
+  function designIdeas() {
+    if (book.purpose !== 'field') return 'Practice records cannot supply a customer pattern.';
+    const today = new Date().toISOString().slice(0,10);
+    const id = value => value.toUpperCase();
+    const t = book.tables;
+    const sources = new Set(t.interviews.filter(r => r.contact_state === 'interviewed'
+      && r.independent_agency === 'yes' && r.date && r.date <= today).map(r => id(r.agency)));
+    const blinded = new Set();
+    const identifiers = r => ['agency','site','template'].map(k => k + '/' + id(r[k]));
+    const tickets = new Map();
+    for (const r of t.tickets) {
+      if (r.split === 'blind') for (const code of identifiers(r)) blinded.add(code);
+      if (r.split === 'development' && r.kind === 'historical' && r.scope_ref && r.criteria_ref
+          && !r.exclusion && sources.has(id(r.agency))) tickets.set(id(r.ticket), r);
+    }
+    const unused = new Set(), repeated = new Set();
+    for (const grant of t.design) {
+      const code = id(grant.design_permission);
+      if (unused.has(code)) repeated.add(code);
+      unused.add(code);
+    }
+    // Reusing a scope, payment or study reference is never separate permission.
+    for (const [section, records] of Object.entries(t)) {
+      if (section === 'design') continue;
+      for (const row of records) for (const [name, value] of Object.entries(row)) {
+        if (value && (name.endsWith('_ref') || name === 'replay_approval')) repeated.add(id(value));
+      }
+    }
+    const independent = new Set(), ineligible = new Set(), operators = new Set();
+    for (const run of t.attempts) {
+      operators.add(id(run.ticket) + '/' + id(run.operator));
+      if (run.incident !== 'none') ineligible.add(id(run.ticket));
+    }
+    for (const label of t.labels) {
+      const code = id(label.ticket);
+      if (label.truth !== 'broken' || label.independent !== 'yes' ||
+          operators.has(code + '/' + id(label.reviewer))) ineligible.add(code);
+      else if (label.role === 'primary') independent.add(code);
+    }
+    const support = new Map();
+    for (const grant of t.design) {
+      const code = id(grant.ticket);
+      const r = tickets.get(code);
+      if (grant.use_status !== 'permitted' || !grant.design_permission || !grant.fault_family ||
+          repeated.has(id(grant.design_permission)) || !grant.design_from || !grant.design_until ||
+          grant.design_from > today || today >= grant.design_until || grant.confirmed_on !== today ||
+          !r || ineligible.has(code) || !independent.has(code) || identifiers(r).some(key => blinded.has(key)) ||
+          id(r.scope_ref) !== id(grant.approved_scope) || id(r.release) !== id(grant.approved_release) ||
+          id(r.agency) !== id(grant.approved_agency)) continue;
+      const family = grant.fault_family;
+      if (!support.has(family)) support.set(family, new Set());
+      const used = support.get(family);
+      const ids = identifiers(r);
+      // Conservative independent triples. A repeated site, agency or template
+      // cannot contribute a second count, even on another release.
+      if (!ids.some(ref => used.has(ref))) ids.forEach(ref => used.add(ref));
+    }
+    const ideas = Object.entries(designs).filter(([family]) => support.get(family)?.size >= 9)
+      .map(([, prompt]) => prompt);
+    return ideas.length ? 'Consider a new invented example. ' + ideas.join(' ')
+      : 'No suggestion. There is too little current, independent permissioned evidence.';
+  }
+  let clearIdeas;
+  byId('consider').onclick = () => {
+    byId('ideas').textContent = designIdeas();
+    clearTimeout(clearIdeas);
+    const now = new Date();
+    const midnight = now.setUTCHours(24, 0, 0, 0);
+    clearIdeas = setTimeout(() => { byId('ideas').textContent = ''; }, Math.max(0, midnight - Date.now()));
+  };
+  document.addEventListener('visibilitychange', () => { byId('ideas').textContent = ''; });
+
   function render() {
     const research = view === 'research';
+    byId('priorities').hidden = view !== 'design';
+    byId('ideas').textContent = '';
     const nav = byId('nav');
     nav.replaceChildren();
     const tabs = candidates.length ? ['research', ...groups] : groups;

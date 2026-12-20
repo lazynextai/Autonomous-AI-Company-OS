@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { offering } from "@/lib/offering";
 import { queryApi } from "@/lib/api";
 import ThemeToggle from "@/components/ThemeToggle";
 import {
@@ -17,7 +18,7 @@ const NAV = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/workspace", label: "Client workspace", icon: Layers },
   { href: "/delivery", label: "Release checks", icon: ListChecks },
-  { href: "/products", label: "Products", icon: Package },
+  { href: "/products", label: "Product guide", icon: Package },
   { href: "/notifications", label: "Notifications", icon: Bell },
   { href: "/search", label: "Search", icon: Search },
   { href: "/agents", label: "Agents", icon: Users },
@@ -59,7 +60,7 @@ export default function Sidebar() {
   const [open, setOpen] = useState(false);
   const [avatarMenu, setAvatarMenu] = useState(false);
   const [productMenu, setProductMenu] = useState(false);
-  const [product, setProduct] = useState("Workspace");
+  const product = offering.name;
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {
@@ -70,10 +71,6 @@ export default function Sidebar() {
           "SELECT id FROM bus_messages WHERE channel IN ('alerts','milestones','deploys') ORDER BY id DESC LIMIT 50"
         );
         setUnread(rows.filter((r) => !read.has(`e-${r.id}`)).length);
-        const p = await queryApi<{ product_name?: string }>(
-          "SELECT product_name FROM company_brain LIMIT 1"
-        );
-        if (p[0]?.product_name) setProduct(p[0].product_name);
       } catch {}
     };
     load();
@@ -119,11 +116,12 @@ export default function Sidebar() {
         </div>
         <div className="px-4 pb-4">
           <button
+            aria-expanded={productMenu}
             onClick={() => setProductMenu((o) => !o)}
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] bg-input border border-border text-sm hover:border-accentDim transition"
           >
             <Package className="w-3.5 h-3.5 text-accentSoft" />
-            <span className="flex-1 text-left text-fg font-medium truncate">{product}</span>
+            <span className="flex-1 text-left text-fg font-medium">Signup reviews</span>
             <ChevronDown className={`w-3.5 h-3.5 text-muted transition ${productMenu ? "rotate-180" : ""}`} />
           </button>
           {productMenu && (
@@ -136,11 +134,11 @@ export default function Sidebar() {
                 <Package className="w-3.5 h-3.5 text-accentSoft" /> {product}
               </Link>
               <Link
-                href="/products"
+                href="/workspace"
                 onClick={() => setProductMenu(false)}
                 className="flex items-center gap-2.5 px-4 py-2 text-xs text-muted hover:bg-cardHover hover:text-fg transition"
               >
-                <Plus className="w-3.5 h-3.5" /> New product…
+                <Plus className="w-3.5 h-3.5" /> Prepare a review
               </Link>
             </div>
           )}

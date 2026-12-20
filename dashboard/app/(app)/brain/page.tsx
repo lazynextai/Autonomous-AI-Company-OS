@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { offering } from "@/lib/offering";
 import { queryApi, parseJson } from "@/lib/api";
 import { PageHeader, Card, } from "@/components/ui";
 
@@ -10,14 +11,13 @@ export default function BrainPage() {
   useEffect(() => {
     const load = async () => {
       try {
-        const rows = await queryApi<any>("SELECT * FROM company_brain LIMIT 1");
+        const rows = await queryApi<any>("SELECT product_name, metrics, tech_stack, current_sprint, open_bugs, shipped_features, blockers FROM company_brain LIMIT 1");
         const d = rows[0];
         if (d) {
           setBrain({
             ...d,
             metrics: parseJson(d.metrics, {}),
             tech_stack: parseJson(d.tech_stack, {}),
-            live_urls: parseJson(d.live_urls, {}),
             current_sprint: parseJson(d.current_sprint, {}),
             open_bugs: parseJson(d.open_bugs, []),
             shipped_features: parseJson(d.shipped_features, []),
@@ -41,13 +41,13 @@ export default function BrainPage() {
 
   return (
     <>
-      <PageHeader title="Brain" subtitle="The company's memory: mission, stack, shipped work and blockers." />
+      <PageHeader title="Brain" subtitle="The current agency offer and separate operating records." />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card>
           <h2 className="text-sm font-semibold mb-4">Product</h2>
           <div className="space-y-3 text-sm">
-            {[["Name", brain?.product_name], ["Mission", brain?.mission], ["Description", brain?.product_description]].map(([k, v]) => (
+            {[["Name", offering.name], ["Mission", offering.mission], ["Review process", offering.work]].map(([k, v]) => (
               <div key={k}>
                 <div className="text-xs text-muted">{k}</div>
                 <div className="text-fg mt-0.5">{v || "n/a"}</div>
@@ -58,7 +58,7 @@ export default function BrainPage() {
 
         <Card>
           <h2 className="text-sm font-semibold mb-1">Recorded metrics</h2>
-          <p className="text-xs opacity-80 mb-4">Company estimates. Reconcile revenue against collected payments separately.</p>
+          <p className="text-xs opacity-80 mb-4">Internal records for {brain?.product_name || "the maintenance project"}. Check agency payments separately. Tool activity cannot prove a sale.</p>
           <div className="grid grid-cols-2 gap-4">
             {[
               ["Users", metrics.users ?? "Unknown"],
@@ -91,10 +91,10 @@ export default function BrainPage() {
         </Card>
 
         <Card>
-          <h2 className="text-sm font-semibold mb-4">Shipped ({shipped.length})</h2>
+          <h2 className="text-sm font-semibold mb-4">Maintenance history ({shipped.length})</h2>
           <div className="space-y-2 max-h-56 overflow-y-auto">
             {shipped.length === 0 ? (
-              <p className="text-sm text-muted">Nothing shipped yet.</p>
+              <p className="text-sm text-muted">No recorded items available.</p>
             ) : (
               shipped.map((f: any, i: number) => (
                 <div key={i} className="bg-input rounded-lg px-3 py-2 text-xs text-fg">

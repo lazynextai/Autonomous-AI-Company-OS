@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import ts from "typescript";
+import { transpile } from "./helpers/transpile.mjs";
 
 const src = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "../src/billing.ts"),
@@ -18,9 +18,7 @@ const src = readFileSync(
 
 const impl = src.match(/export async function reconcileBilling[\s\S]*?\n}/);
 assert.ok(impl, "reconcileBilling not found in src/billing.ts");
-const js = ts.transpileModule(impl[0].replace(/^export /, ""), {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+const js = transpile(impl[0].replace(/^export /, ""));
 
 const makeReconcile = (deps) =>
   new Function(

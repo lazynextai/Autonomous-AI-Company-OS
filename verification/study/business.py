@@ -7,6 +7,7 @@ from collections import Counter, defaultdict
 from statistics import median
 
 from .evaluation import quantiles, ratio
+from .resilience import price_pressure
 from .schema import need
 
 
@@ -615,6 +616,15 @@ def commercial(rows, as_of, *, qualified_replays=frozenset()):
             "collected_450_pilots": len(fully_paid),
             "accepted_450_pilots_with_cleanup": len(accepted),
             "qualified_recurring_margin": comparable_margin,
+            "price_pressure": price_pressure(
+                [r for r in same_group if month_key(r["month"]) == latest],
+                active & fully_paid,
+                {
+                    a for a in fully_paid
+                    if max(by_account[a]) < latest
+                    and by_account[a][max(by_account[a])]["stage"] != "churn"
+                },
+            ),
             "buyer_value_after_fee_usd": quantiles(money(v) for v in benefit),
             "periods_with_no_observed_buyer_gain": sum(x <= 0 for x in benefit),
             "permission_to_report_minutes": quantiles(recorded("first_report_minutes")),

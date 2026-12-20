@@ -1,5 +1,5 @@
 /**
- * AI Company OS - Cloudflare Worker API layer.
+ * Lazynext company operations and maintenance API.
  * D1: relational state + message bus emulation (consumer-group semantics).
  * KV: hot-path cache (company brain). Vectorize: knowledge embeddings.
  * Auth: Authorization: Bearer <API_TOKEN secret> (internal) or lzk_ API key
@@ -16,7 +16,8 @@ import { handleMcp } from "./mcp";
 import { handleA2a } from "./a2a";
 import { handleBilling, reconcileBilling } from "./billing";
 import { handleOAuth } from "./oauth";
-import { handleWebSearch, searchWeb } from "./websearch";
+import { handleWebSearch } from "./websearch";
+import { maintenanceTarget, companyScope } from "./maintenance";
 import { handleScrape, handleRender, handlePdf, handleBrowse } from "./scrape";
 import { getContainer } from "@cloudflare/containers";
 export { CodeExecContainer } from "./exec_container";
@@ -713,8 +714,7 @@ export default {
     }
   },
 
-  // Continuous agent loop: a Cloudflare cron tick makes agents act
-  // autonomously on a schedule .
+  // Each scheduled operation is independent of companion availability.
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
     if (env.DELIVERY_DB) ctx.waitUntil(expireDelivery(env));
     // Dead-man heartbeat — external checks can read cron:last_tick to prove
@@ -927,19 +927,17 @@ async function syncShippedFeatures(env: Env): Promise<{ added: number; skipped?:
   return { added, ...(truncated ? { truncated } : {}) };
 }
 
-// Autonomous agent loop: a Cloudflare cron tick makes the company act
-// continuously. Phase 1 — no product picked yet: the CEO agent does real
-// market research (Serper + Workers AI) and writes the pick to
-// company_brain. Phase 2 — product exists: agents generate concrete sprint
-// tasks against real company state.
+// Background engineering proposals are limited to the existing free tool.
+// The company offer is fixed in core/operations/offering.json. Never invent
+// a replacement product when a database or configuration read fails.
 const TICK_AGENTS = [
-  { id: "ceo_1", persona: "the CEO prioritising the sprint" },
+  { id: "ceo_1", persona: "the owner of the maintenance checklist" },
   { id: "product_manager_1", persona: "the PM shaping the roadmap" },
   { id: "backend_1", persona: "a backend engineer" },
   { id: "frontend_1", persona: "a frontend engineer" },
   { id: "market_researcher_1", persona: "a researcher with fresh competitor intel" },
   { id: "marketing_1", persona: "a growth lead" },
-  { id: "sales_1", persona: "a sales lead working outbound" },
+  { id: "sales_1", persona: "an analyst reviewing gaps in the examples" },
   { id: "devops_1", persona: "a devops engineer keeping the deploys green" },
 ];
 
@@ -964,11 +962,10 @@ async function agentTick(env: Env, ctx: ExecutionContext) {
   const brain = await env.DB.prepare("SELECT * FROM company_brain LIMIT 1")
     .first<Brain>()
     .catch(() => null);
-  if (!brain?.product_name) return pickProduct(env, ctx);
-
-  // Product picked but no repo yet — bootstrap it before anything else.
-  const urls = safeJson<Record<string, string>>(brain.live_urls) ?? {};
-  if (!urls.repo) return bootstrapRepo(env, ctx, brain);
+  const urls = maintenanceTarget(brain);
+  if (!brain || !urls) return { phase: "held", reason: "Confirm the configured companion project." };
+  // Verification and commits must use the same canonical repository.
+  brain.live_urls = JSON.stringify(urls);
 
   // Sweep stale in_progress claims to failed FIRST — a fleet process killed
   // mid-task leaves its claim wedged forever (not failed → no requeue, not
@@ -1022,10 +1019,6 @@ async function agentTick(env: Env, ctx: ExecutionContext) {
     .catch(() => ({ c: 0 }));
 
   const out: Record<string, unknown> = { phase: "operating" };
-  if (!urls.site) out.site = await ensureSite(env, ctx, brain, urls);
-  // Deploy the product worker — or redeploy until the rendered-scan build is
-  // live (api_full: repo module shipped, api_rendered=2: env bindings used).
-  if (!urls.api || !urls.api_full || urls.api_rendered !== "3") out.api = await deployProduct(env, ctx, brain, urls);
   if (pending) {
     // Observe-only P4 pass at the dispatch boundary: review the task, record
     // one `observer` episodic row, and never block/delay the execution below.
@@ -1041,69 +1034,8 @@ function safeJson<T>(s: string | null | undefined): T | null {
   try { return JSON.parse(s) as T; } catch { return null; }
 }
 
-// Phase 1: pick a real product. Web search results feed the model,
-// the pick lands in company_brain, and the decision is published to the bus.
-async function pickProduct(env: Env, ctx: ExecutionContext) {
-  if (!env.AI) return { error: "AI binding not configured" };
-  const queries = [
-    "underserved small business software needs 2026",
-    "SaaS ideas with proven demand low competition",
-    "tools indie hackers and agencies pay for monthly",
-  ];
-  const snippets: string[] = [];
-  for (const q of queries) {
-    const search = await searchWeb(env, q, 5);
-    if (search) snippets.push(...search.results.map((h) => `${h.title} — ${h.snippet}`));
-  }
-  const research = snippets.slice(0, 15).join("\n");
-  const res = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
-    messages: [
-      {
-        role: "system",
-        content:
-          "You are the CEO of an autonomous software company. Using the market research below, pick ONE software product to build and sell. It must be small enough for AI agents to ship in weeks but valuable enough that businesses pay monthly. Reply with ONLY a JSON object: {\"name\": string, \"description\": string (one sentence), \"target_user\": string, \"why_now\": string (one sentence), \"tech\": string}. No markdown, no explanation.",
-      },
-      { role: "user", content: `Market research:\n${research || "no results — rely on general knowledge"}` },
-    ],
-    max_tokens: 300,
-  });
-  const pickRaw = (res as { response?: unknown }).response;
-  const raw = (typeof pickRaw === "string" ? pickRaw : JSON.stringify(pickRaw ?? "")).trim();
-  const m = raw.match(/\{[\s\S]*\}/);
-  if (!m) return { error: "product pick not parseable", raw: raw.slice(0, 200) };
-  let pick: { name?: string; description?: string; target_user?: string; why_now?: string; tech?: string };
-  try {
-    pick = JSON.parse(m[0]);
-  } catch {
-    return { error: "product pick not parseable", raw: raw.slice(0, 200) };
-  }
-  if (!pick.name) return { error: "product pick missing name" };
-
-  await env.DB.prepare(
-    `UPDATE company_brain SET product_name=?, product_description=?, tech_stack=?, metrics=?, shipped_features='[]', open_bugs='[]', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
-  )
-    .bind(
-      pick.name,
-      `${pick.description ?? ""} Target: ${pick.target_user ?? "small businesses"}. Why now: ${pick.why_now ?? ""}`.trim(),
-      JSON.stringify({ stack: pick.tech ?? "Cloudflare Workers + D1" }),
-      JSON.stringify({ users: 0, revenue: 0, mrr: 0, uptime_pct: 100, error_rate: 0, deploy_count: 0 }),
-    )
-    .run();
-  await env.DB.prepare(
-    "INSERT INTO milestone_log (milestone_type, description) VALUES ('product_selected', ?)",
-  )
-    .bind(`CEO picked product: ${pick.name} — ${pick.description ?? ""}`)
-    .run();
-  const text = `Picked our product: ${pick.name}. ${pick.why_now ?? pick.description ?? ""}`;
-  const payload = JSON.stringify({ from: "ceo_1", agent: "ceo_1", text, model: "workers-ai/llama-3.3-70b", event: "product_selected" });
-  await publishToBus(env, ctx, "conversations", payload);
-  return { phase: "product_selected", product: pick.name, description: pick.description };
-}
-
-// Phase 2: operate — an agent generates one concrete sprint task for the real
-// product and posts a status line. Skips task creation when the queue is deep.
-// The repo's file tree feeds the prompt so tasks build one coherent product —
-// real modules, package manifest, tests — instead of disconnected files.
+// Work inside the configured companion. Publishing a service uses the
+// tested release process, never a task tick or an incomplete routing record.
 async function operate(env: Env, ctx: ExecutionContext, brain: Brain, urls: Record<string, string> = {}) {
   if (!env.AI) return { error: "AI binding not configured" };
   const a = TICK_AGENTS[Math.floor(Math.random() * TICK_AGENTS.length)];
@@ -1117,7 +1049,7 @@ async function operate(env: Env, ctx: ExecutionContext, brain: Brain, urls: Reco
   const tree = repo.includes("/") ? await listRepoFiles(env, repo) : [];
   const repoCtx = tree.length
     ? `Repo currently contains: ${tree.slice(0, 40).join(", ")}. Build on it — don't duplicate what exists.`
-    : "Repo is nearly empty — foundational tasks (package.json, core module, tests) come first.";
+    : "The project tree was unavailable. Return a null task.";
 
   // Failed/completed tasks feed back as a do-not-repeat list — exact-match
   // dedup alone lets the same idea regenerate under slightly different wording.
@@ -1143,7 +1075,7 @@ async function operate(env: Env, ctx: ExecutionContext, brain: Brain, urls: Reco
     messages: [
       {
         role: "system",
-        content: `You are ${a.persona} at an autonomous software company building "${brain.product_name}" (${brain.product_description ?? ""}). Mission: ${brain.mission ?? "build and launch a valuable product"}. North star: the deployed site must become a WORKING version of the product — a visitor can use its core feature client-side in the browser (no backend). Build ONE coherent product — real modules that import each other, a package manifest, tests (test_*.py or *.test.js), and a functional index.html. ${repoCtx}${doneCtx ? ` Already shipped or dead — do NOT repeat or rephrase: ${doneCtx}.` : ""} Already shipped — never propose again, even reworded: WCAG scanning rules and remediation suggestions, shareable/email reports, report exports (CSV + PDF on /report/:id), site crawl + monitoring + Brevo alerts, Dodo checkout/cancel/licenses/trial, lead capture + email sequences, SDKs (js/go/python), CLI, MCP/A2A/widget/PWA surfaces, dashboard metrics/analytics, SEO meta+sitemap+robots, auth/rate-limiting, CI/CD and deploy automation, feedback or notification systems, new *_report/*_summary/*_audit modules. Genuinely new work only: deeper WCAG/UX coverage, docs, tests for uncovered paths, conversion polish on the existing funnel. Stay inside the current product scope: no new platforms (no mobile/desktop apps), no additional payment providers (Dodo is the merchant of record), no additional email providers (Brevo only), no architecture rewrites — incremental product work only. The scanner is HTML/DOM-based — no PDF/document-file scanning. worker.js, index.html, src/scanner.js, package.json and test/scanner.test.mjs are managed files that cannot be edited — deliverables touching them are always rejected; propose NEW modules, tests, or docs instead. Reply with ONLY JSON: {"status": "one line, first person, under 25 words", "task": "one concrete deliverable for the sprint or null if nothing new is needed"}. No markdown.`,
+        content: `You are ${a.persona} at Lazynext. ${companyScope} ${repoCtx} ${doneCtx ? `Do not repeat or rephrase completed or rejected work: ${doneCtx}.` : ""} Only suggest a genuinely new local test or documentation gap in the free Accessibility Checker. Managed files worker.js, index.html, src/scanner.js, package.json and test/scanner.test.mjs cannot be edited. No new products, account systems, customer data, external actions or changes to live systems. Reply with ONLY JSON: {"status": "one line under 25 words", "task": "one precise local deliverable or null if none is needed"}.`,
       },
       { role: "user", content: "What are you doing right now, and what single task most needs doing next?" },
     ],
@@ -1495,200 +1427,12 @@ async function fetchRepoFiles(env: Env, repo: string): Promise<Record<string, st
   return files;
 }
 
-// Enable GitHub Pages on the product repo (main branch, root) — the product's
-// index.html goes live and every commit redeploys it automatically.
-async function ensureSite(env: Env, ctx: ExecutionContext, brain: Brain, urls: Record<string, string>) {
-  const repo = (urls.repo ?? "").replace("https://github.com/", "").replace(/\.git$/, "");
-  if (!repo.includes("/")) return null;
-  const r = await gh(env, "POST", `/repos/${repo}/pages`, {
-    source: { branch: "main", path: "/" },
-    build_type: "legacy",
-  });
-  if (!r.ok && r.status !== 409) return { error: "pages enable failed", detail: r.data };
-  const site = ((r.data.html_url as string) ?? `https://${repo.split("/")[0].toLowerCase()}.github.io/${repo.split("/")[1]}/`);
-  const newUrls = { ...urls, site };
-  await env.DB.prepare("UPDATE company_brain SET live_urls=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')")
-    .bind(JSON.stringify(newUrls)).run();
-  await env.DB.prepare("INSERT INTO milestone_log (milestone_type, description) VALUES ('site_deployed', ?)")
-    .bind(`Deployed ${brain.product_name} to ${site} via GitHub Pages`).run();
-  await publishToBus(env, ctx, "conversations", JSON.stringify({ from: "devops_1", agent: "devops_1", text: `Deployed: ${site} is live`, model: "workers-ai/llama-3.3-70b", event: "site_deployed" }));
-  return { site };
-}
-
-// Phase 2c: the product gets a real backend — the company generates a
-// self-contained Cloudflare Worker implementing its core feature, verifies it
-// in the exec container, commits it to the repo, deploys it to the account's
-// workers.dev subdomain via the Cloudflare API, and stores the live URL.
-async function deployProduct(env: Env, ctx: ExecutionContext, brain: Brain, urls: Record<string, string>) {
-  if (!env.AI || !env.CF_ACCOUNT_ID || !env.CF_API_TOKEN) return { error: "cf creds or AI missing" };
-  const name = slugify(brain.product_name!);
-  const repo = (urls.repo ?? "").replace("https://github.com/", "").replace(/\.git$/, "");
-
-  // The repo's own scanner module ships inside the Worker — the deployed API
-  // runs the same verified code the repo carries, not a one-off script.
-  let scannerSrc = "";
-  if (repo.includes("/")) {
-    const s = await gh(env, "GET", `/repos/${repo}/contents/src/scanner.js`);
-    const c = s.data?.content as string | undefined;
-    if (s.ok && c) scannerSrc = atob(c.replace(/\n/g, ""));
-  }
-
-  const res = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
-    messages: [
-      {
-        role: "system",
-        content: `You are a senior Cloudflare engineer building "${brain.product_name}" (${brain.product_description ?? ""}). Write worker.js — a Cloudflare Worker ES module (export default { async fetch(request, env) {...} }) implementing the product's core feature as a real API.${
-          scannerSrc
-            ? ` The repo ships src/scanner.js exporting scanHtml(html: string) → issues[] ({rule, message}), checkContrast(styles: [{tag,text,color,bg,size,weight}]) → issues[], and score(issues) → number. You MUST \`import { scanHtml, checkContrast, score } from './src/scanner.js'\` and use them.`
-            : ""
-        } The fetch handler MUST have signature fetch(request, env) — env.PLATFORM is a service binding to the platform worker and env.PLATFORM_TOKEN is its auth token; both are required. POST /scan accepts {"url": "..."} or {"html": "..."}. When given a URL, FIRST call the render service: env.PLATFORM.fetch(new Request("https://platform.internal/render", {method:"POST", headers:{authorization:"Bearer "+env.PLATFORM_TOKEN, "content-type":"application/json"}, body:JSON.stringify({url})})) — it returns {html, styles} of the fully rendered page; run scanHtml(html) + checkContrast(styles). If it fails, fall back to plain fetch(url) HTML with scanHtml only, and include "render_error" with the failure message in the response. Return JSON {score, issues, rendered: true|false}. GET / returns a minimal HTML page with a working form that POSTs to /scan. No other imports, no dependencies, no placeholders — it must run as-is. Reply with ONLY the code — no fences, no commentary.`,
-      },
-      { role: "user", content: "Write the worker." },
-    ],
-    max_tokens: 3500,
-  });
-  const cRaw = (res as { response?: unknown }).response;
-  const code = (typeof cRaw === "string" ? cRaw : JSON.stringify(cRaw ?? "")).trim()
-    .replace(/^```(?:js|javascript|typescript|ts)?\n?/i, "").replace(/```\s*$/, "");
-  if (!code.includes("export default") || code.length < 200) {
-    return { error: "worker generation failed", got: code.slice(0, 120) };
-  }
-
-  // Verify in the container before it deploys — just the worker plus the
-  // scanner module it imports, so the check isn't dragged down by unrelated
-  // repo files (their deps aren't needed to load this module).
-  const pseudoTask: Task = { id: "", task_id: "deploy", agent_id: "devops_1", description: `Deployable Cloudflare Worker for ${brain.product_name}`, attempts: 0 };
-  const v = await verifyArtifact(
-    env, { ...brain, live_urls: "{}" }, pseudoTask, "worker.js", code,
-    scannerSrc ? { "src/scanner.js": scannerSrc } : undefined,
-  );
-  if (!v.ok) return { error: `worker verification failed: ${v.issue}` };
-
-  // Commit to the product repo, then deploy via the Cloudflare API.
-  if (repo.includes("/")) await ghPutFile(env, repo, "worker.js", code, `devops_1: product worker (${name})`);
-
-  const acct = env.CF_ACCOUNT_ID, tok = env.CF_API_TOKEN;
-  const fd = new FormData();
-  const metadata = {
-    main_module: "worker.js",
-    compatibility_date: "2026-09-01",
-    // The product worker calls back into the platform's /render endpoint for
-    // Browser-Rendering-powered scans — token scoped to this platform only.
-    bindings: [
-      // Service binding: direct worker→worker call, no public egress.
-      { name: "PLATFORM", type: "service", service: "ai-company-os" },
-      { name: "PLATFORM_TOKEN", type: "secret_text", text: env.API_TOKEN ?? "" },
-    ],
-  };
-  fd.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
-  fd.append("worker.js", new Blob([code], { type: "application/javascript+module" }), "worker.js");
-  if (scannerSrc) {
-    fd.append("src/scanner.js", new Blob([scannerSrc], { type: "application/javascript+module" }), "src/scanner.js");
-  }
-  const up = await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/workers/scripts/${name}`, {
-    method: "PUT", headers: { authorization: `Bearer ${tok}` }, body: fd,
-  });
-  const upData = (await up.json().catch(() => ({}))) as { success?: boolean; errors?: unknown };
-  if (!up.ok || upData.success === false) return { error: "worker upload failed", detail: upData };
-
-  await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/workers/scripts/${name}/subdomain`, {
-    method: "POST", headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" },
-    body: JSON.stringify({ enabled: true }),
-  });
-  const subRes = await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/workers/subdomain`, {
-    headers: { authorization: `Bearer ${tok}` },
-  });
-  const subData = (await subRes.json().catch(() => ({}))) as { result?: { subdomain?: string } };
-  const sub = subData.result?.subdomain ?? "workers.dev";
-  const api = `https://${name}.${sub}.workers.dev`;
-
-  const newUrls = { ...urls, api, api_full: "1", api_rendered: "3" };
-  await env.DB.prepare("UPDATE company_brain SET live_urls=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')")
-    .bind(JSON.stringify(newUrls)).run();
-  await env.DB.prepare("INSERT INTO milestone_log (milestone_type, description) VALUES ('api_deployed', ?)")
-    .bind(`Deployed ${brain.product_name} API to ${api}`).run();
-  await publishToBus(env, ctx, "conversations", JSON.stringify({ from: "devops_1", agent: "devops_1", text: `Shipped the API: ${api} is live`, model: "workers-ai/llama-3.3-70b", event: "api_deployed" }));
-  return { api };
-}
-
-function slugify(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "product";
-}
-
 function sanitizePath(p: string | undefined): string {
   const clean = (p ?? "").replace(/\\/g, "/").replace(/^\/+/, "").replace(/\.\.+/g, "").slice(0, 200);
   return clean || `docs/output-${Date.now()}.md`;
 }
 
-// Phase 2a: product picked but no repo — create it on GitHub with a generated
-// README + landing page, record it in company_brain.live_urls.
-async function bootstrapRepo(env: Env, ctx: ExecutionContext, brain: Brain) {
-  if (!env.AI) return { error: "AI binding not configured" };
-  const owner = await gh(env, "GET", "/user");
-  if (!owner.ok || !owner.data.login) return { phase: "bootstrap", error: "github not connected", detail: owner.data };
-  const login = String(owner.data.login);
-  const repo = `${login}/${slugify(brain.product_name!)}`;
-
-  const created = await gh(env, "POST", "/user/repos", {
-    name: slugify(brain.product_name!),
-    private: false,
-    description: `${brain.product_name} — ${(brain.product_description ?? "").slice(0, 200)}`,
-    auto_init: false,
-  });
-  // 422 = repo already exists — that's fine, we use it.
-  if (!created.ok && created.status !== 422) {
-    return { phase: "bootstrap", error: "repo create failed", detail: created.data };
-  }
-
-  const res = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
-    messages: [
-      {
-        role: "system",
-        content: `You are the founding engineer of "${brain.product_name}" (${brain.product_description ?? ""}). Reply with ONLY JSON: {"files": [{"path": "README.md", "content": "..."}, {"path": "index.html", "content": "a minimal landing page"}]}. Markdown for README, full standalone HTML for index.html. No markdown fences.`,
-      },
-      { role: "user", content: "Generate the repo's initial files." },
-    ],
-    max_tokens: 3000,
-  });
-  const raw0 = (res as { response?: unknown }).response;
-  const raw = (typeof raw0 === "string" ? raw0 : JSON.stringify(raw0 ?? "")).trim();
-  const m = raw.match(/\{[\s\S]*\}/);
-  let files: { path: string; content: string }[] = [];
-  if (m) {
-    try {
-      const parsed = JSON.parse(m[0]) as { files?: { path: string; content: string }[] };
-      files = (parsed.files ?? []).filter((f) => f.path && f.content).slice(0, 4);
-    } catch {}
-  }
-  if (!files.length) files = [{ path: "README.md", content: `# ${brain.product_name}\n\n${brain.product_description ?? ""}\n` }];
-
-  const committed: string[] = [];
-  for (const f of files) {
-    const p = sanitizePath(f.path);
-    // The repo may already exist (422 above) — generated scaffold must never
-    // overwrite a file that's there; that's the same doc-gutting class the
-    // task artifact loop guards against.
-    const exists = await gh(env, "GET", `/repos/${repo}/contents/${p}`);
-    if (exists.ok) continue;
-    const r = await ghPutFile(env, repo, p, f.content, `bootstrap: add ${p}`);
-    if (r.ok) committed.push(p);
-  }
-
-  const repoUrl = `https://github.com/${repo}`;
-  const newUrls = { ...(safeJson<Record<string, string>>(brain.live_urls) ?? {}), repo: repoUrl };
-  await env.DB.prepare("UPDATE company_brain SET live_urls=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')")
-    .bind(JSON.stringify(newUrls)).run();
-  await env.DB.prepare("INSERT INTO milestone_log (milestone_type, description) VALUES ('repo_created', ?)")
-    .bind(`Created GitHub repo ${repoUrl} for ${brain.product_name} (${committed.length} files)`).run();
-  const text = `Created our repo: ${repoUrl} — committed ${committed.join(", ") || "nothing (exists)"}`;
-  await publishToBus(env, ctx, "conversations", JSON.stringify({ from: "devops_1", agent: "devops_1", text, model: "workers-ai/llama-3.3-70b", event: "repo_created" }));
-  return { phase: "repo_created", repo: repoUrl, committed };
-}
-
-// Phase 2b: execute one pending task — Workers AI produces a file artifact
-// which is verified (real syntax check via the exec container where the file
-// type allows, plus an LLM task-fit review), retried once on failure, then
-// committed to the product repo and the task marked completed.
+// Test an existing maintenance task before opening a pull request.
 async function executeTask(env: Env, ctx: ExecutionContext, brain: Brain, urls: Record<string, string>, task: Task) {
   const review = await deferExternalOutcome(env.DB, task);
   if (review) return { task: task.task_id, ...review };
@@ -1724,7 +1468,7 @@ async function executeTask(env: Env, ctx: ExecutionContext, brain: Brain, urls: 
       messages: [
         {
           role: "system",
-          content: `You are ${task.agent_id} at a software company building "${brain.product_name}". ${repoCtx} Choose where this task's deliverable belongs — code under src/, tests under tests/, docs under docs/, marketing under marketing/, research under docs/research/. Reuse/extend existing modules rather than creating parallel ones. Reply with ONLY JSON: {"path": "relative/file/path", "summary": "one line"}.${feedback ? ` Previous attempt was rejected: ${feedback}.` : ""}`,
+          content: `${companyScope} You are ${task.agent_id} maintaining "${brain.product_name}". ${repoCtx} Choose where this task's deliverable belongs — code under src/, tests under tests/, docs under docs/, marketing under marketing/, research under docs/research/. Reuse/extend existing modules rather than creating parallel ones. Reply with ONLY JSON: {"path": "relative/file/path", "summary": "one line"}.${feedback ? ` Previous attempt was rejected: ${feedback}.` : ""}`,
         },
         { role: "user", content: `Task: ${task.description}` },
       ],
@@ -1741,7 +1485,7 @@ async function executeTask(env: Env, ctx: ExecutionContext, brain: Brain, urls: 
       messages: [
         {
           role: "system",
-          content: `You are ${task.agent_id} at a software company building "${brain.product_name}" (${brain.product_description ?? ""}). ${repoCtx} Write the complete contents of the file "${meta?.path ?? "docs/output.md"}" for this task — real, working content, no placeholders. It must fit the existing repo: import from existing modules where sensible, use consistent naming. For test files (tests/ or *.test.js / test_*.py) use pytest or node:test so they actually run. North star: the deployed site (index.html) must become a WORKING client-side version of the product — no backend, visitors use the core feature in the browser. Reply with ONLY the file contents — no JSON wrapper, no preamble, no markdown fences.${feedback ? ` Previous attempt was rejected: ${feedback}. Fix it.` : ""}`,
+          content: `${companyScope} You are ${task.agent_id} maintaining "${brain.product_name}" (${brain.product_description ?? ""}). ${repoCtx} Write the complete contents of the file "${meta?.path ?? "docs/output.md"}" for this task — real, working content, no placeholders. It must fit the existing repo: import from existing modules where sensible, use consistent naming. For test files (tests/ or *.test.js / test_*.py) use pytest or node:test so they actually run. North star: the deployed site (index.html) must become a WORKING client-side version of the product — no backend, visitors use the core feature in the browser. Reply with ONLY the file contents — no JSON wrapper, no preamble, no markdown fences.${feedback ? ` Previous attempt was rejected: ${feedback}. Fix it.` : ""}`,
         },
         { role: "user", content: `Task: ${task.description}` },
       ],

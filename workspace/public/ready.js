@@ -8,7 +8,7 @@ const safeguards = [
   ],
   [
     "Get the site owner’s written permission",
-    "Agree on the exact private copy, forms, version, start and end times, maximum submissions and fee. Record who can stop the work.",
+    "Agree on the forms, version, timing, submission limit and fee. Get permission to recheck just those records before handover. Name the person who can stop work.",
   ],
   [
     "Prepare a separate workspace",
@@ -36,7 +36,7 @@ const stages = [
   ],
   [
     "Handover",
-    "Share only the version a separate reviewer approved. Ask the agency to accept it or request changes. Remove access and confirm cleanup when finished.",
+    "Check every expected record together against the original plan. Share the approved version. Ask the agency to accept it or request changes. Remove access and confirm cleanup.",
   ],
 ];
 
@@ -80,6 +80,7 @@ export function preparation(state) {
           <h2>What a customer would see</h2>
           <p>The customer sees their own request, scope, progress and reviewed handover. Internal notes, costs and drafts stay with the team.</p>
           <a href="https://lazynext.com/replay" rel="noopener noreferrer" target="_blank">Try eight repair decisions</a>
+          <a href="https://lazynext.com/handover" rel="noopener noreferrer" target="_blank">Would you hand over all three forms?</a>
           <a href="https://lazynext.com/sample" rel="noopener noreferrer" target="_blank">Read the sample handover</a>
         </section>
       </div>

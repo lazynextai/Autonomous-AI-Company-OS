@@ -94,7 +94,10 @@ function handover(parent,h){
     for(const c of h.check.checks){
       content(box,(c.form?"Form "+c.form+" · ":"")+c.width+" pixels",c.result);
     }
-    add(box,"small","Evidence cutoff "+date(h.check.expires)+". Check for withdrawal in the workspace.");
+    if (h.check.mode==="pilot" && [2,4,6].includes(h.check.checkedTogether) && h.check.checkedTogether===h.check.checks.length) {
+      add(box,"p","The saved report describes a joint check of "+h.check.checkedTogether+" records. It cannot tell you if they still match.");
+    }
+    add(box,"small","Evidence cutoff "+date(h.check.expires)+". Check for withdrawal in the workspace. Choose “Check a saved copy” to compare the original download.");
   }
   add(box,"p",h.notice);
   content(box,h.audience==="agency"?"Customer decision":"Recorded response",h.response?.note);

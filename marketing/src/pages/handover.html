@@ -1,0 +1,38 @@
+<div class="joint-main">
+  <div class="joint-intro">
+    <p class="eyebrow">Handover practice · Invented example</p>
+    <h1>Six signups. Six records. <em>Ready to hand over?</em></h1>
+    <p class="lead">A team checked three forms at two screen sizes. Each signup showed “Subscribed” and saved one test entry. In the first example the total is still six. Compare the entries before deciding.</p>
+    <div class="joint-tools" id="case-picker" hidden>
+      <label for="scenario">Try a different situation</label>
+      <select id="scenario">{{scenarioOptions}}</select>
+      <a class="more" href="#review-options">Make your call ↓</a>
+    </div>
+    <noscript><p>Each example below includes the answer and the next step.</p></noscript>
+  </div>
+  <section class="joint-board" aria-label="Compare test entries">{{scenarios}}
+    <p class="sr-only" aria-live="polite" id="case-announcement"></p>
+  </section>
+  <section class="joint-actions" id="review-options" aria-labelledby="which-call" hidden>
+    <h2 id="which-call">What would you do?</h2>
+    <div class="joint-buttons">
+      <button type="button" data-call="stop">Hold for a fix</button>
+      <button type="button" data-call="unknown">Ask for evidence</button>
+      <button type="button" data-call="review">Send for review</button>
+    </div>
+    <div aria-live="polite" aria-atomic="true" id="call-reply"></div>
+    <div id="call-next" hidden>
+      <button type="button" id="case-next">Next situation</button>
+      <button type="button" id="save-example">Save review notes</button>
+    </div>
+  </section>
+</div>
+<section class="section split" aria-labelledby="difference">
+  <h2 id="difference">What changed after the first check?</h2>
+  <div>
+    <p>Saved reports describe the past. In a dedicated agency workspace, the private reader looks up all approved attempts together again. It compares the original entries, destination, version and times. This adds no new signups.</p>
+    <p>Missing evidence holds the handover. A confirmed mismatch needs investigation. A complete match still needs a person’s decision. A saved file can be compared with the current handover on your device.</p>
+    <p>These examples use the same comparison rules with invented entries. They test no real form, customer system, email or live sales record. A later change can still happen.</p>
+    <div class="actions"><a href="/pilot" class="button">Plan a private review <span aria-hidden="true">→</span></a><a class="more" href="/benchmark#whole-set">See the test results</a></div>
+  </div>
+</section>

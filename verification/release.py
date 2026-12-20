@@ -373,6 +373,40 @@ def workspace_review(plan: dict, result: dict) -> dict | None:
     }
 
 
+def inbox_plan(plan: dict, pin: str) -> dict:
+    """Freeze the expected tickets separately, before any outcomes are submitted."""
+    checks = plan["checks"]
+    refs = [c["issue"] for c in checks]
+    project = checks[0]["proposal"]["task"] if refs else ""
+    if not (
+        plan["scope"]["mode"] == "pilot"
+        and secrets.compare_digest(digest(plan), pin)
+        and 1 <= len(refs) <= 3
+        and re.fullmatch(r"LN-[a-f0-9]{32}", project)
+        and re.fullmatch(r"LN-[a-f0-9]{32}", refs[0])
+        and len({r.lower() for r in refs} | {project.lower()}) == len(refs) + 1
+        and all(
+            c["role"] == ("changed" if i == 0 else "regression")
+            and c["proposal"]["task"] == project
+            for i, c in enumerate(checks)
+        )
+        and plan["maxSubmissions"] == len(refs) * 2
+        and plan["budget"]["runSlots"] == len(refs)
+    ):
+        raise Stopped("Use the independently approved plan for this workspace job.")
+    return {
+        "format": "inbox-plan/1",
+        "project": project,
+        "planDigest": pin,
+        "tickets": refs,
+        "space": plan["scope"]["space"],
+        "destination": plan["scope"]["destination"],
+        "release": plan["release"],
+        "validFrom": plan["validFrom"],
+        "expiresAt": plan["expiresAt"],
+    }
+
+
 def write_review(dest: Path, result, *, plan=None):
     dest.mkdir(mode=0o700, parents=True)
     private_file(dest / "Review.html", render(result))
@@ -386,13 +420,13 @@ def write_review(dest: Path, result, *, plan=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for key in ("prepare", "stage", "check", "demo"):
+    for key in ("prepare", "pin-inbox", "stage", "check", "demo"):
         p = commands.add_parser(key)
         if key != "demo":
             p.add_argument(
                 "issue", type=Path, help="Local copy of the private Markdown issue"
             )
-        if key in ("stage", "check"):
+        if key in ("pin-inbox", "stage", "check"):
             p.add_argument("--plan-head", required=True)
         if key == "stage":
             p.add_argument("--check-id", required=True)
@@ -420,6 +454,10 @@ def main(argv=None):
                 "Needs human review. Record this digest separately before the checks.\n"
                 + package["digest"]
             )
+        if args.command == "pin-inbox":
+            pinned = inbox_plan(plan, args.plan_head)
+            private_file(args.out, json.dumps(pinned, separators=(",", ":")))
+            print("Private test list plan prepared. This grants no access or approval.")
         if args.command == "stage":
             if plan["scope"]["mode"] != "pilot":
                 raise Stopped("Use the local demo command for synthetic data.")

@@ -1,11 +1,25 @@
+import { readFileSync } from "node:fs";
+
 // Public routing only. Never put an agency identity or credential here.
 // Keep the allowed origin as narrow as the owner pass destination.
 const agencyHost = process.env.NEXT_PUBLIC_AGENCY_HOST || "";
 if (agencyHost && !/^agency-[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?\.lazynext\.com$/.test(agencyHost))
   throw new Error("Invalid dedicated agency host");
 
+function publicOffer() {
+  const { name, mission, work, proposal } = JSON.parse(
+    readFileSync(new URL("../core/operations/offering.json", import.meta.url), "utf8")
+  );
+  if (![name, mission, work, proposal].every(value => typeof value === "string" && value.trim()))
+    throw new Error("The public agency offer is incomplete");
+  return { name, mission, work, proposal };
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Include just the public copy. Keep project files and private settings
+  // outside the dashboard's build root.
+  env: { NEXT_PUBLIC_LAZYNEXT_OFFER: JSON.stringify(publicOffer()) },
   async headers() {
     return [
       {
@@ -66,4 +80,4 @@ const nextConfig = {
   },
 };
 
-module.exports = nextConfig;
+export default nextConfig;

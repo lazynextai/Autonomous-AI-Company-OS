@@ -8,6 +8,8 @@
 
 - [Try eight repair decisions](https://lazynext.com/replay) · Invented observations only. Both attempts need distinct records in the same read. A later contradiction can reopen a decision.
 - [Sample handover](https://lazynext.com/sample)
+- [Try seven handover decisions](https://lazynext.com/handover) · An approved agency setup rechecks the original records for up to three forms together. Saved copies can be compared on the viewer’s device. Practice data only.
+- [Whole-set experiment](https://lazynext.com/benchmark#whole-set) · A careful original-row comparison matched these invented results. No independent customer benchmark.
 - [Synthetic JSON example](https://lazynext.com/sample.json)
 - [Synthetic comparison and limitations](https://lazynext.com/benchmark)
 - [Private planning checklist. Customer access is closed.](https://lazynext.com/pilot)

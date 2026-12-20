@@ -209,6 +209,14 @@ def test_controlled_fields_and_round_trip(tmp_path):
     ticket(book)
     make_csv(tmp_path / "rows", book)
     assert read(tmp_path / "rows") == book
+    (tmp_path / "rows" / "design.csv").unlink()
+    assert read(tmp_path / "rows") == book
+    old = json.loads(json.dumps(book))
+    del old["tables"]["design"]
+    assert parse(old)["design"] == []
+    legacy = tmp_path / "older.json"
+    legacy.write_text(json.dumps(old))
+    assert read(legacy) == book
     book["tables"]["tickets"][0]["site"] = "attendee@example.invalid"
     with pytest.raises(Invalid, match="anonymous") as exc:
         parse(book)
@@ -925,3 +933,126 @@ def test_owner_payments_require_returning_owners_and_matched_costs():
         and a["returning_owners_paying_in_a_later_month"] == 0
     )
     assert not a["owner_counts_met"] and a["equal_or_better_savings"]["median"] == 0
+
+
+def test_leave_one_agency_out_requires_the_registered_result_without_leaking_codes():
+    book, head = simulated()
+    eligible = analyze(book, AS_OF, head)["comparison"]["resilience"]
+    assert eligible["eligible_for_review"]
+    assert eligible["largest_case_share"] == pytest.approx(1 / 3)
+    for arm in eligible["methods"].values():
+        assert arm["strong_across_agencies"]
+        assert arm["held_up"] == arm["planned"] == arm["checked"] == 3
+        assert arm["least_saved_fraction"] == 0.5
+    for code in ("A0", "A1", "A2", "T21", "X28", "Reset", "Ecurrent"):
+        assert code not in json.dumps(eligible)
+    for sample, pin in ((book, None), simulated(exercise=True), simulated(20)):
+        check = analyze(sample, AS_OF, pin)["comparison"]["resilience"]
+        assert not check["eligible_for_review"]
+        assert not any(v["strong_across_agencies"] for v in check["methods"].values())
+
+
+def test_for_one_agency_a_much_slower_setup_can_hide_behind_a_fast_median():
+    book, head = simulated()
+    discovery(book)
+    for a in book["tables"]["attempts"]:
+        if a["method"] == "lazynext" and int(a["ticket"][1:]) <= 10:
+            a["setup_minutes"] = "12"
+    result = analyze(book, AS_OF, head)
+    c = result["comparison"]
+    assert (
+        c["thresholds_met"]
+        and c["paired_against"]["current"]["median_fraction_saved"] == 0.5
+    )
+    arm = c["resilience"]["methods"]["current"]
+    assert arm["all_historical_minutes_saved_fraction"] == 0.30
+    assert arm["least_saved_fraction"] == 0.20 and arm["held_up"] == 1
+    assert not c["resilience"]["eligible_for_review"]
+    assert "one agency" in result["decision"]
+    assert not result["manual_review"]["portfolio_evidence"]
+    assert "20.0%" in report(result)
+
+
+def test_omission_cannot_erase_missing_work_or_a_tie():
+    book, head = simulated()
+    rows = book["tables"]["attempts"]
+    rows[0]["handover_minutes"] = ""
+    rec = analyze(book, AS_OF, head)
+    arm = rec["comparison"]["resilience"]["methods"]["current"]
+    assert (
+        arm["checked"] == 1
+        and arm["planned"] == 3
+        and not arm["strong_across_agencies"]
+    )
+    assert "Incomplete" in report(rec)
+    rows[0]["handover_minutes"] = "0"
+    for row in rows:
+        if row["method"] == "fixed":
+            row["review_minutes"] = "10"
+    c = analyze(book, AS_OF, head)["comparison"]["resilience"]
+    assert not c["eligible_for_review"] and not c["methods"]["fixed"]["held_up"]
+
+
+def test_price_pressure_does_not_use_unreconciled_or_unrelated_income():
+    book = empty(START)
+    discovery(book)
+    for a in range(3):
+        pilot(book, a)
+    pilot(book, 1, "2027-03", "renewal")
+    pilot(book, 2, "2027-03", "renewal")
+    pressure = analyze(book, AS_OF)["agency"]["price_pressure"]
+    assert pressure["paying_organizations"] == 2
+    assert not pressure["complete"] and pressure["largest_share"] is None
+    pilot(book, 0, "2027-03", "renewal", agreement_usd=500, cleared_usd=500)
+    pilot(book, 92)
+    pilot(book, 92, "2027-03", "renewal", agreement_usd=999, cleared_usd=999)
+    pressure = analyze(book, AS_OF)["agency"]["price_pressure"]
+    assert pressure["complete"] and pressure["paying_organizations"] == 3
+    assert pressure["largest_share"] == pytest.approx(500 / 1098)
+    assert pressure["monthly_usd_after_largest_leaves"] == 598
+    assert pressure["monthly_contribution_usd_after_largest_leaves"] == 598 - 3 * 49
+    assert pressure["margin_at_20_percent_lower_price"] == pytest.approx(
+        1 - 147 / (1098 * 0.8)
+    )
+    book["tables"]["accounts"][4]["recovery_minutes"] = ""
+    p = analyze(book, AS_OF)["agency"]["price_pressure"]
+    assert not p["complete"] and p["margin_at_20_percent_lower_price"] is None
+
+
+def test_dashboard_summary_excludes_names_references_and_private_fields(tmp_path):
+    book, head = simulated()
+    discovery(book)
+    for i in range(3):
+        pilot(book, i)
+        pilot(book, i, "2027-03", "renewal")
+    source = tmp_path / "book.json"
+    source.write_text(json.dumps(book))
+    out = tmp_path / "Agency-summary.json"
+    main(
+        [
+            "report",
+            str(source),
+            "--as-of",
+            AS_OF.isoformat(),
+            "--head",
+            head,
+            "--dashboard",
+            str(out),
+        ]
+    )
+    raw = out.read_text()
+    assert len(raw.encode()) <= 2048 and not out.stat().st_mode & 0o077
+    fields = json.loads(raw)
+    assert fields["comparison"] == "review"
+    assert fields["renewed"] == fields["collected"] == fields["held"] == 3
+    assert fields["leastSaved"] == 0.50
+    assert {k for k, v in fields.items() if isinstance(v, str)} == {
+        "format",
+        "purpose",
+        "asOf",
+        "comparison",
+    }
+    assert not any(
+        key in raw
+        for key in ["Scope", "Agreement", "T28", "A1", "reference", "tables", head]
+    )

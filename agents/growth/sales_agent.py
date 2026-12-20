@@ -7,6 +7,7 @@ import time
 import uuid
 
 from agents.base_agent import BaseAgent, TaskResult
+from core.operations.offering import CONTEXT, NAME
 from core.cloudflare_client import CloudflareClient
 from core.config import get_settings
 from core.messaging.channels import Channels
@@ -69,9 +70,8 @@ class SalesAgent(BaseAgent):
             return
         brain = await self.company_brain.get()
         prompt = f"""Create a short outbound sales batch plan for today.
-Product: {brain.product_name or "Undefined"}
-Mission: {brain.mission or "Acquire initial users"}
-Metrics: {brain.metrics}
+{CONTEXT}
+Internal estimates only, never buyer evidence: {brain.metrics}
 
 Return plain text with:
 1) ICP segment
@@ -81,7 +81,7 @@ Return plain text with:
 5) success KPI for this batch"""
         plan = await self.call_llm(self.get_system_prompt(), prompt)
         qualified = await self._qualify_leads()
-        campaign_id = await self._draft_campaign(brain.product_name or "Lazynext")
+        campaign_id = await self._draft_campaign(NAME)
         await self.message_bus.publish(
             Channels.AGENT_REPORTS,
             ReportMessage(
@@ -116,7 +116,6 @@ Return plain text with:
             )
             if not rows:
                 return 0
-            brain = await self.company_brain.get()
             selection, icp = await self._active_profile()
             updates: list[tuple[str, list]] = []
             for lead in rows:
@@ -130,14 +129,13 @@ Return plain text with:
                 verdict = await self.call_llm(
                     "You are a lead qualifier. Return ONLY compact JSON.",
                     "Score this prospect's fit for the product.\n"
-                    f"Product: {brain.product_name or 'Lazynext'} — "
-                    f"{brain.mission or 'WCAG accessibility scanning SaaS'}\n"
+                    f"{CONTEXT}\n"
                     f"{icp_section}"
                     f"Lead: name={lead.get('name') or ''}, "
                     f"company={lead.get('company') or ''}, "
                     f"email={lead.get('email') or 'none'}\n"
                     f"Research notes: {(lead.get('notes') or '')[:800]}\n"
-                    "Competitors that sell accessibility products/services "
+                    "Direct competitors that sell equivalent agency signup reviews "
                     "are disqualified — never nurture a rival.\n"
                     'Reply {"score":0-10,"verdict":"qualified|nurture|'
                     'disqualified","why":"<=160 chars"}',
@@ -235,7 +233,7 @@ Return plain text with:
                 self.logger.info("draft_campaign_skipped", reason="no_subscribed_contacts")
                 return None
             copy_prompt = (
-                f"Write one outreach email for {product_name} to a cold prospect.\n"
+                f"{CONTEXT}\nDraft an internal example for {product_name} with invented details.\n"
                 "Output exactly two lines:\n"
                 "SUBJECT: <subject line>\n"
                 "BODY: <plain text, 3 short paragraphs, no greeting placeholder, no HTML>"
@@ -271,11 +269,8 @@ Return plain text with:
                 )
                 return None
             if not body:
-                body = (
-                    f"Hi,\n\n{product_name} scans websites for accessibility issues and "
-                    "produces a prioritized fix list — free rendered scan, no signup.\n\n"
-                    "Worth a look? Reply and I'll send your site's report."
-                )
+                self.logger.warning("draft_campaign_skipped", reason="missing_body")
+                return None
             html_body = "".join(
                 f"<p>{html.escape(p.strip())}</p>"
                 for p in body.split("\n") if p.strip()

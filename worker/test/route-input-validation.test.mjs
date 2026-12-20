@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import ts from "typescript";
+import { transpile } from "./helpers/transpile.mjs";
 import { readJson, fakeCtx, fakeDb, fakeKv } from "./helpers/lift.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -38,18 +38,14 @@ const slice = indexSource.slice(
 assert.ok(slice.includes("class HttpError"), "validation helpers must sit in the lifted slice");
 assert.ok(slice.includes("async function handleBusPoll"), "handleBusPoll must sit in the lifted slice");
 
-const sliceJs = ts.transpileModule(slice, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+const sliceJs = transpile(slice);
 
 // `scanStatsHostViolation` is lifted from its own module (it has no imports, so
 // the slice is self-contained) — the corpus guard is asserted against the real
 // implementation, not a stub. `fanOut` is the only collaborator left and is
 // fire-and-forget for briefing inserts.
-const provenanceJs = ts.transpileModule(
-  readFileSync(join(HERE, "..", "src", "scanprovenance.ts"), "utf8").replace(/^export /gm, ""),
-  { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
-).outputText;
+const provenanceJs = transpile(
+  readFileSync(join(HERE, "..", "src", "scanprovenance.ts"), "utf8").replace(/^export /gm, ""));
 const { scanStatsHostViolation } = new Function(
   `${provenanceJs}; return { scanStatsHostViolation };`,
 )();
@@ -103,9 +99,7 @@ const buildRoute = (extra = {}) => {
         return jsonFn({ stubbed: n });
       }),
   );
-  const js = ts.transpileModule(`${slice}\n${routeSliceSource}`, {
-    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const js = transpile(`${slice}\n${routeSliceSource}`);
   const out = new Function(
     ...collaborators,
     "json",

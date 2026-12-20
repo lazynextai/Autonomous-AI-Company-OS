@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
-import ts from "typescript";
+import { transpile } from "./helpers/transpile.mjs";
 
 const source = readFileSync(new URL("../src/delivery/model.ts", import.meta.url), "utf8");
-const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } });
-const { effective, evaluate, transition, needsReconciliation, receiptWindow } = await import("data:text/javascript;base64," + Buffer.from(js.outputText).toString("base64"));
+const js = transpile(source);
+const { effective, evaluate, transition, needsReconciliation, receiptWindow } = await import("data:text/javascript;base64," + Buffer.from(js).toString("base64"));
 
 const scope = { mode: "fixture", origin: "http://127.0.0.1:3001", space: "a", reviewer: "client1", destination: "sink", windowSeconds: 5 };
 const criteria = { ...{ reviewer: scope.reviewer }, kind: "newsletter", task: "lead", path: "/form", form: "id",

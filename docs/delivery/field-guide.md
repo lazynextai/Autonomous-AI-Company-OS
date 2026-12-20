@@ -35,6 +35,14 @@ Append `--candidates /private/Agency-candidates.csv` to include the prepared lis
 
 Replace the dates with actual observation dates. The software checks structure, consistency and arithmetic. A human must inspect the underlying evidence. Use neutral codes such as `A017`, `S008` and `P051`. Use the same organization code in every sheet. Treat brands with the same buying authority as one organization. Keep people, client names, account IDs, raw tickets, correspondence, contact details, payment documents, URLs containing identifiers, screenshots and authentication material out of these records. Maintain a separate protected lookup under the owner's control. Use USD after retaining any rate and conversion date in the private source. Empty optional cells mean unknown.
 
+### Owner summary and private design permission
+
+You can add `--dashboard .delivery/Agency-summary.json` to the report command. Open just that small file in **Analytics** in the owner dashboard. It contains fixed counts, dates, outcomes and financial summaries, no individual references. The view reads it on the owner's device. It cannot grant access, verify payments or write any values back. Retain it as confidential. Use the full private report to check context, costs, missing entries and the [additional comparisons](evaluation.md#when-one-agency-changes-the-conclusion).
+
+The **Optional reuse** table is empty for older workbooks. Leave it empty unless there is a separate written right to develop an invented test privately. A normal review agreement is insufficient. Log a distinct approval reference, issue, organization, release, scope, type of failure, dates and current decision. Confirm again on the day you use it, in UTC. The end date is exclusive. Mark withdrawals immediately and deal separately with copies already made.
+
+Only three or more unrelated agencies with distinct sites and templates, matching permission and independent broken-case labels can prompt a generic practice idea. Only historical development examples count. An overlap with a held-back agency, site or template excludes that source. Practice, contradictory labels and recorded harmful effects cannot supply ideas. The suggestions use a fixed set of invented scenarios. The workbook cannot verify who signed an agreement. It grants no right to share cases, train models or publish client material. The permissions do not affect any registered outcome.
+
 ## Select participants and measure the full funnel
 
 1. Freeze the candidate list before recruitment. Review evidence links for currency, common ownership and duplication. Group by published service, platform and geography. Verify size directly. Domain hints and platform mentions do not establish location, client count, buyer authority or technical fit.

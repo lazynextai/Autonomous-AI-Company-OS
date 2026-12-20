@@ -39,6 +39,14 @@ def test_complete_release_required_even_after_handover(tmp_path):
                 data["journeys"][0]["issue"] = initial["ticket"]
                 package = compile_issue(data)
                 assert package["status"] == "requires_human_review", package.get("questions")
+                issue = folder / "issue.md"
+                issue.write_text(markdown(data))
+                frozen = folder / "Inbox-plan.json"
+                main(["pin-inbox", str(issue), "--plan-head", package["digest"], "--out", str(frozen)])
+                assert not frozen.stat().st_mode & 0o077
+                assert not any(v in frozen.read_text() for v in ("preview.example", "safe-1", "review-1", "cleanup-1"))
+                package["inboxPlan"] = read_json(frozen)
+                assert len(package["inboxPlan"]["tickets"]) == 3
                 print(json.dumps(package), file=process.stdin, flush=True)
                 evidence = json.loads(process.stdout.readline())
                 heads, docs = evidence["heads"], evidence["docs"]
@@ -48,8 +56,6 @@ def test_complete_release_required_even_after_handover(tmp_path):
                 hold = assess(plan, package["digest"], short, docs)
                 assert hold["result"] == "hold"
                 assert workspace_review(plan, hold) is None
-                issue = folder / "issue.md"
-                issue.write_text(markdown(data))
                 headfile = folder / "references.json"
                 headfile.write_text(json.dumps(heads))
                 for key, doc in docs.items():
