@@ -14,10 +14,40 @@ FUNNEL_FIELDS = (
     "licenses_pro", "licenses_free", "subscriptions_active", "monitors",
 )
 
+ACTIVITY_NOTE = (
+    "These counts measure activity. Exclude internal tests, practice handovers and test payments "
+    "from customer totals. A signup, email address or contact record cannot establish a customer "
+    "relationship or identify a unique person. Use separately verified, dated evidence for each relationship."
+)
+
+# A model can prioritize a review. It cannot supply facts or set a total.
+_REVIEWS = {
+    "records": "Separate practice activity from independently confirmed work before assessing demand.",
+    "receipts": "Check actual receipts and refunds separately before reporting any sales.",
+    "coverage": "Check the source and time range of each count before comparing reporting periods.",
+    "delivery": "Review open issues and repeat the handover exercise with invented data.",
+}
+
+
+def review_prompt() -> str:
+    options = "\n".join(f"- {key}: {note}" for key, note in _REVIEWS.items())
+    return "Choose one next check. Return only the option key, without any other text.\n" + options
+
+
+def review_advice(choice: object, funnel: dict | None) -> str:
+    """Use local text even on an invalid reply, missing measurements or model error."""
+    if all(funnel_number(funnel, key) == "unavailable" for key in FUNNEL_FIELDS):
+        return "Restore the missing activity report before comparing any figures."
+    key = choice.strip() if isinstance(choice, str) else ""
+    return _REVIEWS.get(key, _REVIEWS["records"])
+
+
 HARD_RULES = """Use only the verified operating counts.
 - The companion tool reports {subs} subscription records. They cannot establish a buyer, a payment or a license match.
 - Keep agency customers, receipts, refunds, revenue and recurring revenue unavailable unless independently reconciled.
 - Never describe a test transaction, license, site scan, draft or CRM entry as demand or a conversion.
+- Exclude owner accounts, test sign-ins, invented contacts and internal approvals from customer totals.
+- Do not count email addresses, leads, logins or subscriptions as people or infer a buyer from an email domain.
 - Never state that an agency paid or that nobody paid based on these counts.
 - Never estimate or infer missing values, attribute activity to a person, promise a launch or present a trial as recurring."""
 
@@ -41,6 +71,7 @@ def format_verified_facts(funnel: dict | None) -> str:
     test = isinstance(funnel, dict) and funnel.get("billing_mode") == "test"
     lines = [
         "VERIFIED FACTS — checker and company activity only.",
+        f"- {ACTIVITY_NOTE}",
         ("- Dodo TEST MODE. Test transactions cannot collect money." if test
          else "- Billing mode unavailable for this summary."),
         "- Paying agencies, collected revenue and recurring revenue are unavailable here. Check actual receipts and refunds separately.",
