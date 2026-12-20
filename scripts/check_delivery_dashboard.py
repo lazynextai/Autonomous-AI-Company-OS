@@ -44,6 +44,7 @@ def dashboard(f, *, connected=True):
     env.update(
         NEXT_TELEMETRY_DISABLED="1",
         DASHBOARD_SESSION_TOKEN=owner,
+        DASHBOARD_PASSPHRASE="disposable fixture only",
         DELIVERY_MODE="fixture",
         DELIVERY_API_URL=f.control,
         SIGN_REPLACEMENT_GRANTS=json.dumps({
@@ -419,6 +420,13 @@ def check_owner_only(browser, url, owner, images):
         assert denied.status == 401 and "no-store" in denied.headers["cache-control"]
     assert ctx.request.get(url + "/api/delivery?view=board").status == 401
 
+    # These fixtures cannot reach company services. A matching passphrase
+    # without a working phone check must never establish an owner session.
+    unavailable = ctx.request.post(url + "/api/login", data={"passphrase": "disposable fixture only"})
+    assert unavailable.status == 503 and not unavailable.headers.get("set-cookie")
+    assert "no-store" in unavailable.headers["cache-control"]
+    assert ctx.request.get(url + "/workspace", max_redirects=0).status == 307
+
     page = ctx.new_page()
     page.set_default_timeout(8000)
     unexpected, logins = [], []
@@ -497,6 +505,9 @@ def run(images: Path | None = None):
         context.add_cookies(
             [{"name": "lazynext_session", "value": owner, "url": url, "httpOnly": True}]
         )
+        for action in ("disable", "setup", "confirm"):
+            held = context.request.post(url + "/api/2fa", data={"action": action})
+            assert held.status == 403 and "no-store" in held.headers["cache-control"]
         assert context.request.get(path + "?view=jobs&id=WEB-41").status == 400
         assert context.request.post(url + "/api/workspace", headers={
             "Origin": "https://other.invalid", "x-workspace-action": "open"
