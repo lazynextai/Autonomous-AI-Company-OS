@@ -15,7 +15,7 @@ type Env = DeliveryEnv & {
   PILOT_AUTHORIZATION?: string;
   RELEASE_RECORDS?: Pick<ReleaseRecords, "check">;
 };
-type Permission = AgencyWindow & { privacyRef: string; scopeRef: string };
+type Permission = AgencyWindow & { privacyRef: string; scopeRef: string; recheckRef: string };
 
 // These references point at records checked by a person outside the system.
 // A form, AI suggestion or click on the planning page cannot supply them.
@@ -27,7 +27,7 @@ function permission(env: Env): Permission | null {
     const ref = (v: string) => typeof v === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]{2,62}$/.test(v);
     const { scope } = config(env);
     return p &&
-      Object.keys(p).length === 7 &&
+      Object.keys(p).length === 8 &&
       Object.values(p).every((v) => typeof v === "string") &&
       p.company === env.PILOT_COMPANY &&
       p.space === scope.space &&
@@ -35,7 +35,8 @@ function permission(env: Env): Permission | null {
       validWindow(p) &&
       ref(p.scopeRef) &&
       ref(p.privacyRef) &&
-      p.privacyRef.toLowerCase() !== p.scopeRef.toLowerCase()
+      ref(p.recheckRef) &&
+      new Set([p.privacyRef, p.scopeRef, p.recheckRef].map((id) => id.toLowerCase())).size === 3
       ? p
       : null;
   } catch {
@@ -60,9 +61,9 @@ export class PilotProof extends WorkerEntrypoint<Env> {
     const p = permission(this.env);
     if (!p || !link || p.company !== link.company || p.space !== link.scope) return null;
     try {
-      const { host, start, end, company, space } = p;
+      const { host, start, end, company, space, recheckRef } = p;
       const result = await summarize(this.env, project, ticket, Date.now(), link, this.env.PILOT_REVIEW, {
-        reader: this.env.RELEASE_RECORDS, window: { host, start, end, company, space },
+        reader: this.env.RELEASE_RECORDS, window: { host, start, end, company, space, recheckRef },
       });
       if (!result) return null;
       return { ...result, expires: Math.min(result.expires, Date.parse(p.end)) };

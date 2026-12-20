@@ -373,8 +373,19 @@ def workspace_review(plan: dict, result: dict) -> dict | None:
     }
 
 
-def inbox_plan(plan: dict, pin: str) -> dict:
-    """Freeze the expected tickets separately, before any outcomes are submitted."""
+def inbox_plan(plan: dict, pin: str, reads: dict) -> dict:
+    """Freeze the tickets and separate read authority before the first attempt."""
+    ref = reads.get("recheckRef") if isinstance(reads, dict) else None
+    if not (
+        isinstance(ref, str)
+        and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{2,62}", ref)
+        and set(reads) == {"format", "planDigest", "recheckRef", "allowRepeatedReads"}
+        and reads["format"] == "handover-reads/1"
+        and reads["allowRepeatedReads"] is True
+        and reads["planDigest"] == pin
+        and ref.casefold() not in {str(v).casefold() for v in plan["authority"].values()}
+    ):
+        raise Stopped("Confirm separate permission for repeated checks on this exact plan.")
     checks = plan["checks"]
     refs = [c["issue"] for c in checks]
     project = checks[0]["proposal"]["task"] if refs else ""
@@ -395,7 +406,9 @@ def inbox_plan(plan: dict, pin: str) -> dict:
     ):
         raise Stopped("Use the independently approved plan for this workspace job.")
     return {
-        "format": "inbox-plan/1",
+        "format": "inbox-plan/2",
+        "allowRepeatedReads": True,
+        "recheckRef": ref,
         "project": project,
         "planDigest": pin,
         "tickets": refs,
@@ -428,6 +441,11 @@ def main(argv=None):
             )
         if key in ("pin-inbox", "stage", "check"):
             p.add_argument("--plan-head", required=True)
+        if key == "pin-inbox":
+            p.add_argument(
+                "--read-approval", type=Path, required=True,
+                help="Local custodian record of permission for repeated reads of this plan",
+            )
         if key == "stage":
             p.add_argument("--check-id", required=True)
         else:
@@ -455,7 +473,7 @@ def main(argv=None):
                 + package["digest"]
             )
         if args.command == "pin-inbox":
-            pinned = inbox_plan(plan, args.plan_head)
+            pinned = inbox_plan(plan, args.plan_head, read_json(args.read_approval, limit=1024))
             private_file(args.out, json.dumps(pinned, separators=(",", ":")))
             print("Private test list plan prepared. This grants no access or approval.")
         if args.command == "stage":

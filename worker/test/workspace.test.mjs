@@ -525,11 +525,14 @@ for (const pilot of [false, true])
         assert.equal((await show()).checkReady, false);
         await j.configure({ ...review, validUntil: review.asOf });
         assert.equal((await show()).checkReady, false);
-        const plan = { format: "inbox-plan/1", project: j.id, planDigest, tickets: [ticket], release,
+        const plan = { format: "inbox-plan/2", project: j.id, planDigest, tickets: [ticket], release,
+          allowRepeatedReads: true, recheckRef: "fixture-rechecks",
           space: "test-space", destination: "test-list", validFrom: review.asOf - 300000,
           expiresAt: review.asOf + 300000 };
         for (const [reader, pinned] of [
           ["absent", plan], ["wrong-company", plan], ["wrong-list", plan], ["ready", undefined],
+          ["ready", { ...plan, format: "inbox-plan/1" }], ["ready", { ...plan, allowRepeatedReads: false }],
+          ["ready", { ...plan, recheckRef: "different-approval" }], ["ready", { ...plan, recheckRef: undefined }],
           ["ready", { ...plan, tickets: [ticket, "lost"] }], ["ready", { ...plan, planDigest: "b".repeat(64) }],
           ["ready", { ...plan, validFrom: review.asOf }], ["ready", { ...plan, expiresAt: review.asOf }],
         ]) {
@@ -551,7 +554,7 @@ for (const pilot of [false, true])
         delivered.check.checks.map((i) => i.result),
         ["pass", "pass"],
       );
-      assert.doesNotMatch(JSON.stringify(delivered), /permit-check|witness-check|trace|review-1/);
+      assert.doesNotMatch(JSON.stringify(delivered), /permit-check|witness-check|trace|review-1|fixture-rechecks|recheckRef|allowRepeatedReads/);
       if (pilot) {
         assert.equal(delivered.check.checkedTogether, 2);
         assert.ok(!JSON.stringify(delivered).includes(probes[0].trace));
@@ -654,6 +657,10 @@ test("agency setup stays closed with an invalid time window or a rehearsal bindi
     { accessUntil: Date.now() + 31 * 86400000 },
     { practiceBuild: "build-101" },
     { permission: false },
+    { recheckRef: null },
+    { recheckRef: "fixture-Agreement" },
+    { recheckRef: "fixture-clearance" },
+    { recheckRef: "bad reference" },
     { controlCompany: "LN-" + "b".repeat(32) },
   ]) {
     const w = await instance(t, { pilotCompany: dedicated, ...settings });

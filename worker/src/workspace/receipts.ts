@@ -13,7 +13,7 @@ const valid = (s: string) => typeof s === "string" && /^LN-[a-f0-9]{32}$/.test(s
 
 export type PilotBinding = { company: string; scope: string; planDigest: string };
 type LocalAttempt = ExpectedAttempt & { readUntil: number };
-type ReadAccess = { window: AgencyWindow; reader?: Pick<ReleaseRecords, "check"> };
+type ReadAccess = { window: AgencyWindow & { recheckRef: string }; reader?: Pick<ReleaseRecords, "check"> };
 async function one(env: DeliveryEnv, project: string, ticket: string, now: number, pilot?: PilotBinding,
   attempts?: LocalAttempt[]) {
   const { scope, db } = config(env);

@@ -46,6 +46,7 @@ export async function workspace({
   mode = pilotCompany ? "agency" : "practice",
   host = "agency-fixture.lazynext.com",
   permission = true,
+  recheckRef = "fixture-rechecks",
   accessFrom = Date.now() - 60000,
   accessUntil = Date.now() + 3600000,
 } = {}) {
@@ -144,6 +145,7 @@ export async function workspace({
                             end: new Date(end).toISOString(),
                             privacyRef: "fixture-clearance",
                             scopeRef: "fixture-agreement",
+                            ...(recheckRef === null ? {} : { recheckRef }),
                           }),
                         }
                       : {}),

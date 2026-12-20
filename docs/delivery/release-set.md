@@ -18,14 +18,19 @@ The [owner preparation workspace](../workspace/README.md) stays closed to custom
 
 1. Use the existing [test inbox procedures](README.md) with a new isolated database. Choose `worker/src/pilot-inbox-worker.ts` as the entry file. It retains the documented receipt routes and adds the private `ReleaseRecords` service. Keep public preview and development aliases off. Retain the existing writer, observer and cleanup separation. Never connect a production mailing list.
 2. Privately set `RELEASE_WINDOW` on that inbox. Copy the five exact strings `company`, `space`, `host`, `start` and `end` from the approved agency window and include the approved test-list code as `destination`. Do not copy the underlying documents, review references or passwords. Include the narrower approved reading interval in the plan.
-3. The inbox custodian independently checks the plan reference and prepares the list of expected issues. Run the following with a fresh private output path. A practice request is refused.
+3. The inbox custodian checks the plan reference against the signed scope. Get separate written permission from both the agency and the site owner to recheck the original records for that exact list, release and time window. Opening or refreshing an authorized job, reviewing it, downloading it and comparing a saved copy can each trigger another read. No form is resubmitted. If the agreement covers just the first read, stop here.
+
+   After checking the approval independently, the custodian creates a private file named `read-approval.json` with exactly four fields. Set `format` to `handover-reads/1`, `planDigest` to the independently held fingerprint of the approved plan, `recheckRef` to a distinct private record reference, and `allowRepeatedReads` to the JSON boolean `true` only when that permission is in force. Keep private documents, names and contact information out. The file records a decision made elsewhere. It cannot grant access.
+
+   The controller custodian verifies the same reference independently and includes it in `PILOT_AUTHORIZATION`. Run the following with a fresh private output path. A practice request, a missing record or permission for another plan is refused.
 
 ```sh
 python -m verification.release pin-inbox .delivery/issue.md \
-  --plan-head "$PLAN_HEAD" --out .delivery/Inbox-plan.json
+  --plan-head "$PLAN_HEAD" --read-approval .delivery/read-approval.json \
+  --out .delivery/Inbox-plan.json
 ```
 
-4. Install that exact file as a private `RELEASE_PLAN` setting on the dedicated inbox. It includes the ordered issue references, project, plan fingerprint, space, release, list and time limits. Never shorten it to fit a partial result. Keep both settings out of source control.
+4. Install that exact file as a private `RELEASE_PLAN` setting on the dedicated inbox. The new `inbox-plan/2` includes the repeat-read decision and its reference along with the ordered issues, project, plan fingerprint, space, release, list and time limits. A version 1 plan has no recheck permission. Never relabel it. Obtain a fresh decision for a new plan. Never shorten it to fit a partial result. Keep both settings out of source control.
 5. In the controller's private configuration bind `RELEASE_RECORDS` to the new inbox service with entry point `ReleaseRecords`. Only the controller needs this private binding. Do not give the workspace credentials for the test list. Follow the [separate workspace setup](../workspace/first-agency.md) for permissions and the `PilotProof` binding.
 6. Review each result, costs, corrections and latest approved references as described in the [release procedure](release.md). The controller custodian verifies the complete release and installs the new `Workspace-review.json` as `PILOT_REVIEW`. Old reviews without the current time limits must be checked again.
 7. On withdrawal, stop reads and access, clear the private approvals and plan, reconcile effects, revoke access and follow the [closeout procedure](closeout.md). A saved copy cannot be remotely deleted.

@@ -23,3 +23,15 @@ test("the public record carries the reproducible count and the strong control re
   assert.match(read("benchmark.html"), /separate direct comparison/);
   assert.equal(totals.fullComparisonMisses,0);
 });
+
+test("the approved reading can repeat and needs separate permission", () => {
+  for (const name of ["pricing.html","pilot.html","docs.html","privacy.html","terms.html","legal.html","brief.js"]) {
+    const text = read(name);
+    assert.match(text, /repeat/i, name);
+    assert.match(text, /separat(e|ely)/i, name);
+    assert.match(text, /refresh/i, name);
+    assert.doesNotMatch(text, /recheckRef|allowRepeatedReads|fixture-rechecks/);
+  }
+  assert.match(read("brief.js"), /Get separate approval for repeat checks/);
+  assert.doesNotMatch(read("pricing.html"), /permission, one reading/);
+});
