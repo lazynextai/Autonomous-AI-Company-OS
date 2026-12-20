@@ -25,6 +25,12 @@ make workspace-test
 
 The browser check starts a temporary dashboard and simulated services with disposable credentials. It covers old registration links, owner gating, role separation, request handling, evidence, costs, review and removal. Running the development server by itself does not connect to deployed company services.
 
+### Why these versions travel together
+
+The dashboard uses the [Next.js ESLint configuration](https://nextjs.org/docs/app/api-reference/config/eslint) with ESLint 10. Next.js has supported this combination since 16.4. Three plugins bundled through that configuration still declare older peer ranges. The package overrides apply only to those specific versions under the Next.js configuration. The [compatibility test](test/lint-compatibility.test.mjs) exercises each plugin with actual source examples. Remove an override when its plugin supports the new version directly.
+
+Use the Node 24 types that match the build and keep the dashboard on the latest compatible TypeScript 6.0 release. Its [lint parser](https://typescript-eslint.io/users/dependency-versions/) still needs the older compiler interface. The worker has a separate toolchain. For an upgrade, run `npm ci --strict-peer-deps`, `npm ls --all`, `node --test`, `npm run lint -- --max-warnings 0` and `npm run build` in this directory, then repeat the browser check.
+
 ## Publishing
 
 After verification, use the project's Cloudflare build and release process. Confirm the company, private control and workspace service bindings match the intended environment. Check actual pages and owner-only data boundaries after release. A redirect to sign-in alone does not confirm that an owner page exists. Keep rollback versions outside this repository.
