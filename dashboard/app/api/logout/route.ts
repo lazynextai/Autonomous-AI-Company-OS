@@ -1,14 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
-import { workerFetch } from "@/lib/worker";
+import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: NextRequest) {
-  const member = req.cookies.get("lz_user_session")?.value;
-  const sessionToken = member?.split(".")[0];
-  if (sessionToken) {
-    await workerFetch("/kv/delete", { key: `session:${sessionToken}` }).catch(() => {});
-  }
+export function POST() {
+  // Clear both local cookies without using a retired member credential.
   const res = NextResponse.json({ ok: true });
   res.cookies.set("lazynext_session", "", { httpOnly: true, maxAge: 0, path: "/" });
   res.cookies.set("lz_user_session", "", { httpOnly: true, maxAge: 0, path: "/" });

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifySession } from "@/lib/auth";
 
 // Root-level public files only (dashboard/public/*). Nested paths like
 // /agents/test.js or /tasks/foo.bar are app routes and MUST hit the session gate.
@@ -28,13 +27,9 @@ function nonIndexable<T extends NextResponse>(res: T): T {
   return res;
 }
 
-// Session gate: everything except public auth pages, their APIs, and real
-// static assets requires the lazynext_session cookie (set by /api/login with the
-// owner passphrase stored in the DASHBOARD_PASSPHRASE secret).
-// Internal /api/* routes proxy to the worker with the owner bearer token,
-// so they require the owner session specifically — a member session
-// (lz_user_session, HMAC-signed by /api/auth) only grants page access.
-export async function proxy(req: NextRequest) {
+// Only the owner session can open dashboard pages or call private APIs.
+// Do not accept an old member cookie, even if it was signed before the pause.
+export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (
     pathname === "/login" ||
@@ -50,22 +45,19 @@ export async function proxy(req: NextRequest) {
   }
   const owner = !!process.env.DASHBOARD_SESSION_TOKEN &&
     req.cookies.get("lazynext_session")?.value === process.env.DASHBOARD_SESSION_TOKEN;
-  const member = await verifySession(
-    req.cookies.get("lz_user_session")?.value,
-    process.env.DASHBOARD_SESSION_TOKEN
-  );
+  if (owner) return nonIndexable(NextResponse.next());
   if (pathname.startsWith("/api/")) {
-    // /api/logout only clears the caller's own cookies — members allowed.
-    if (owner || (pathname === "/api/logout" && member)) return nonIndexable(NextResponse.next());
-    return nonIndexable(NextResponse.json({ error: "unauthorized" }, { status: 401 }));
+    return nonIndexable(NextResponse.json(
+      { error: "unauthorized" },
+      { status: 401, headers: { "Cache-Control": "no-store" } }
+    ));
   }
-  // Agency summaries are local files. Keep the study view in the owner's area.
-  const study = pathname === "/analytics" || pathname.startsWith("/analytics/");
-  if (owner || (member && !study)) return nonIndexable(NextResponse.next());
   const url = req.nextUrl.clone();
   url.pathname = "/login";
-  if (pathname === "/workspace") url.search = "?next=workspace";
-  return nonIndexable(NextResponse.redirect(url));
+  url.search = pathname === "/workspace" ? "?next=workspace" : "";
+  const redirect = NextResponse.redirect(url);
+  redirect.headers.set("Cache-Control", "no-store");
+  return nonIndexable(redirect);
 }
 
 export const config = {

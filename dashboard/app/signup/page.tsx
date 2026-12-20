@@ -14,7 +14,7 @@ export default function SignupClosed() {
           <a className="bg-accent text-white font-semibold rounded-lg py-3 px-5" href="https://lazynext.com/replay">
             Try a sample review
           </a>
-          <Link className="text-accentSoft underline" href="/login">Existing member sign-in</Link>
+          <Link className="text-accentSoft underline" href="/login">Owner sign-in</Link>
         </div>
       </section>
     </main>
