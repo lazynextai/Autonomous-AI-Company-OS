@@ -42,11 +42,21 @@ def test_complete_release_required_even_after_handover(tmp_path):
                 issue = folder / "issue.md"
                 issue.write_text(markdown(data))
                 frozen = folder / "Inbox-plan.json"
-                main(["pin-inbox", str(issue), "--plan-head", package["digest"], "--out", str(frozen)])
+                approved = folder / "read-scope.json"
+                approved.write_text(json.dumps({
+                    "format": "handover-reads/1",
+                    "planDigest": package["digest"],
+                    "recheckRef": "fixture-rechecks",
+                    "allowRepeatedReads": True,
+                }))
+                main(["pin-inbox", str(issue), "--plan-head", package["digest"],
+                      "--read-approval", str(approved), "--out", str(frozen)])
                 assert not frozen.stat().st_mode & 0o077
                 assert not any(v in frozen.read_text() for v in ("preview.example", "safe-1", "review-1", "cleanup-1"))
                 package["inboxPlan"] = read_json(frozen)
                 assert len(package["inboxPlan"]["tickets"]) == 3
+                assert package["inboxPlan"]["format"] == "inbox-plan/2"
+                assert package["inboxPlan"]["allowRepeatedReads"] is True
                 print(json.dumps(package), file=process.stdin, flush=True)
                 evidence = json.loads(process.stdout.readline())
                 heads, docs = evidence["heads"], evidence["docs"]

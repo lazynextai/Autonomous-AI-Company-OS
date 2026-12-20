@@ -16,7 +16,7 @@ const safeguards = [
   ],
   [
     "Check the test setup",
-    "Use invented addresses and an empty test list. Confirm that other systems cannot receive submissions. Agree on a stop procedure and a deletion date.",
+    "Use invented addresses and an empty test list. Confirm that other systems cannot receive submissions. Approve repeat checks of the test list separately. Agree on a cutoff, a stop procedure and a deletion date.",
   ],
   [
     "Choose the reviewer",
@@ -130,6 +130,7 @@ export function worksheet(action) {
       "• Which private version, exact forms, expected reply and test list are covered?",
       "• What are the dates, time zone, submission limit and agreed fee, if any?",
       "• Can the observer find two distinct records per form in the same reading?",
+      "• Who has written permission to repeat this check on opening, refresh or download, and until when?",
       "• Who can stop the check and handle a missing or duplicate record?",
       "• How will access end, test records be erased and deletion be confirmed?",
       "• Who is responsible for the final decision and any follow-up?",

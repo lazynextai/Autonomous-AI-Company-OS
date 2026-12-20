@@ -209,6 +209,15 @@ try {
     const accepted = (await handover()).handover;
     assert.equal(accepted.status, "accepted");
     assert.equal(accepted.version, round);
+    // Scope can be withdrawn independently after sign-off. Previously
+    // approved results and a valid owner session cannot revive the grant.
+    assert.doesNotMatch(JSON.stringify(accepted), /recheckRef|fixture-rechecks|allowRepeatedReads/);
+    await w.configure(pins, undefined, undefined, "ready", { ...inboxPlan, allowRepeatedReads: false });
+    await handover(409);
+    assert.equal((await api(path)).proof.setCheck.state, "unavailable");
+    assert.equal((await api(path, undefined, customer)).handover, null);
+    await configure(pins);
+    assert.deepEqual((await handover()).handover, accepted);
     if (round === 1) {
       firstProof = accepted.check.reference;
       await change("reopen", { note: "Check a new approved example version." });

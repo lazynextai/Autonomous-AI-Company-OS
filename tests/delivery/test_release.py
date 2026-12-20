@@ -206,3 +206,44 @@ def test_two_complete_release_cycles_and_held_out_neighbour(tmp_path):
             ]
         )
     assert e.value.code == 3 and (tmp_path / "hold/Review.html").exists()
+
+
+def test_pinning_requires_separate_approval_for_repeated_reads(tmp_path, capsys):
+    data = request("https://preview.example.test", "build-101")
+    data.update(mode="pilot", space="test-space", destination="test-list", windowSeconds=5,
+                safetyRef="safe-1", erasureRef="cleanup-1")
+    for check in data["journeys"]:
+        check["task"] = "LN-" + "a" * 32
+    data["journeys"][0]["issue"] = "LN-" + "b" * 32
+    pin = compile_issue(data)["digest"]
+    request_file = tmp_path / "job.md"
+    request_file.write_text(markdown(data))
+    output = tmp_path / "plan.json"
+    approval = tmp_path / "reads.json"
+    args = ["pin-inbox", str(request_file), "--plan-head", pin, "--out", str(output)]
+    with pytest.raises(SystemExit):
+        main(args)
+    args += ["--read-approval", str(approval)]
+    reference = "separate-rechecks"
+    allowed = {"format": "handover-reads/1", "planDigest": pin, "allowRepeatedReads": True,
+               "recheckRef": reference}
+    for wrong in [
+        None, False, {}, {"unexpected": "private"}, {**allowed, "extra": "private"},
+        {**allowed, "format": "wrong"}, {**allowed, "planDigest": "f" * 64},
+        {**allowed, "allowRepeatedReads": False}, {**allowed, "allowRepeatedReads": 1},
+        {**allowed, "recheckRef": data["scopeRef"].upper()},
+        {**allowed, "recheckRef": "invalid reference"},
+    ]:
+        approval.write_text(json.dumps(wrong))
+        with pytest.raises(SystemExit):
+            main(args)
+        assert not output.exists()
+    approval.write_text(json.dumps(allowed)[:-1] + ', "allowRepeatedReads":true}')
+    with pytest.raises(SystemExit):
+        main(args)
+    assert not output.exists()
+    approval.write_text(json.dumps(allowed))
+    main(args)
+    assert read_json(output)["recheckRef"] == reference
+    result = capsys.readouterr()
+    assert reference not in result.err + result.out
