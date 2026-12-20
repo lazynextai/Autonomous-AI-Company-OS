@@ -99,23 +99,8 @@ if ! PGPASSWORD="$PGPASS" psql -h 127.0.0.1 -U postgres -d listmonk -tc "SELECT 
   /usr/local/bin/listmonk --install --idempotent --config /etc/listmonk.toml --yes >> /tmp/listmonk-install.log 2>&1 || { beacon install-fail; exit 1; }
 fi
 
-# --- Seed the API user for Postiz (basic-auth username:token) ---
-# v6 api users store sha256hex(token) in users.password, password_login=false,
-# email '<user>@api' — verified live: direct INSERT works, and listmonk caches
-# creds at boot so seeding here (before supervisord starts it) is picked up.
-if [ -n "${LISTMONK_API_USER:-}" ] && [ -n "${LISTMONK_API_TOKEN:-}" ]; then
-  HASH=$(printf '%s' "$LISTMONK_API_TOKEN" | sha256sum | cut -d' ' -f1)
-  ROLE=$(PGPASSWORD="$PGPASS" psql -h 127.0.0.1 -U postgres -d listmonk -Atc \
-    "SELECT id FROM roles WHERE type='user' AND name='Super Admin' LIMIT 1" 2>/dev/null || true)
-  ROLE=${ROLE:-1}
-  PGPASSWORD="$PGPASS" psql -h 127.0.0.1 -U postgres -d listmonk -c \
-    "INSERT INTO users (username, password_login, password, email, name, type, user_role_id, status)
-     VALUES ('$LISTMONK_API_USER', false, '$HASH', '$LISTMONK_API_USER@api', 'Postiz API', 'api', $ROLE, 'enabled')
-     ON CONFLICT (username) DO UPDATE SET password=EXCLUDED.password, user_role_id=EXCLUDED.user_role_id, status='enabled'" \
-    || beacon apiseed-fail
-  beacon apiseed-done
-fi
-
+# Manage publishing permissions explicitly in Listmonk. A restart must
+# preserve disabled accounts and any changes to their roles or credentials.
 beacon supervisord-exec
 
 # Best-effort backup on shutdown so the last state lands in R2.
