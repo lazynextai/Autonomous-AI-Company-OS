@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { workerFetch } from "@/lib/worker";
 import { rateLimited } from "@/lib/auth";
-import * as OTPAuth from "otpauth";
+import { checkUnavailable, ownerAuthenticator } from "@/lib/owner-authenticator";
 
 export const dynamic = "force-dynamic";
 
@@ -12,12 +12,6 @@ async function env() {
   } catch {
     return process.env as Record<string, string | undefined>;
   }
-}
-
-async function kvGet(key: string): Promise<string | null> {
-  const r = await workerFetch("/kv/get", { key });
-  const d = await r.json();
-  return d.value ?? null;
 }
 
 export async function POST(req: NextRequest) {
@@ -31,21 +25,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  // Real TOTP second factor — when enabled, the passphrase alone isn't enough.
-  const twoFactorOn = (await kvGet("flag:two_factor")) === "true";
-  const secret = await kvGet("2fa:secret");
-  if (twoFactorOn && secret) {
-    if (!code) return NextResponse.json({ totp: true });
-    const t = new OTPAuth.TOTP({
-      issuer: "Lazynext", label: "founder", algorithm: "SHA1",
-      digits: 6, period: 30, secret: OTPAuth.Secret.fromBase32(secret),
-    });
-    if (t.validate({ token: String(code), window: 1 }) === null) {
-      return NextResponse.json({ error: "invalid authenticator code" }, { status: 401 });
-    }
+  const verify = await ownerAuthenticator(workerFetch);
+  const headers = { "Cache-Control": "no-store" };
+  if (!verify) return NextResponse.json({ error: checkUnavailable }, { status: 503, headers });
+  if (!code) return NextResponse.json({ totp: true }, { headers });
+  if (!verify(code)) {
+    return NextResponse.json({ error: "invalid authenticator code" }, { status: 401, headers });
   }
 
-  const res = NextResponse.json({ ok: true });
+  const res = NextResponse.json({ ok: true }, { headers });
   res.cookies.set("lazynext_session", token, {
     httpOnly: true,
     secure: true,

@@ -8,7 +8,9 @@ The [dashboard](https://dashboard.lazynext.com) connects the owner to agency pre
 
 ## Access and safe use
 
-- Existing members can sign in and use account recovery. Member access does not grant owner privileges. The old registration page shows the public example. The signup action refuses new accounts.
+- Only the owner can sign in. The dashboard ignores existing member sessions. Registration remains closed. Member login, confirmation and password recovery are paused. Old links display a notice without calling a service. The member endpoint always returns 403.
+- Reopening requires a separately approved release. Keep old member sessions invalid, replace affected credentials, and verify fresh logins, recovery and revocation before restoring access. A rollback to the earlier dashboard would restore member access.
+- The existing owner authenticator is required for every new sign-in. Preserve the original enrollment. Confirm the owner’s factor is available before release. An unavailable check blocks new sessions. Enrollment changes are unavailable during owner-only operation.
 - The owner dashboard and workspace have different sessions. Keep workflow and evidence credentials separate. Preserve the exact read allowlist and independent reviewer.
 - The practice environment accepts invented examples only. No customer identities or private preview links belong there. See [first agency preparation](../docs/workspace/first-agency.md).
 

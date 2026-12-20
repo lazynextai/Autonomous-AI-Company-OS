@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -43,6 +44,7 @@ def dashboard(f, *, connected=True):
     env.update(
         NEXT_TELEMETRY_DISABLED="1",
         DASHBOARD_SESSION_TOKEN=owner,
+        DASHBOARD_PASSPHRASE="disposable fixture only",
         DELIVERY_MODE="fixture",
         DELIVERY_API_URL=f.control,
         SIGN_REPLACEMENT_GRANTS=json.dumps({
@@ -400,11 +402,78 @@ def check_analytics(browser, url, owner, images=None):
     print("PASS · Local summary, missing results, practice, private file rejection, clearing, totals and 8 accessibility checks.")
 
 
+def check_owner_only(browser, url, owner, images):
+    """Use the local fixture's disposable secret to model a previously valid member session."""
+    ctx = browser.new_context(viewport={"width": 360, "height": 800}, service_workers="block")
+    token = secrets.token_hex(24)
+    signature = hmac.new(owner.encode(), token.encode(), "sha256").hexdigest()
+    ctx.add_cookies([{"name": "lz_user_session", "value": token + "." + signature,
+                      "url": url, "httpOnly": True}])
+    for path in ["/", "/delivery", "/workspace", "/analytics", "/agents", "/governance"]:
+        denied = ctx.request.get(url + path, max_redirects=0)
+        target = "/login?next=workspace" if path == "/workspace" else "/login"
+        assert denied.status == 307 and denied.headers["location"].endswith(target), path
+        assert "noindex" in denied.headers["x-robots-tag"]
+        assert "no-store" in denied.headers["cache-control"]
+    for endpoint in ["/api/workspace", "/api/query", "/api/logout"]:
+        denied = ctx.request.post(url + endpoint)
+        assert denied.status == 401 and "no-store" in denied.headers["cache-control"]
+    assert ctx.request.get(url + "/api/delivery?view=board").status == 401
+
+    # These fixtures cannot reach company services. A matching passphrase
+    # without a working phone check must never establish an owner session.
+    unavailable = ctx.request.post(url + "/api/login", data={"passphrase": "disposable fixture only"})
+    assert unavailable.status == 503 and not unavailable.headers.get("set-cookie")
+    assert "no-store" in unavailable.headers["cache-control"]
+    assert ctx.request.get(url + "/workspace", max_redirects=0).status == 307
+
+    page = ctx.new_page()
+    page.set_default_timeout(8000)
+    unexpected, logins = [], []
+
+    def intercept(route):
+        req = route.request
+        if req.url == url + "/api/login" and req.method == "POST":
+            logins.append(req.post_data_json)
+            if len(logins) == 1:
+                return route.fulfill(json={"totp": True})
+            return route.fulfill(status=401, json={"error": "Test code rejected"})
+        if not req.url.startswith(url + "/") or req.method != "GET" or "/api/" in req.url:
+            unexpected.append(req.method)
+            return route.abort()
+        return route.continue_()
+
+    ctx.route("**/*", intercept)
+    for path in ["/forgot", "/reset#token=example", "/verify#token=example"]:
+        response = page.goto(url + path)
+        assert response.status == 200 and "noindex" in response.headers["x-robots-tag"]
+        page.get_by_role("heading", name="Member access is paused.").wait_for()
+        assert not page.locator("form, input, button").count()
+        assert page.get_by_role("link", name="Owner sign-in").get_attribute("href") == "/login"
+    if images:
+        page.screenshot(path=str(images / "paused.png"))
+    page.goto(url + "/login?next=workspace")
+    assert not page.locator('input[type=email], a[href="/forgot"], a[href="/signup"]').count()
+    page.get_by_label("Owner passphrase", exact=True).fill("invented locally")
+    login = page.get_by_role("button", name="Sign in", exact=True)
+    login.click()
+    page.get_by_label("Authenticator code", exact=True).fill("000000")
+    if images:
+        page.screenshot(path=str(images / "owner-sign-in.png"))
+    login.click()
+    page.get_by_role("alert").filter(has_text="Test code rejected").wait_for()
+    assert logins == [{"passphrase": "invented locally"}, {"passphrase": "invented locally", "code": "000000"}]
+    assert not unexpected
+    ctx.close()
+    print("PASS · Old member sessions, recovery and confirmation stay paused. Owner sign-in still asks for a code.")
+
+
 def run(images: Path | None = None):
     if images:
         images.mkdir(exist_ok=True, parents=True)
     with fixture() as f, dashboard(f) as (url, owner), sync_playwright() as api:
         browser = launch(api)
+        check_owner_only(browser, url, owner, images)
         context = browser.new_context(viewport={"width": 1440, "height": 1000})
         context.add_init_script(
             """localStorage.setItem('lz_onboarded','1');sessionStorage.setItem('lz_splashed','1')"""
@@ -418,15 +487,16 @@ def run(images: Path | None = None):
         page.get_by_role("heading", name="New accounts are closed.").wait_for()
         assert not page.locator("form, input").count()
         assert page.get_by_role("link", name="Try a sample review").get_attribute("href") == "https://lazynext.com/replay"
-        assert page.get_by_role("link", name="Existing member sign-in").get_attribute("href") == "/login"
+        assert page.get_by_role("link", name="Owner sign-in").get_attribute("href") == "/login"
         page.goto(url + "/login")
         assert not page.locator('a[href="/signup"]').count()
         assert page.get_by_role("button", name="Sign in", exact=True).count() == 1
-        for example in ({}, {"email": "example@example.invalid", "password": "invented-test-only"}):
-            closed = context.request.post(url + "/api/auth", data={"action": "signup", **example})
-            assert closed.status == 403 and "New accounts are closed" in closed.json()["error"]
-            assert not closed.headers.get("set-cookie")
-        print("PASS · Existing sign-in stays available. Old registration links and requests stay closed.")
+        for action in ["signup", "login", "verify", "forgot", "reset"]:
+            for example in ({}, {"email": "example@example.invalid", "password": "invented-test-only"}):
+                closed = context.request.post(url + "/api/auth", data={"action": action, **example})
+                assert closed.status == 403 and "New accounts are closed" in closed.json()["error"]
+                assert "no-store" in closed.headers["cache-control"] and not closed.headers.get("set-cookie")
+        print("PASS · Old registration links and all member actions stay closed.")
         path = url + "/api/delivery"
         assert context.request.get(path + "?view=board").status == 401
         assert context.request.post(url + "/api/workspace").status == 401
@@ -435,6 +505,9 @@ def run(images: Path | None = None):
         context.add_cookies(
             [{"name": "lazynext_session", "value": owner, "url": url, "httpOnly": True}]
         )
+        for action in ("disable", "setup", "confirm"):
+            held = context.request.post(url + "/api/2fa", data={"action": action})
+            assert held.status == 403 and "no-store" in held.headers["cache-control"]
         assert context.request.get(path + "?view=jobs&id=WEB-41").status == 400
         assert context.request.post(url + "/api/workspace", headers={
             "Origin": "https://other.invalid", "x-workspace-action": "open"
