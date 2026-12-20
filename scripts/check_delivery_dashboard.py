@@ -245,7 +245,9 @@ def check_private_links(browser, url, owner, images=None):
 def check_offering(browser, url, owner, images=None):
     """A companion maintenance row cannot select or publish the company product."""
     from verification.benchmark import AXE
-    from core.operations.offering import MISSION, NAME
+    # The browser job uses Playwright alone. Read the shared copy without
+    # importing the separate background workers and their dependencies.
+    offer = json.loads((ROOT / "core/operations/offering.json").read_text(encoding="utf-8"))
 
     ctx = browser.new_context(service_workers="block", reduced_motion="reduce")
     ctx.add_init_script("localStorage.setItem('lz_onboarded','1');sessionStorage.setItem('lz_splashed','1')")
@@ -276,8 +278,8 @@ def check_offering(browser, url, owner, images=None):
     for path in ("/products", "/", "/brain"):
         page.goto(url + path)
         main = page.locator("main")
-        main.get_by_text(NAME, exact=True).wait_for()
-        assert MISSION in main.inner_text()
+        main.get_by_text(offer["name"], exact=True).wait_for()
+        assert offer["mission"] in main.inner_text()
         if path == "/products":
             assert "$450" in main.inner_text() and "Customer access is closed" in main.inner_text()
             for link in ["/workspace", "/delivery", "/analytics", "https://lazynext.com/handover"]:
