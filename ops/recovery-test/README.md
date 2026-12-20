@@ -102,6 +102,16 @@ authorized recovery. Reconcile later changes and consent or unsubscribe
 records before considering a cutover. A storage rollback can bring back
 old scheduled jobs and obsolete credentials.
 
+Postiz, Listmonk and the WordPress blog use only their configured custom
+domains. Keep the default and preview addresses disabled when releasing
+or rolling back. Check the actual host bindings after deployment.
+
+Listmonk startup leaves publishing accounts alone, even when the Worker
+still has old integration settings. Removing the startup step does not
+revoke an existing account. Review restored API users and disable obsolete
+access before allowing traffic. If publishing is approved again, create
+a separate account with only the permissions needed for that work.
+
 For Postiz, check organization ownership, integrations and scheduled
 work. For Listmonk, check user access, intended list identifiers and the
 suppression state. Do not substitute a different list or reactivate old

@@ -9,8 +9,6 @@ interface Env {
   POSTGRES_LOCAL_PASSWORD?: string;
   LISTMONK_ADMIN_USER?: string;
   LISTMONK_ADMIN_PASSWORD?: string;
-  LISTMONK_API_USER?: string;
-  LISTMONK_API_TOKEN?: string;
   ADMIN_RESTART_KEY?: string;
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
@@ -24,7 +22,7 @@ export class ListmonkStack extends Container {
   defaultPort = 9000; // nginx — proxies to listmonk on 127.0.0.1:9001
   sleepAfter = "30m";
 
-  constructor(ctx: DurableObjectState, env: Env) {
+  constructor(ctx: ConstructorParameters<typeof Container>[0], env: Env) {
     super(ctx, env);
     // Worker secrets reach the container only through envVars.
     this.envVars = {
@@ -35,8 +33,6 @@ export class ListmonkStack extends Container {
           "POSTGRES_LOCAL_PASSWORD",
           "LISTMONK_ADMIN_USER",
           "LISTMONK_ADMIN_PASSWORD",
-          "LISTMONK_API_USER",
-          "LISTMONK_API_TOKEN",
           "R2_ACCESS_KEY_ID",
           "R2_SECRET_ACCESS_KEY",
           "R2_ACCOUNT_ID",
@@ -63,7 +59,7 @@ export class ListmonkStack extends Container {
         return new Response("forbidden", { status: 403 });
       }
       if (url.searchParams.get("hard") === "1") {
-        const archive = this.envVars;
+        const archive = this.envVars ?? {};
         if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(archive.R2_BUCKET ?? "") ||
             archive.R2_BUCKET === archive.CLOUDFLARE_BUCKETNAME ||
             !/^[A-Za-z0-9_-]{64,}$/.test(archive.R2_ARCHIVE_PASSWORD ?? "") ||

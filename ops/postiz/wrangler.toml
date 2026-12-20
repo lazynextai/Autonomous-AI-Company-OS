@@ -2,6 +2,12 @@ name = "postiz-stack"
 main = "src/index.ts"
 compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+[[routes]]
+pattern = "postiz.lazynext.com"
+custom_domain = true
 
 [[containers]]
 # wrangler builds Dockerfile and pushes to the CF registry on deploy.
