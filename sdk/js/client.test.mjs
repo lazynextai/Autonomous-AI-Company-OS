@@ -115,6 +115,11 @@ test("searchKnowledge rejects an envelope with no results list", async () => {
 
 test("the hosted waiting list refuses an address before any network call", async (t) => {
   const mock = t.mock.method(globalThis, "fetch", () => assert.fail("no request allowed"));
-  await assert.rejects(new Lazynext().joinWaitlist("test@example.invalid"), /waiting list is closed/);
+  for (const baseUrl of [
+    undefined, "https://AI-Company.Lazynext.Com.:443", "https://lazynext.com",
+    "https://api.lazynext.com", "https://ai-company-os.dry-hall-6a50.workers.dev",
+  ]) {
+    await assert.rejects(new Lazynext({ baseUrl }).joinWaitlist("test@example.invalid"), /waiting list is closed/);
+  }
   assert.equal(mock.mock.callCount(), 0);
 });

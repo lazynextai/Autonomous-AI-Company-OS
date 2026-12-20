@@ -1,18 +1,20 @@
 {
   "$comment": "Baseline scores for marketing/public/*.html. Regenerate with `node scripts/slop_gate.mjs --update-baseline` after an intentional copy change, and review the diff before committing.",
   "tolerance": 3,
-  "generated": "2026-12-16",
+  "generated": "2026-12-20",
   "pages": {
     "accessibility.html": 0,
     "benchmark.html": 0,
     "blog/three-times-our-own-metrics-lied-to-us/index.html": 0,
     "changelog.html": 0,
     "docs.html": 0,
+    "handover.html": 0,
     "index.html": 0,
     "legal.html": 0,
     "pilot.html": 0,
     "pricing.html": 0,
     "privacy.html": 0,
+    "replay.html": 0,
     "sample.html": 0,
     "status.html": 0,
     "terms.html": 0

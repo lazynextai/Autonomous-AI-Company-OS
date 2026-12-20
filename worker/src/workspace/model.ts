@@ -263,6 +263,12 @@ export function ready(p: Project, proof?: ReceiptSummary | null) {
     proof.project === p.id &&
     proof.release === p.release &&
     proof.passed &&
+    proof.expires > Date.now() &&
+    (p.brief?.kind !== "pilot" ||
+      (proof.setCheck?.state === "aligned" && [2, 4, 6].includes(proof.setCheck.attempts) &&
+        proof.checks.length === proof.setCheck.attempts &&
+        proof.checks.every((c, i) => c.form === 1 + Math.floor(i / 2) &&
+          c.width === (i % 2 ? 1280 : 390) && c.result === "pass"))) &&
     proof.mode === (p.brief?.kind === "pilot" ? "pilot" : "fixture") &&
     (!locked(p) || latest(p)?.proof?.digest === proof.digest)
   );

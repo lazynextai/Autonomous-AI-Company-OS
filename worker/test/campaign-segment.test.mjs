@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import ts from "typescript";
+import { transpile } from "./helpers/transpile.mjs";
 
 const src = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "../src/services.ts"),
@@ -16,9 +16,7 @@ const src = readFileSync(
 );
 const m = src.match(/export function campaignSegment[\s\S]*?\n}/);
 assert.ok(m, "campaignSegment not found in src/services.ts");
-const js = ts.transpileModule(m[0].replace(/^export /, ""), {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+const js = transpile(m[0].replace(/^export /, ""));
 const campaignSegment = new Function(`${js}; return campaignSegment;`)();
 
 test("missing/null segment falls back to subscribed broadcast", () => {

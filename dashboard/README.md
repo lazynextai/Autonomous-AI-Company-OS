@@ -1,5 +1,9 @@
 # Lazynext owner dashboard
 
+Open **Product guide** for the current offer, practice release, six-record example and owner evidence view. [Agency positioning](../core/operations/offering.json) is shared with the company services. Keep the repository root available when building. The build selects only four public text fields. The maintenance database cannot change them.
+
+Open **Analytics** with the owner account. Choose the small `Agency-summary.json` made by the [study report](../docs/delivery/field-guide.md#owner-summary-and-private-design-permission). Leave the full workbook and all handover files in private storage. The selected summary stays on the device. Clear it or reload to close the view.
+
 The [dashboard](https://dashboard.lazynext.com) connects the owner to agency preparation, internal work and operations. The [workspace entry](https://dashboard.lazynext.com/workspace) checks the owner session and opens the separate private service. The owner can prepare a blank worksheet, review an invented request or inspect a previous handover.
 
 ## Access and safe use

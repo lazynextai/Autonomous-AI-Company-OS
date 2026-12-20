@@ -1931,16 +1931,9 @@ async function nostrPublish(
     }
     return { ok: true, status: 200 };
   }
-  const { schnorr } = await import("@noble/curves/secp256k1");
-  const { sha256 } = await import("@noble/hashes/sha256");
-  const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-  const pubkey = hex(schnorr.getPublicKey(key));
-  const ev: Record<string, unknown> = { pubkey, ...event };
-  const id = hex(sha256(new TextEncoder().encode(
-    JSON.stringify([0, pubkey, ev.created_at, ev.kind, ev.tags, ev.content]),
-  )));
-  ev.id = id;
-  ev.sig = hex(schnorr.sign(id, key));
+  const { signNote } = await import("./nostr-event");
+  const ev = signNote(key, event);
+  const { id } = ev;
   const errs: string[] = [];
   for (const url of relays) {
     try {

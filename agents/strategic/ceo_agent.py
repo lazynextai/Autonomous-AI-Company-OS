@@ -4,6 +4,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 
 from agents.base_agent import BaseAgent, TaskResult
+from core.operations.offering import CONTEXT, NAME
 from core.config import get_settings
 from core.messaging.channels import Channels
 from core.messaging.schemas import DirectiveMessage, MilestoneMessage, TaskMessage
@@ -72,10 +73,10 @@ class CEOAgent(BaseAgent):
 
     async def run_strategic_loop(self) -> None:
         brain = await self.company_brain.get()
-        product_name = brain.product_name or "our product"
+        product_name = "web agency signup form delivery verification and client handover"
 
         search_results = await search_web(f"{product_name} competitors", 5)
-        market_results = await search_web("market trends software startup", 5)
+        market_results = await search_web("web agency release checklist form record monitoring alternatives", 5)
         search_context = "\n".join(
             f"- {r.get('title', '')}: {r.get('snippet', '')[:100]}"
             for r in (search_results + market_results)[:5]
@@ -97,19 +98,18 @@ class CEOAgent(BaseAgent):
         prompt = f"""You are the CEO. Create a strategic directive for the CTO to decompose into technical tasks.
 
 CURRENT STATE:
-- Product: {brain.product_name or 'Undefined - we need to define our first product'}
-- Mission: {brain.mission or 'Build and launch a valuable software product'}
-- Already shipped: {shipped if shipped else 'Nothing yet'}
-- Metrics: {brain.metrics}
+{CONTEXT}
+- Already shipped in the free checker: {shipped if shipped else 'Unknown'}
+- Internal maintenance estimates only: {brain.metrics}
 - Market context: {search_context[:500]}
 
 RULES:
-1. Be SPECIFIC. "Ship auth" not "Improve product". "Add POST /api/login" not "Work on backend".
-2. If no product exists, your first priority MUST be defining and building the initial product.
-3. Each priority must be actionable - the CTO will turn it into 5-10 concrete tasks.
+1. The company offer is fixed. Never pick a new product or treat the free checker as the agency business.
+2. Use only evidence from independent authorized work to discuss buyer value. Unknown stays unknown.
+3. The maintenance team can suggest focused tests or documentation for the existing free tool. Never direct it to change the platform, launch a new site or start a campaign.
 4. Use the exact deadline: {deadline}
-5. The "Already shipped" list is CLOSED work — never propose a priority that rebuilds, extends, or re-words anything in it. Direct priorities only at genuinely uncovered areas: deeper product capability, uncovered tests, docs, conversion polish on the existing funnel.
-6. Architectural bounds — the product has NO user accounts or auth system, so priorities needing logins, user dashboards, profiles, saved history, or per-user data are impossible. It is a single-page app, so multi-page flows, onboarding wizards, landing pages, and A/B tests are impossible. Direct priorities at what can actually ship: new analysis capability, marketing/sales prose deliverables, docs, tests, new self-contained modules.
+5. Respect completed work, protected files and all review gates. An empty or stale project record requires a person to confirm the target.
+6. No customer tests, outreach, delivery, activation, payment or background publication. The agency workspace is private and the public examples use invented data.
 7. Return ONLY valid JSON, no markdown, no explanation.
 
 JSON schema (return ONLY this object):
@@ -119,7 +119,7 @@ JSON schema (return ONLY this object):
   "priorities": [
     {{"area": "product", "focus": "Specific deliverable", "why": "Business reason"}},
     {{"area": "engineering", "focus": "Specific technical outcome", "why": "Technical reason"}},
-    {{"area": "growth", "focus": "Specific growth action", "why": "Growth reason"}}
+    {{"area": "growth", "focus": "One private research question", "why": "Growth reason"}}
   ]
 }}
 
@@ -329,8 +329,9 @@ Return ONLY the JSON object."""
         prompt = f"""Generate a Founder Briefing email. Use the EXACT date: {date_str}. Never use placeholders.
 
 COMPANY DATA:
-- Product: {brain.product_name or 'Not yet defined'}
-- Mission: {brain.mission or 'Build and launch a valuable software product'}
+Current offer: {NAME}
+{CONTEXT}
+The operational figures below cannot establish agency demand or revenue.
 - Shipped: {shipped if shipped else 'None yet'}
 - Bugs: {bug_descs if bug_descs else 'None'}
 - Blockers: {blocker_descs if blocker_descs else 'None'}

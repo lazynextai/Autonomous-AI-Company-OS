@@ -1,188 +1,76 @@
-"use client";
+import Link from "next/link";
+import { ArrowRight, ArrowUpRight, BookOpenCheck, ClipboardCheck, FileCheck2, LockKeyhole } from "lucide-react";
+import { Card, PageHeader } from "@/components/ui";
+import { offering } from "@/lib/offering";
 
-import { useEffect, useState } from "react";
-import { queryApi, parseJson, mutateFetch } from "@/lib/api";
-import { PageHeader, Card, StatusBadge, Empty, timeAgo } from "@/components/ui";
-import { toast } from "@/components/Toast";
-import { Package, ExternalLink, FolderGit2, Rocket, X } from "lucide-react";
+const examples = [
+  { title: "See a repair", href: "/sample", icon: ClipboardCheck, body: "Compare the original and repaired forms. Both show a confirmation, but only one delivers both signups." },
+  { title: "Check all six records", href: "/handover", icon: FileCheck2, body: "Try seven examples. Find the missing signup and the duplicate that hides it." },
+  { title: "Compare the checks", href: "/benchmark", icon: BookOpenCheck, body: "See where a simpler checklist did just as well and where the evidence ran out." },
+] as const;
+const library = [
+  ["Accessibility Checker", "https://checker.lazynext.com/", "Look for potential accessibility issues on an authorized page."],
+  ["Copy checker", "https://slop.lazynext.com/", "Review example text before handing it over."],
+  ["Review guide", "https://lazynext.com/docs", "Check supported forms and where a person needs to decide."],
+  ["Project on GitHub", "https://github.com/lazynextai/Autonomous-AI-Company-OS", "Inspect the code and reproduce the examples."],
+] as const;
 
 export default function ProductsPage() {
-  const [brain, setBrain] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const rows = await queryApi<any>("SELECT * FROM company_brain LIMIT 1");
-        const b = rows[0];
-        if (b) {
-          setBrain({
-            ...b,
-            live_urls: parseJson(b.live_urls, {}),
-            shipped_features: parseJson(b.shipped_features, []),
-          });
-        }
-        setLoading(false);
-      } catch {
-        setLoading(false);
-      }
-    };
-    load();
-    const t = setInterval(load, 10000);
-    return () => clearInterval(t);
-  }, []);
-
-  const urls = brain?.live_urls || {};
-  const shipped = brain?.shipped_features || [];
-  const hasProduct = !!brain?.product_name;
-
-  const deploy = async () => {
-    setBusy(true);
-    const r = await mutateFetch("/api/publish", {
-      channel: "deploys",
-      payload: {
-        type: "deploy_request",
-        product: brain?.product_name,
-        from: "dashboard",
-        requested_by: "founder",
-      },
-    });
-    setBusy(false);
-    setConfirm(false);
-    toast(r.ok ? "Deploy requested — devops picks it up" : "Deploy failed");
-  };
-
   return (
-    <>
-      <PageHeader title="Products" subtitle="What your company has shipped." />
-
-      {!hasProduct && !loading ? (
-        <Empty
-          title="No product yet"
-          hint="The CEO agent picks one once the runtime is funded and running."
-        />
-      ) : (
-        <div className="space-y-5 max-w-4xl">
-          {/* Current product card */}
-          <Card>
-            <div className="flex items-start gap-4">
-              <div className="w-11 h-11 rounded-[12px] bg-accentBg flex items-center justify-center">
-                <Package className="w-5 h-5 text-accentSoft" />
-              </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-3">
-                  <h2 className="text-lg font-bold text-fg">{brain?.product_name}</h2>
-                  <StatusBadge status="building" />
-                </div>
-                <p className="text-sm text-muted mt-1">{brain?.product_description}</p>
-                <p className="text-xs text-muted mt-2">
-                  Updated {timeAgo(brain?.updated_at)}
-                </p>
-              </div>
-              <button
-                onClick={() => setConfirm(true)}
-                className="inline-flex items-center gap-2 bg-accent hover:bg-accentSoft text-white text-sm font-semibold px-4 py-2.5 rounded-lg transition shrink-0"
-              >
-                <Rocket className="w-4 h-4" /> Ship
-              </button>
-            </div>
-
-            {Object.keys(urls).length > 0 && (
-              <div className="mt-5 pt-5 border-t border-border">
-                <div className="text-xs text-muted font-semibold uppercase tracking-wide mb-3">
-                  Live URLs
-                </div>
-                <div className="space-y-2">
-                  {Object.entries(urls).map(([name, url]) => (
-                    <a
-                      key={name}
-                      href={String(url)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-2.5 bg-input rounded-lg px-4 py-2.5 text-sm text-accentSoft hover:bg-cardHover transition"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span className="capitalize">{name}</span>
-                      <span className="text-muted font-mono text-xs truncate">{String(url)}</span>
-                    </a>
-                  ))}
-                </div>
-              </div>
-            )}
-          </Card>
-
-          {/* Shipped features */}
-          <Card className="p-0 overflow-hidden">
-            <div className="px-5 py-4 border-b border-border text-sm font-semibold">
-              Shipped features ({shipped.length})
-            </div>
-            {shipped.length === 0 ? (
-              <div className="p-5 text-sm text-muted">
-                Features land here as engineering agents ship them.
-              </div>
-            ) : (
-              shipped.map((f: any, i: number) => (
-                <div
-                  key={i}
-                  className="px-5 py-3.5 border-b border-border last:border-0 text-sm text-fg/80"
-                >
-                  {typeof f === "string" ? f : f.description || JSON.stringify(f)}
-                </div>
-              ))
-            )}
-          </Card>
-
-          <a
-            href="https://github.com/Lazynext-AI"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 text-sm text-accentSoft hover:underline"
-          >
-            <FolderGit2 className="w-4 h-4" /> Product repos on GitHub →
+    <div className="max-w-5xl">
+      <PageHeader title={offering.name} subtitle={offering.mission} />
+      <section className="rounded-2xl border border-accent/40 bg-accentBg p-5 sm:p-7 mb-6">
+        <div className="flex items-center gap-2 text-xs font-semibold text-accentSoft">
+          <LockKeyhole aria-hidden size={16} /> Customer access is closed
+        </div>
+        <h2 className="mt-3 text-xl font-bold text-fg">From a request to a reviewed repair</h2>
+        <p className="mt-2 text-sm text-fg max-w-2xl leading-6">{offering.work}</p>
+        <ol className="grid grid-cols-2 lg:grid-cols-4 gap-3 my-5">
+          {["Agree on the request", "Record the repair", "Check the evidence", "Hand back the work"].map((text, index) => (
+            <li className="rounded-xl bg-card border border-border p-3.5 text-sm font-medium text-fg" key={text}>
+              <span className="block text-accentSoft font-mono text-xs mb-2">0{index + 1}</span>{text}
+            </li>
+          ))}
+        </ol>
+        <p className="text-sm mb-4 text-fg">Use invented examples only. Keep private details out of the practice workspace.</p>
+        <div className="flex flex-wrap gap-x-5 gap-y-3 items-center">
+          <Link href="/workspace" className="inline-flex items-center gap-2 min-h-11 rounded-lg bg-accent px-4 py-2 text-white text-sm font-semibold">
+            Prepare a review <ArrowRight aria-hidden size={16} />
+          </Link>
+          <Link href="/delivery" className="text-sm font-semibold underline underline-offset-4 text-accentSoft">Open release checks</Link>
+        </div>
+      </section>
+      <h2 className="mb-3 text-lg font-semibold text-fg">Try the public examples</h2>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+        {examples.map(({title, href, icon: Icon, body}) => (
+          <a key={href} href={"https://lazynext.com" + href} rel="noreferrer" target="_blank"
+            className="block rounded-[14px] bg-card border border-border p-5 transition hover:border-accent">
+            <Icon aria-hidden className="text-accentSoft mb-3" size={22} />
+            <h3 className="font-semibold text-fg text-sm">{title} <ArrowUpRight aria-hidden className="inline" size={15} /></h3>
+            <p className="text-sm mt-2 leading-6 text-muted">{body}</p>
           </a>
-        </div>
-      )}
-
-      {confirm && (
-        <div
-          className="fixed inset-0 z-[150] bg-bg/70 backdrop-blur-sm flex items-center justify-center px-4"
-          onClick={() => setConfirm(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-card border border-border rounded-[14px] p-6 relative"
-          >
-            <button
-              onClick={() => setConfirm(false)}
-              className="absolute top-4 right-4 text-muted hover:text-fg"
-              aria-label="Close"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <div className="w-11 h-11 rounded-[12px] bg-accentBg flex items-center justify-center mb-4">
-              <Rocket className="w-5 h-5 text-accentSoft" />
-            </div>
-            <h2 className="text-lg font-bold text-fg mb-1">Deploy {brain?.product_name}?</h2>
-            <p className="text-sm text-muted mb-6">
-              Sends a deploy request to the bus — the DevOps agent builds, deploys to Cloudflare and reports back.
-            </p>
-            <div className="flex gap-3 justify-end">
-              <button onClick={() => setConfirm(false)} className="text-sm text-muted hover:text-fg px-4 py-2.5">
-                Cancel
-              </button>
-              <button
-                onClick={deploy}
-                disabled={busy}
-                className="bg-accent hover:bg-accentSoft disabled:opacity-50 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition"
-              >
-                {busy ? "Shipping…" : "Ship it"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <Card>
+          <h2 className="font-semibold text-fg">Proposed agency trial</h2>
+          <p className="text-sm leading-6 text-fg mt-3">{offering.proposal}</p>
+          <p className="text-sm leading-6 text-muted mt-2">No charge starts here. Before real work, confirm the privacy review, written permission for the exact preview and a separate reviewer.</p>
+          <p className="text-sm mt-4"><Link href="/analytics" className="font-semibold text-accentSoft underline underline-offset-4">Review buyer evidence as owner</Link></p>
+        </Card>
+        <Card>
+          <h2 className="font-semibold text-fg">Free tools and references</h2>
+          <ul className="divide-y divide-border">
+            {library.map(([title, href, body]) => (
+              <li key={title} className="py-3 text-sm">
+                <a href={href} target="_blank" rel="noreferrer" className="text-accentSoft font-semibold underline underline-offset-4">{title}</a>
+                <p className="mt-1.5 text-muted">{body}</p>
+              </li>
+            ))}
+          </ul>
+          <Link href="/brain" className="text-accentSoft text-sm underline underline-offset-4">View separate maintenance records</Link>
+        </Card>
+      </div>
+    </div>
   );
 }

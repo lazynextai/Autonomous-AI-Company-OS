@@ -1,4 +1,6 @@
 # A separate destination controlled by the pilot client.
+# For the connected workspace follow ../docs/delivery/release-set.md and
+# use src/pilot-inbox-worker.ts with RELEASE_WINDOW and RELEASE_PLAN stored privately.
 # Three independent secrets for the test app, observer and data owner
 # TEST_INBOX_WRITE_TOKEN, TEST_INBOX_READ_TOKEN and TEST_INBOX_ERASE_TOKEN.
 name = "lazynext-inbox-replace"

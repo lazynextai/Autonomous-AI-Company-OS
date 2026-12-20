@@ -49,6 +49,10 @@ The shared installation uses a private, invented newsletter page and test list. 
 
 ## Saved files and storage
 
+Use **Download record** on a shared job. Later, choose **Check a saved copy** on that same job. The browser asks for the currently available handover, compares it byte by byte on your device and leaves your file there. A changed response, a reformat or an edit can all cause a mismatch. Read the current version and ask the reviewer before relying on it. Withdrawal or expiry can prevent comparison. A printed sheet or private owner archive has a different format.
+
+For an authorized agency installation, the [full list check](../delivery/release-set.md) also holds a job when records disappear, repeat, change or cannot be read together. It does not run against any live customer on the preparation site.
+
 **Save private copy** includes internal information, recorded decisions and the submitted versions. **Download record** and print are for the shared handover. These files are readable. Store them in a protected location outside the repository. Open a local copy of [the offline reader](../../workspace/reader.html) and select a downloaded JSON file to check it without uploading it. The reader checks the file checksum and the references of submitted owner versions. It cannot prove who created a file, detect a complete rewrite with recalculated references, restore permissions or determine current approval. Compare a disputed handover against the current job.
 
 The workspace uses a dedicated D1 database. There is no copy to the social, campaign or chat backup archives. Jobs stay until explicitly erased. Service logs, provider recovery windows and independent downloads have separate lifetimes. Review retention and recovery before storing sensitive work. For a recovery exercise, restore into isolated storage, keep external bindings off, clear all access records in the restored copy, verify company and job counts, versions and history, and reconcile newer work before a separately approved cutover. Never replay an old permission, send or acceptance from a restored file.

@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 import { agencyOrigin, openFromBinding, practice, workspaceOrigin } from "../lib/workspace.ts";
 
 const allowed = "agency-sample.lazynext.com";
@@ -49,13 +48,12 @@ test("no agency destination or alternate access without deliberate configuration
 });
 
 test("dashboard permits the exact owner endpoint and never a subdomain wildcard", async () => {
-  const require = createRequire(import.meta.url);
-  const name = require.resolve("../next.config.js");
+  let iteration = 0;
   const old = process.env.NEXT_PUBLIC_AGENCY_HOST;
   const policy = async (host) => {
-    delete require.cache[name];
     process.env.NEXT_PUBLIC_AGENCY_HOST = host;
-    const [area] = await require(name).headers();
+    const { default: config } = await import("../next.config.mjs?policy=" + iteration++);
+    const [area] = await config.headers();
     return area.headers.find((header) => header.key === "Content-Security-Policy").value;
   };
   try {
@@ -69,8 +67,16 @@ test("dashboard permits the exact owner endpoint and never a subdomain wildcard"
     );
     for (const host of blocked) await assert.rejects(policy(host), /Invalid dedicated/);
   } finally {
-    delete require.cache[name];
     if (old === undefined) delete process.env.NEXT_PUBLIC_AGENCY_HOST;
     else process.env.NEXT_PUBLIC_AGENCY_HOST = old;
   }
+});
+
+test("only approved public positioning is bundled, independent of the companion project", async () => {
+  const { default: config } = await import("../next.config.mjs");
+  const offer = JSON.parse(config.env.NEXT_PUBLIC_LAZYNEXT_OFFER);
+  assert.deepEqual(Object.keys(offer).sort(), ["mission", "name", "proposal", "work"]);
+  assert.match(offer.name, /Signup reviews and handovers/);
+  assert.match(offer.proposal, /\$450/);
+  assert.match(offer.work, /independent review/);
 });

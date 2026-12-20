@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import ts from "typescript";
+import { transpile } from "./helpers/transpile.mjs";
 import { loadModule, fakeCtx, fakeDb, fakeKv, readJson } from "./helpers/lift.mjs";
 import { capabilityOf } from "./helpers/caps.mjs";
 import { copygate } from "./helpers/copygate.mjs";
@@ -35,16 +35,14 @@ const liftAny = (name) => {
   return m[0].replace(/^export /, "");
 };
 // parseInboundItem now calls inboundSenderAuth, which calls authVerdict, so the
-// bundle must carry all of them; ts.transpileModule erases the type annotations.
-const js = ts.transpileModule(
+// bundle must carry all of them; The bundler erases the type annotations.
+const js = transpile(
   liftAny("authVerdict") + "\n"
     + liftAny("inboundSenderAuth") + "\n"
     + liftAny("inboundAuthMarker") + "\n"
     + liftAny("normalizeInboundHeaders") + "\n"
     + liftAny("parseInboundItem") + "\n"
-    + liftAny("classifyInbound"),
-  { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
-).outputText;
+    + liftAny("classifyInbound"));
 const {
   authVerdict, inboundSenderAuth, inboundAuthMarker, normalizeInboundHeaders,
   parseInboundItem, classifyInbound,

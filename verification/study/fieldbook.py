@@ -93,6 +93,15 @@ CAPTIONS = {
     "funding_ref": "Unique settled extension funding reference",
     "operator": "Who did the work? Use a code for the test operator",
     "new_permission_ref": "New written permission reference",
+    "use_status": "Separate right to design invented tests",
+    "approved_agency": "Organization in the written approval",
+    "approved_scope": "Original test scope reference",
+    "approved_release": "Release covered by the new permission",
+    "design_permission": "Separate written permission reference",
+    "design_from": "Allowed from this date in UTC",
+    "design_until": "Stop before this date in UTC",
+    "confirmed_on": "Date this permission was checked again in UTC",
+    "fault_family": "Independently confirmed type of failure",
 }
 
 
@@ -278,6 +287,13 @@ def fieldbook(book, path=None, *, unstarted=False):
     <section class="panel" aria-labelledby="heading">
       <div class="row heading"><h2 id="heading" tabindex="-1">Candidate research</h2><button class="primary" id="add" hidden>Add record</button></div>
       <p id="intro"></p>
+      <section id="priorities" hidden aria-labelledby="priority-title">
+        <h3 id="priority-title">Which invented test should we improve?</h3>
+        <p>Confirm permission again today. This check considers independently labeled past failures reserved for development. It leaves out cases set aside for independent testing, practice and withdrawn or expired uses. It needs three separate agencies, sites and templates for each suggestion.</p>
+        <p>Keep the permission log private. Withdrawing a grant stops it contributing here. Handle removal of earlier copies separately. Permission to design a test cannot authorize publishing, sharing or training an AI.</p>
+        <button id="consider" type="button">Check current permissions</button>
+        <p id="ideas" role="status" aria-atomic="true"></p>
+      </section>
       <div id="searchbar" class="row">
         <label><span id="searchCaption">Find a candidate</span><input id="search" type="search" placeholder="Organization, service or code"></label>
         <label>Service<select id="signal"><option value="">All services</option></select></label>
@@ -296,7 +312,8 @@ def fieldbook(book, path=None, *, unstarted=False):
     <p>Choose Download records. Save the JSON in private storage. Reopen that file with Open records next time. This document never syncs to the cloud. Other copies of it cannot see your edits.</p>
     <p>From the project directory with the demo environment active, replace the example paths with your saved snapshots. Keep the 64-character digest separately with an independent reviewer.</p>
     <pre tabindex="0" role="region" aria-label="Study commands">python -m verification.study freeze .delivery/before.json --out .delivery/register.json
-python -m verification.study report .delivery/after.json --head "$PIN" --html .delivery/decision.html</pre>
+python -m verification.study report .delivery/after.json --head "$PIN" --html .delivery/decision.html --dashboard .delivery/Agency-summary.json</pre>
+    <p>Only the small Agency-summary.json file is meant for the owner’s Analytics page. Check it privately. It contains counts and estimates and leaves out individual records and permission details.</p>
   </details>
 </main>
 <dialog id="editor" aria-labelledby="editing">
@@ -336,6 +353,74 @@ def _rows(values):
         )
         + "</dl>"
     )
+
+
+def resilience_panels(result):
+    sample = result["comparison"]["resilience"]
+    money = result["agency"]["price_pressure"]
+    adoption = result["channels"]["adoption"]["organizations"]
+
+    def pct(v):
+        return f"{v:.1%}" if v is not None else "Unknown"
+
+    def usd(v):
+        return f"${v:,.2f}" if v is not None else "Unknown"
+
+    labels = {
+        "current": "Agency process",
+        "fixed": "Independent script",
+        "agent": "General AI agent",
+    }
+    rows = []
+    for name, data in sample["methods"].items():
+        planned = data["planned"]
+        fields = [
+            pct(data["all_historical_minutes_saved_fraction"]),
+            pct(data["least_saved_fraction"])
+            if data["checked"] == planned
+            else "Incomplete",
+            f"{data['held_up']} / {planned}" if planned else "No comparison",
+            "Ready for review" if data["strong_across_agencies"] else "Unproven",
+        ]
+        rows.append(
+            f'<tr><th scope="row">{labels[name]}</th>'
+            + "".join(f"<td>{_fmt(x)}</td>" for x in fields)
+            + "</tr>"
+        )
+    evidence = {
+        "historical_cases": sample["cases"],
+        "agencies": sample["agencies"],
+        "largest_share_of_cases": pct(sample["largest_case_share"]),
+        "buyers_returning_without_help": adoption["returned_unassisted"],
+        "repeat_costs_falling": result["agency"]["falling_repeat_costs"],
+        "repeat_buyers_with_setup_by_others": result["agency"][
+            "returning_buyers_set_up_without_founder"
+        ],
+    }
+    pressure = {
+        "current_buyers_in_group": money["paying_organizations"],
+        "largest_share_of_cash": pct(money["largest_share"]),
+        "cash_if_top_buyer_leaves": usd(money["monthly_usd_after_largest_leaves"]),
+        "after_all_direct_costs": usd(
+            money["monthly_contribution_usd_after_largest_leaves"]
+        ),
+        "margin_if_price_falls_by_20_percent": pct(
+            money["margin_at_20_percent_lower_price"]
+        ),
+    }
+    return f"""
+<section class="panel">
+<h2>Would the result hold without your best agency?</h2>
+<p>We set aside each agency in turn and repeat the comparison on everyone left. This needs 30 past changes across three or more agencies. Each remaining group needs working and broken cases. A single favorable customer can hide a slow process elsewhere.</p>
+<div class="scroll" role="region" aria-label="Agency sensitivity" tabindex="0"><table>
+<thead><tr><th scope="col">Alternative</th><th scope="col">Total time saved</th><th scope="col">Lowest saving after removal</th><th scope="col">Checks held up</th><th scope="col">Finding</th></tr></thead>
+<tbody>{"".join(rows)}</tbody></table></div>
+<p>Compare total first-attempt time, including setup, fixes and handover. Require 30% savings over the agency with no worse reopening rate. Against a script or AI, look for a meaningful gain in time, direct spend, mistakes or coverage. Reject a trade-off that increases errors, cost, time or unanswered cases in either group.</p>
+<p>Missing results stay open. This extra check can flag a weak result. It cannot change the original study or prove a lasting advantage.</p></section>
+<div class="pair"><section class="panel"><h2>Could another team repeat it?</h2>{_rows(evidence)}
+<p>Repeat use can show convenience. A network effect needs evidence that each customer benefits when others join.</p></section>
+<section class="panel"><h2>Could the price hold?</h2>{_rows(pressure)}
+<p>Two separate examples use this month’s recurring cash from qualified buyers. Keep delivery costs fixed. Leave out acquisition and overhead. Missing reports or costs keep the figures open.</p></section></div>"""
 
 
 def report(result):
@@ -426,6 +511,7 @@ def report(result):
 <tbody>{"".join(rows)}</tbody></table></div>
 <p>Median time saved on matched cases <strong>{f"{savings:.1%}" if savings is not None else "Unknown"}</strong>. Minutes include setup, maintenance, review, repair, handover and recovery. Incomplete breakdowns cannot earn a time advantage.</p>
 <p>Reopens use only accepted cases with complete 14-day follow-up. Missing and immature cases appear below. A zero-event bound requires representative, independent cases. Repeat runs on the same template cannot establish that assumption.</p></section>
+{resilience_panels(result)}
 <div class="pair"><section class="panel"><h2>Test requirements</h2>{_rows(c["gates"])}</section><section class="panel"><h2>Agency economics</h2>{_rows(finances)}</section></div>
 <p>Collections are net of recorded refunds. Gross margin excludes acquisition and company overhead. Annualized current cash is a scenario, not a contract forecast. An unavailable denominator stays unknown.</p>
 <details><summary>All calculations and caveats</summary><pre tabindex="0" role="region" aria-label="Underlying calculations">{detail}</pre></details></main>""",

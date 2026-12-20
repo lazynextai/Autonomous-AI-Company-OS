@@ -7,11 +7,13 @@ import type { PilotBinding } from "./workspace/receipts";
 import { summarize } from "./workspace/receipts";
 import { validWindow } from "./workspace/policy";
 import type { AgencyWindow } from "./workspace/policy";
+import type { ReleaseRecords } from "./pilot-inbox-worker";
 
 type Env = DeliveryEnv & {
   PILOT_COMPANY?: string;
   PILOT_REVIEW?: string;
   PILOT_AUTHORIZATION?: string;
+  RELEASE_RECORDS?: Pick<ReleaseRecords, "check">;
 };
 type Permission = AgencyWindow & { privacyRef: string; scopeRef: string };
 
@@ -58,7 +60,10 @@ export class PilotProof extends WorkerEntrypoint<Env> {
     const p = permission(this.env);
     if (!p || !link || p.company !== link.company || p.space !== link.scope) return null;
     try {
-      const result = await summarize(this.env, project, ticket, Date.now(), link, this.env.PILOT_REVIEW);
+      const { host, start, end, company, space } = p;
+      const result = await summarize(this.env, project, ticket, Date.now(), link, this.env.PILOT_REVIEW, {
+        reader: this.env.RELEASE_RECORDS, window: { host, start, end, company, space },
+      });
       if (!result) return null;
       return { ...result, expires: Math.min(result.expires, Date.parse(p.end)) };
     } catch {

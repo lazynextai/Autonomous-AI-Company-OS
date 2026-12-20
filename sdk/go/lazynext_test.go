@@ -200,7 +200,11 @@ func TestMcpToolsSendProtocolAndUnwrap(t *testing.T) {
 func TestHostedWaitingListIsClosed(t *testing.T) {
 	client := New("")
 	client.HTTP = nil // any request would fail the test
-	if _, err := client.JoinWaitlist("test@example.invalid"); err == nil || !strings.Contains(err.Error(), "waiting list is closed") {
-		t.Fatalf("expected a local rejection, got %v", err)
+	for _, host := range []string{client.BaseURL, "https://AI-Company.Lazynext.Com.:443", "https://lazynext.com",
+		"https://api.lazynext.com", "https://ai-company-os.dry-hall-6a50.workers.dev"} {
+		client.BaseURL = host
+		if _, err := client.JoinWaitlist("test@example.invalid"); err == nil || !strings.Contains(err.Error(), "waiting list is closed") {
+			t.Fatalf("expected a local rejection, got %v", err)
+		}
 	}
 }

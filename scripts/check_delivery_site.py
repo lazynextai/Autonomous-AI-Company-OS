@@ -16,7 +16,7 @@ ORIGIN = "https://lazynext.com"
 CSP = next(line.split(": ",1)[1] for line in (PUBLIC / "_headers").read_text().splitlines()
            if "Content-Security-Policy:" in line)
 ARTICLE = "blog/three-times-our-own-metrics-lied-to-us/"
-PAGES = ("", "replay", "sample", "pilot", "pricing", "docs", "benchmark", "legal", "privacy", "terms", "accessibility", ARTICLE)
+PAGES = ("", "replay", "handover", "sample", "pilot", "pricing", "docs", "benchmark", "legal", "privacy", "terms", "accessibility", ARTICLE)
 
 
 def partial_outage(targets: list[str]):
@@ -163,7 +163,7 @@ def check(images: Path | None = None):
                 )
                 if small:
                     failures.append((width, path, "small targets", small))
-                if images and width in [390,1440] and path in ["","sample","replay","pilot","benchmark"]:
+                if images and width in [390,1440] and path in ["","sample","replay","handover","pilot","benchmark"]:
                     page.screenshot(path=images / f"{path or 'home'}-{width}.png", full_page=True)
                     if path == "":
                         page.screenshot(path=images / f"headline-{width}.png")
@@ -209,6 +209,43 @@ def check(images: Path | None = None):
                     assert page.locator("#connectors details code:visible").count() == 45
                     if page.evaluate("document.documentElement.scrollWidth>window.innerWidth+1"):
                         failures.append((width, path, "open connector list overflow"))
+                elif path == "handover":
+                    page.wait_for_load_state("networkidle")
+                    initial = network.copy()
+                    chooser = page.locator("#scenario")
+                    current = page.locator(".joint-case:visible")
+                    status = page.locator("#call-reply")
+                    assert chooser.locator("option").count() == 7
+                    assert current.locator(".altered").count() == 2
+                    for scenario, correct in [
+                        ("balance", "stop"), ("same", "review"), ("lost", "stop"),
+                        ("switch", "stop"), ("late", "stop"), ("route", "stop"), ("gap", "unknown")
+                    ]:
+                        assert chooser.input_value() == scenario
+                        assert not status.inner_text()
+                        assert current.locator("tbody tr").count() == 6
+                        wrong = "stop" if correct != "stop" else "review"
+                        page.locator(f'[data-call="{wrong}"]').click()
+                        assert "different" in status.inner_text()
+                        page.locator(f'[data-call="{correct}"]').focus()
+                        page.keyboard.press("Space")
+                        assert "Agreed." in status.inner_text()
+                        assert not page.evaluate("document.documentElement.scrollWidth>window.innerWidth+1")
+                        if scenario == "balance":
+                            with page.expect_download() as example:
+                                page.locator("#save-example").click()
+                            saved = example.value.path().read_text()
+                            assert "Invented data" in saved and "Missing" in saved and "Duplicate" in saved
+                            assert "Hold for a fix" in saved and "R5 + R7" in saved
+                            if images and width in (1440,390):
+                                page.screenshot(path=images / f"decision-{width}.png", full_page=True)
+                        page.locator("#case-next").click()
+                        assert chooser.evaluate("el=>el===document.activeElement")
+                    assert chooser.input_value() == "balance"
+                    chooser.select_option("same")
+                    assert current.locator(".altered").count() == 0
+                    assert network == initial
+                    assert page.evaluate("!localStorage.length && !sessionStorage.length")
                 elif path == "replay":
                     page.wait_for_load_state("networkidle")
                     before = network.copy()
@@ -330,7 +367,7 @@ def check(images: Path | None = None):
         context = browser.new_context(java_script_enabled=False, service_workers="block")
         context.route("**/*", respond)
         page = context.new_page()
-        for path, needle in (("replay", "Reopened"), ("pilot", "Customer access is closed"), ("sample","0 matches"), ("","Blocked")):
+        for path, needle in (("handover", "The footer lost a record."), ("replay", "Reopened"), ("pilot", "Customer access is closed"), ("sample","0 matches"), ("","Blocked")):
             page.goto(ORIGIN + "/" + path)
             assert needle in page.locator("main").inner_text()
             assert not page.locator(".switch, #planner").is_visible()
@@ -338,7 +375,7 @@ def check(images: Path | None = None):
         browser.close()
     if failures:
         raise AssertionError(failures)
-    print("14 pages × 4 viewports, 28 axe checks, keyboard paths, script-free fallbacks, status and commit links passed.")
+    print(f"{len(PAGES)} pages × 4 viewports, {len(PAGES)*2} axe checks, keyboard paths, script-free fallbacks, status and commit links passed.")
 
 
 if __name__ == "__main__":

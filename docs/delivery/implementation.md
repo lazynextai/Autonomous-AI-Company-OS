@@ -1,5 +1,7 @@
 # What changed in Lazynext
 
+**20 December 2026 · Current product.** One request connects the work, review and handover. Start with the [six-record example](https://lazynext.com/handover) and [joint record check](release-set.md). The shared workspace is for owner preparation. A real review requires a separate installation and written permission. The [current decisions](founder-decisions.md) distinguish test results, buyer evidence and open questions. The earlier assessment below records the origin of the work. Use the current procedures and dependencies linked from the [project guide](../../README.md).
+
 For current signup evidence and compatibility, see [paired observations](paired-observations.md). For the offline founder kit and buyer decisions, see the [founder guide](founder-decisions.md). The dated inventory below describes the earlier release.
 
 **16 December 2026 · Local implementation and verification.** The first product under test is supervised evidence for web agencies. One authorized native email form should work with a keyboard at two widths and deliver exactly one synthetic record per submission to its intended test inbox. A decision applies to the agreed preview. The agency controls acceptance and deployment.

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import ts from "typescript";
+import { transpile } from "./helpers/transpile.mjs";
 
 const src = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "../src/services.ts"),
@@ -21,10 +21,8 @@ const liftFn = (name) => {
 };
 const patterns = src.match(/const BOT_UA_PATTERNS = \[[\s\S]*?\n\];/);
 assert.ok(patterns, "BOT_UA_PATTERNS not found in src/services.ts");
-const js = ts.transpileModule(
-  patterns[0] + "\n" + liftFn("classifyClick") + "\n" + liftFn("leadEngagement"),
-  { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } },
-).outputText;
+const js = transpile(
+  patterns[0] + "\n" + liftFn("classifyClick") + "\n" + liftFn("leadEngagement"));
 const leadEngagement = new Function(`${js}; return leadEngagement;`)();
 
 const DAY = "2026-09-28";

@@ -47,6 +47,12 @@ The original 34 examples missed an important behavior. A page can have focusable
 
 Runner 1.1.0 checks for zero opacity on the control and its ancestors, verifies in-viewport visibility after keyboard focus and inspects the newly navigated confirmation. It refuses a background request masquerading as the contracted native form submission. Possible occlusion and offscreen content remain unknown. The two new working examples cover a compact label and a form below the fold. The same improved browser observations are available to the checklist and the guarded journey. Treat these cases as regression tests chosen after inspecting the original method. An overlay that allows pointer events through, very faint text or an inaccessible focus indicator can still require a human reviewer.
 
+## Checking several forms at once
+
+Run `node worker/scripts/release-set-matrix.mjs` with Node 24. Each of two, four or six expected attempts is unchanged, absent, replaced, routed elsewhere, late or duplicated. Taking all combinations gives 47,988 examples and just three unchanged sets. Among the 47,985 altered examples, 13,705 still have the expected total and 816 preserve every per-attempt count. These counts overlap. They say nothing about how often faults happen in customer work.
+
+The joint check held all altered examples. A direct comparison with the original rows also held every altered example. There is **no measured lead** over that comparator here. All 746 orderings of valid rows cleared. The other tests held 22 cases of shared identifiers and three incomplete reads. Read the [conditions and limits](release-set.md). The [interactive example](https://lazynext.com/handover) uses a small selection of decisions from this rule.
+
 ## Field experiment before making an advantage claim
 
 ### Register first
@@ -103,6 +109,16 @@ Use the actual date. Get the digest from the independent reviewer. A missing or 
 The current protocol is paired-release/3. An existing version 2 reference is readable and cannot authorize a new claim. Do not relabel old outcomes or assign missing resets after the fact.
 
 A zero count cannot establish perfect reliability. If independent, representative broken cases share a stable miss probability, a one-sided 95% upper bound after zero misses is `1 − 0.05^(1/n)`. With 30 broken cases it is about 9.5%. With 300 it is about 1%. Thirty mixed cases or repetitions on a shared template do not meet that assumption. Report clustering, selection and uncertainty instead of presenting the formula as a field guarantee.
+
+## When one agency changes the conclusion
+
+The private report adds a sensitivity check. It leaves the registered protocol and result unchanged. It can hold an expansion recommendation. It cannot turn a failed primary comparison into a win.
+
+Use only held-back historical changes. Exclude practices, development data, pilot work and constructed examples. Require at least 30 changes from at least three agencies before interpreting the result. Evaluate the whole set and remove each agency once. Each remaining group needs both working and broken examples, complete paired outcomes and measured time. Compare each method separately. Include all first-run labor, setup and direct costs. Do not accept more misses, false alarms, time, spending or uncertainty on either class.
+
+Against current practice require at least 30% savings in total time with no increase in the rate of accepted work reopened for the same cause within 14 days. Require complete follow-up. Against each of the fixed script and the general agent require a material gain in errors, conclusive coverage (five percentage points), time (10%) or cost (10%). A tie is useful information. These decision rules leave statistical significance unresolved. A cluster of three agencies is still a small sample.
+
+Use qualified current recurring collections for two separate short-term stress tests. Remove the largest buyer, then separately model a 20% reduction in price. Keep recorded delivery costs fixed in each case. Incomplete inputs leave estimates unknown. Acquisition, general overhead and taxes still matter.
 
 ## Engineering questions worth funding next
 

@@ -280,6 +280,7 @@ export function handover(copy) {
     ${
       copy.check &&
       h`<div class="notice warn"><div><strong>${copy.check.mode === "practice" ? "Practice form" : "Approved preview"} · ${copy.check.release}</strong>
+      ${copy.check.checkedTogether && h`<p>All ${copy.check.checkedTogether} original records matched together at the last check.</p>`}
       ${copy.check.checks.map((c) => h`<p>${c.form ? "Form " + c.form + " · " : ""}${c.width} pixels · ${c.result}</p>`)}<p>Evidence expires ${time(copy.check.expires)}</p></div></div>`
     }
     <p>${copy.notice}</p>
@@ -287,7 +288,8 @@ export function handover(copy) {
     ${copy.response && prose((copy.audience === "agency" ? "Customer decision · " : "Practice response · ") + time(copy.response.at), copy.response.note)}
     <small>Job ${copy.job}<br>Reviewed version <code>${copy.reviewedVersion}</code></small>
     <div class="actions no-print">${button("print", "Print or save PDF", "print", "secondary")}
-      ${button("handover", "Download record", "download")}</div>
+      ${button("handover", "Download record", "download")}
+      ${button("check-copy", "Check a saved copy", "check", "secondary")}</div>
   </article>`;
 }
 const decide = (form, label, other = "", second = "") => h`<section class="panel stack"><h2>Your decision</h2>
@@ -453,6 +455,16 @@ export function job(state) {
       ${owner && state.tab === "access" ? access(j) : owner && state.tab === "history" ? timeline(j) : actions(j, role, state.data.ai)}
     </div>${side(j, role)}</div>`;
 }
+const setAdvice = {
+  missing: "At least one earlier record is gone. Ask the list owner to reconcile the change.",
+  duplicate: "One attempt now has more than one record. Check for repeated processing.",
+  misrouted: "A record has the wrong list or release. Review the routing before handover.",
+  changed: "A different record replaced an earlier match. Review both readings.",
+  shared: "One record served more than one attempt. Check the list for merged signups.",
+  timing: "The record dates do not match the reviewed test window. Check the original records and clocks.",
+  incomplete: "The full set could not be confirmed. Check the window and the list with its owner.",
+  unavailable: "The independent list check is unavailable. Confirm read permission before trying again.",
+};
 function pilot(j, owner) {
   return h`<section class="panel stack">
     <h2>Private preview evidence</h2>
@@ -460,8 +472,10 @@ function pilot(j, owner) {
       j.checkReady
         ? callout(
             "Matching preview approved",
-            "Every planned form has two matching records and a separate review.",
+            "All " + j.proof.setCheck.attempts + " original records matched in one reading. Each form has its own review.",
           )
+        : j.proof?.setCheck && j.proof.setCheck.state !== "aligned"
+          ? callout("Handover on hold", (setAdvice[j.proof.setCheck.state] || setAdvice.unavailable) + " Do not resubmit the form.", "warn")
         : callout(
             "Awaiting separate approval",
             "Check the approved plan, independent review, time and costs for every form. An owner must confirm the complete evidence set. No submissions run here.",
@@ -471,7 +485,7 @@ function pilot(j, owner) {
     ${j.release && prose("Exact preview version", j.release)}
     ${
       j.proof &&
-      h`<div>${j.proof.checks.map((c) => h`<p>${c.form ? "Form " + c.form + " · " : ""}${c.width} pixels · ${c.result.replaceAll("_", " ")}</p>`)}
+      h`<div><h3>Earlier browser and list checks</h3>${j.proof.checks.map((c) => h`<p>${c.form ? "Form " + c.form + " · " : ""}${c.width} pixels · ${c.result.replaceAll("_", " ")}</p>`)}
       <small>Evidence expires ${time(j.proof.expires)}</small></div>`
     }
     ${

@@ -278,6 +278,71 @@ def regression():
     )
 
 
+def alternatives():
+    """Make a fair price comparison without assuming equivalent scope."""
+    offers = [
+        ("current", "Current process", 0, 0, 600),
+        ("script", "Maintained script", 0, 420, 120),
+        ("monitor", "Managed service", 50, 120, 200),
+        ("ours", "Lazynext", 450, 60, 60),
+    ]
+    cards = []
+    for key, label, fee, setup, minutes in offers:
+        cards.append(f"""
+        <section class="panel" aria-labelledby="{key}-title">
+          <div class="row heading"><h2 id="{key}-title">{label}</h2>
+          <strong id="view-{key}">Unknown</strong></div>
+          <p><label>Can it handle the agreed work?
+            <select id="{key}-scope">
+              <option value="unknown">Still checking</option>
+              <option value="same">Comparable outcome</option>
+              <option value="different">Different scope</option>
+            </select></label></p>
+          <div class="pair">
+            <label>Fee per package ($)<input type="number" id="{key}-fee" required min="0" max="1000000" step="0.01" value="{fee}"></label>
+            <label>Initial setup (minutes)<input type="number" id="{key}-setup" required min="0" max="100000" value="{setup}"></label>
+          </div>
+          <p><label>Agency work per package (minutes)<input type="number" id="{key}-minutes" required min="0" max="100000" value="{minutes}"></label></p>
+        </section>""")
+    return guide(
+        "Would a careful agency switch?",
+        "Compare the cost to the buyer for two reviews of the same repair. All inputs are examples. Nothing here authorizes a test or changes a price.",
+        """
+<section class="panel">
+  <span class="tag">Private exercise</span>
+  <h2>Agree on the result first</h2>
+  <p>Can each option check the keyboard, look in the right test list, spot replaced records, rerun the repair and supply a review the client accepts? Include an agency workaround if it closes a gap. Record why you excluded anything.</p>
+  <div class="pair">
+    <label>Agency cost per hour ($)<input id="agencyRate" type="number" required min="0" max="10000" step="0.01" value="60"></label>
+    <label>Packages using the same setup<input id="units" type="number" required min="1" max="1000" value="1"></label>
+  </div>
+  <p>Start at one until the same setup really works again. Count permissions, repair, review and follow-up time. Include only the share of a subscription this work requires. Keep setup time separate. Use US dollars throughout.</p>
+  <div class="row"><button id="sameScope" type="button" class="primary">Try equal coverage for all four</button>
+    <button id="restore" type="button">Reset examples</button></div>
+</section>
+<section class="panel" aria-live="polite" aria-atomic="true">
+  <h2>What the buyer would pay</h2>
+  <p class="prompt" id="finding">Use a browser with scripts enabled for the calculations.</p>
+  <dl><div><dt>Lowest comparable alternative</dt><dd id="view-alternative">Unknown</dd></div>
+  <div><dt>Highest Lazynext fee for a tie</dt><dd id="view-ceiling">Unknown</dd></div>
+  <div><dt>Buyer savings with Lazynext</dt><dd id="view-room">Unknown</dd></div></dl>
+  <p>Each total includes the fee, agency time and a share of setup. The fee for a tie subtracts the agency’s remaining labor with Lazynext from the best competing total. A negative saving means extra cost.</p>
+</section>
+<div class="pair">""" + "".join(cards) + """</div>
+<section class="panel">
+  <h2>What would still matter after a competitor copied the feature?</h2>
+  <p><strong>Fewer mistakes.</strong> Test independent changes that the team has never seen. Repeat without each agency. Keep ties visible.</p>
+  <p><strong>Less repeat work.</strong> Compare the first and second release after setup. Check again after 14 days. Ask if the agency can run it without the founder.</p>
+  <p><strong>A reason to return.</strong> Let the buyer keep the report and leave. Track accepted work, refunds and the next paid release. Compare the cost to find another buyer with the money left after delivery.</p>
+  <p><strong>Better tests with permission.</strong> Use the optional reuse check in the workbook. Never put customer material into shared examples. An invented exercise must improve a separate comparison to count as progress.</p>
+  <p><a href="Calculator.html">Check Lazynext’s own costs</a> · <a href="Fieldbook.html">Record independent results</a> · <a href="Start.html">Founder guide</a></p>
+  <button id="print" type="button">Print a private copy</button>
+  <p>Reloading clears your entries. Verify every price and scope directly before making a buying decision.</p>
+</section>""",
+        "<script>" + (ROOT / "verification/study/alternatives.js").read_text() + "</script>",
+    )
+
+
 def index(count):
     return guide(
         "Start with one repaired signup",
@@ -292,6 +357,7 @@ def index(count):
 </section><section class="panel">
 <h2>2. Decide whether to proceed</h2>
 <p><a href="Safety.html">Review privacy, permissions and prior payments</a></p>
+<p><a href="Alternatives.html">Compare four ways to do the job</a></p>
 <p><a href="Calculator.html">Test the price and set your limits</a></p>
 <p><a href="Scope.html">Read the blank scope worksheet</a></p>
 </section></div>
@@ -355,6 +421,7 @@ def build(out, candidate_source=None):
     )
     put("Buyer-guide.html", opportunity())
     put("Safety.html", trust())
+    put("Alternatives.html", alternatives())
     put("Checks.html", regression())
     write_exercise(out / "Research")
     put("Start.html", index(len(people)))

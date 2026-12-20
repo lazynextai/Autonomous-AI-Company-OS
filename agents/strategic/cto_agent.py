@@ -6,6 +6,7 @@ import re
 import uuid
 
 from agents.base_agent import BaseAgent, TaskResult
+from core.operations.offering import CONTEXT
 from core.config import get_settings
 from core.messaging.channels import Channels
 from core.messaging.schemas import DirectiveMessage, HRRequestMessage, QAAlertMessage, ReportMessage, TaskMessage
@@ -412,6 +413,11 @@ DIRECTIVE:
 - Deadline: {directive.deadline}
 - Priorities: {json.dumps(directive.priorities)}
 
+COMPANY OFFER:
+{CONTEXT}
+Maintenance work is confined to the current free checker. The main platform and agency release process are separate.
+Do not propose publications, prospect contact, commercial launches, charging, deployment or customer tests.
+
 TECH CONTEXT:
 - Stack: {brain.tech_stack}
 - Sprint: {brain.current_sprint}
@@ -424,8 +430,8 @@ CRITICAL RULES:
 - Do NOT create tasks similar to recent tasks above. Each task must be unique and specific.
 - The Shipped list is CLOSED work — never create a task that rebuilds, extends, or re-words anything in it, even partially.
 - Managed files (worker.js, index.html, src/scanner.js, package.json, test/scanner.test.mjs) cannot be edited — deliverables targeting them are always rejected. Tasks must produce NEW modules, tests, or docs.
-- The product has NO user accounts or auth — never propose tasks needing logins, user/customer dashboards, profiles, saved history, or per-user data.
-- The product is a single-page app — no multi-page flows, onboarding wizards, landing pages, or A/B tests can ship.
+- The free checker has NO user accounts or auth — never propose tasks needing logins, user/customer dashboards, profiles, saved history, or per-user data.
+- The free checker is a single-page app — no multi-page flows, onboarding wizards, landing pages, or A/B tests can ship.
 - Recurring rejected classes — never propose: analytics/metrics dashboards or tracking systems (already exist in KV/D1/dashboard), notification/alert/email systems (already shipped via Brevo), feedback endpoints, deploy automation (intentionally manual), lead capture (the 402 funnel already ships it), report export formats (CSV + PDF export already ship on /report/:id).
 - Stay in scope: no new platforms or apps, no additional payment providers (Dodo only), no additional email providers (Brevo only), no architecture rewrites. The scanner is HTML/DOM-based — no PDF/document-file scanning.
 

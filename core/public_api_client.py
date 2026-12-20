@@ -39,7 +39,10 @@ class LazynextApiClient:
 
     def join_waitlist(self, email: str) -> dict:
         """Compatibility with independently hosted installations only."""
-        if httpx.URL(self.base_url).host == "ai-company.lazynext.com":
+        host = httpx.URL(self.base_url).host.lower().rstrip(".")
+        if not host or host == "lazynext.com" or host.endswith(
+            (".lazynext.com", ".dry-hall-6a50.workers.dev")
+        ):
             raise ValueError("The Lazynext waiting list is closed.")
         r = httpx.post(f"{self.base_url}/api/v1/waitlist", json={"email": email}, timeout=15)
         r.raise_for_status()

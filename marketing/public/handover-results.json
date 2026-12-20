@@ -1,0 +1,12 @@
+{
+  "combinations": 47988,
+  "unchanged": 3,
+  "altered": 47985,
+  "visibleWithSameTotal": 13705,
+  "visibleWithSameCountsPerAttempt": 816,
+  "fullComparisonMisses": 0,
+  "reconciliationMisses": 0,
+  "alignedReorderings": 746,
+  "deniedReusedRecords": 22,
+  "heldIncomplete": 3
+}

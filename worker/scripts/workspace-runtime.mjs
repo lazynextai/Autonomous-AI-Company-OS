@@ -70,7 +70,7 @@ export async function workspace({
     },
   };
   try {
-    const runtime = async (review, activeMode = mode, end = accessUntil) =>
+    const runtime = async (review, activeMode = mode, end = accessUntil, reader = "ready", plan) =>
       convertV4MiniflareOptions({
         port: 0,
         host: "127.0.0.1",
@@ -123,6 +123,8 @@ export async function workspace({
             ...base,
             name: "rehearsal",
             script: await bundle(pilotCompany ? "pilot-proof" : "rehearsal"),
+            serviceBindings: pilotCompany && reader !== "absent"
+              ? { RELEASE_RECORDS: { name: "inbox", entrypoint: "ReleaseRecords" } } : {},
             d1Databases: { DELIVERY_DB: "delivery" },
             bindings: {
               DELIVERY_MODE: pilotCompany ? "pilot" : "fixture",
@@ -159,6 +161,20 @@ export async function workspace({
               DELIVERY_RECEIPT_TOKEN: tokens.receiver,
             },
           },
+          ...(pilotCompany ? [{
+            ...base,
+            name: "inbox",
+            script: await bundle("pilot-inbox"),
+            d1Databases: { INBOX_DB: "isolated-inbox" },
+            bindings: {
+              RELEASE_PLAN: JSON.stringify(plan ?? null),
+              RELEASE_WINDOW: JSON.stringify({
+                company: reader === "wrong-company" ? "LN-" + "a".repeat(32) : pilotCompany,
+                space: "test-space", host, destination: reader === "wrong-list" ? "other" : "test-list",
+                start: new Date(accessFrom).toISOString(), end: new Date(end).toISOString(),
+              }),
+            },
+          }] : []),
           {
             ...base,
             name: "helper",
@@ -177,11 +193,21 @@ export async function workspace({
         ],
       });
     mf = new Miniflare(await runtime());
-    const configure = async (review, newMode, end) => {
-      await mf.setOptions(await runtime(review, newMode, end));
+    const configure = async (review, newMode, end, reader, plan) => {
+      await mf.setOptions(await runtime(review, newMode, end, reader, plan));
     };
     const db = await mf.getD1Database("WORK_DB", "workspace");
     const receipts = await mf.getD1Database("DELIVERY_DB", "rehearsal");
+    // Reconfiguration replaces service and database handles. Acquire the
+    // current one even when the in-memory storage intentionally survives.
+    const records = () => mf.getD1Database("INBOX_DB", "inbox");
+    if (pilotCompany) await schema(await records(), "inbox/001_inbox.sql");
+    const addRecord = async (trace, release, event = "sample-" + trace) => {
+      const at = Date.now();
+      await (await records()).prepare("INSERT INTO test_records VALUES (?,?,?,?,?,?)")
+        .bind(event, trace, "test-list", release, at, at + 86400000).run();
+      return event;
+    };
     await schema(db, "workspace/001_workspace.sql");
     await schema(receipts, "delivery/001_pilot.sql");
 
@@ -237,6 +263,8 @@ export async function workspace({
     };
     return {
       db,
+      records,
+      addRecord,
       configure,
       evidence,
       receipts,

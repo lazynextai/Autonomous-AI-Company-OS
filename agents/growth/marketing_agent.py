@@ -5,6 +5,7 @@ import time
 import uuid
 
 from agents.base_agent import BaseAgent, TaskResult
+from core.operations.offering import CONTEXT
 from core.config import get_settings
 from core.messaging.channels import Channels
 from core.messaging.schemas import ReportMessage, TaskMessage
@@ -64,9 +65,8 @@ class MarketingAgent(BaseAgent):
             return
         brain = await self.company_brain.get()
         prompt = f"""Create one high-leverage growth experiment for this product.
-Product: {brain.product_name or "Undefined"}
-Mission: {brain.mission or "Acquire first paying users"}
-Metrics: {brain.metrics}
+{CONTEXT}
+Internal estimates only, never buyer evidence: {brain.metrics}
 
 Return plain text with:
 1) Hypothesis

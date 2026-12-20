@@ -12,7 +12,7 @@ import { MUTATE_HEADERS } from "@/lib/api";
 const ITEMS = [
   { href: "/", label: "Overview", icon: LayoutDashboard, hint: "Dashboard home" },
   { href: "/workspace", label: "Client workspace", icon: ListTodo, hint: "Requests, work, independent review and handover" },
-  { href: "/products", label: "Products", icon: Activity, hint: "What the company shipped" },
+  { href: "/products", label: "Product guide", icon: Activity, hint: "Signup reviews, handovers and free tools" },
   { href: "/notifications", label: "Notifications", icon: Activity, hint: "Alerts + briefings" },
   { href: "/search", label: "Search", icon: Activity, hint: "Tasks, agents, knowledge" },
   { href: "/agents", label: "Agents", icon: Users, hint: "Crew status + scores" },
@@ -40,7 +40,7 @@ const ITEMS = [
   { href: "/sandbox", label: "Sandbox", icon: Activity, hint: "Cloudflare exec container — run code" },
   { href: "/team", label: "Team", icon: Activity, hint: "1 human + the agent crew" },
   { href: "/billing", label: "Billing", icon: Activity, hint: "Plan + usage metrics" },
-  { href: "/analytics", label: "Analytics", icon: Activity, hint: "Tasks + scores over time" },
+  { href: "/analytics", label: "Analytics", icon: Activity, hint: "Agency evidence and internal task trends" },
   { href: "/deployments", label: "Deployments", icon: Activity, hint: "Shipped products" },
   { href: "/code", label: "Code", icon: Activity, hint: "GitHub repos" },
   { href: "/api-keys", label: "API Keys", icon: Key, hint: "lzk_* keys + scopes" },

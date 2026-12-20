@@ -1,5 +1,7 @@
 # Release checks for an agency
 
+For a connected agency workspace, use [the separate setup](../workspace/first-agency.md) and [the complete list check](release-set.md). Those require **pilot** entry points for both the control service and the inbox. The standalone examples below continue to support independent exercises.
+
 For the complete two-review offer and the evidence needed before expansion, see the [founder decisions](founder-decisions.md). The instructions below cover one form at a time.
 
 The pilot covers **one email-only form on an instrumented preview**, one synthetic destination, a desktop and a narrow Chromium viewport, and a named reviewer. The browser follows the approved route. The observer reads the test inbox independently. The agency owns the deployment decision.

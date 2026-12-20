@@ -14,6 +14,7 @@ from .business import model
 from .evaluation import register
 from .fieldbook import comparison_packs, fieldbook, make_csv, report
 from .schema import Invalid, empty, parse, read
+from .summary import owner_summary
 
 
 def main(argv=None):
@@ -54,6 +55,9 @@ def main(argv=None):
     summary.add_argument("--as-of", type=date.fromisoformat, default=date.today())
     summary.add_argument("--html", type=Path)
     summary.add_argument("--json", type=Path)
+    summary.add_argument(
+        "--dashboard", type=Path, help="Save a small agency summary for the owner's Analytics page."
+    )
     more = commands.add_parser(
         "export-csv", help="Convert the private records into a new CSV directory."
     )
@@ -139,7 +143,11 @@ def main(argv=None):
                 private_file(args.html, report(result))
             if args.json:
                 private_file(args.json, data)
-            print(data if not args.html and not args.json else result["decision"])
+            if args.dashboard:
+                private_file(
+                    args.dashboard, json.dumps(owner_summary(result), allow_nan=False, indent=2)
+                )
+            print(result["decision"] if args.html or args.json or args.dashboard else data)
     except Invalid as error:
         parser.error(str(error))
     except FileExistsError:

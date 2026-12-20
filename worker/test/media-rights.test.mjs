@@ -18,7 +18,7 @@ import { loadModule, fakeCtx, fakeDb, fakeKv, readJson } from "./helpers/lift.mj
 import { capabilityOf } from "./helpers/caps.mjs";
 import { copygate } from "./helpers/copygate.mjs";
 import { readFileSync } from "node:fs";
-import ts from "typescript";
+import { transpile } from "./helpers/transpile.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const src = readFileSync(join(HERE, "../src/services.ts"), "utf8");
@@ -30,9 +30,7 @@ const jsonFn = (data, status = 200) =>
 const briefSrc = readFileSync(join(HERE, "../src/brief.ts"), "utf8")
   .replace(/^import[\s\S]*?from\s+"[^"]+";\s*$/gm, "")
   .replace(/^export\s+(?=(?:async\s+)?(?:function|const|let|class|interface|type|default)\b)/gm, "");
-const briefJs = ts.transpileModule(briefSrc, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+const briefJs = transpile(briefSrc);
 const brief = new Function(
   `${briefJs}; return { normalizeBrief, canonicalBrief, hashBrief, parseStoredBrief };`,
 )();

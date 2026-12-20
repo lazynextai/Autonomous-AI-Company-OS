@@ -116,7 +116,12 @@ func (c *Client) Status() (map[string]any, error) {
 // Deprecated: The hosted waiting list is closed.
 func (c *Client) JoinWaitlist(email string) (map[string]any, error) {
 	base, err := url.Parse(c.BaseURL)
-	if err != nil || strings.EqualFold(base.Hostname(), "ai-company.lazynext.com") {
+	if err != nil {
+		return nil, fmt.Errorf("the Lazynext waiting list is closed")
+	}
+	host := strings.TrimRight(strings.ToLower(base.Hostname()), ".")
+	if host == "" || host == "lazynext.com" || strings.HasSuffix(host, ".lazynext.com") ||
+		strings.HasSuffix(host, ".dry-hall-6a50.workers.dev") {
 		return nil, fmt.Errorf("the Lazynext waiting list is closed")
 	}
 	var out map[string]any

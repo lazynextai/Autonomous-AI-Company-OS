@@ -1,5 +1,5 @@
 // Shared harness: lift the shipped TypeScript out of worker/src, strip the
-// module imports, transpile with the repo's own typescript, and inject the
+// module imports, use the worker bundler, and inject the
 // collaborators as parameters. Tests therefore exercise the real code — the
 // same pattern as connector-response.test.mjs and billing-reconcile.test.mjs —
 // so an implementation change that breaks a contract fails here instead of
@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import ts from "typescript";
+import { transpile } from "./transpile.mjs";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "src");
 
@@ -18,9 +18,7 @@ export function loadModule(file, deps, exportNames) {
   source = source.replace(/^import\s+"[^"]+";\s*$/gm, "");
   // `export` is illegal inside a Function body; drop the keyword, keep the decl.
   source = source.replace(/^export\s+(?=(?:async\s+)?(?:function|const|let|class|interface|type|default)\b)/gm, "");
-  const js = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const js = transpile(source);
   // Gateway helpers used widely after import-stripping — inject unless a test overrides.
   const merged = {
     isRead: (req) => req.method === "GET" || req.method === "HEAD",

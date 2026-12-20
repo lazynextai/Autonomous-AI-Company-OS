@@ -296,14 +296,41 @@ async function change(action, data = {}, tab = "job") {
     );
 }
 
-async function download(type) {
-  const data = await api(jobPath() + "/" + type);
+async function currentCopy(type, job) {
+  if (!job || (type === "handover" && !job.handover))
+    throw new ServiceError("Open a current handover first.");
+  const data = await api("/api/jobs/" + job.id + "/" + type);
   const object = data[type];
   const checksum = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(object)));
   const expected = Array.from(new Uint8Array(checksum), (v) => v.toString(16).padStart(2, "0")).join("");
   if (expected !== data.checksum)
     throw new ServiceError("We could not verify the download. Refresh and try again.");
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  if (!state.data || job !== state.job || state.data.account.expires <= now() ||
+      (type === "handover" && (JSON.stringify(job.handover) !== JSON.stringify(object) ||
+      (object.check && object.check.expires <= now()))))
+    throw new ServiceError("The handover or access changed. Refresh before continuing.");
+  return JSON.stringify(data, null, 2);
+}
+
+// The selected file stays on this device. Request an ordinary current copy of
+// the open job only, never an id, link, checksum or other data from the file.
+// Compare raw bytes so duplicated keys and edited labels cannot be ignored.
+async function compareCopy(file, job) {
+  if (!file || file.size < 1 || file.size > 1048576)
+    throw new ServiceError("Choose the original downloaded handover record, up to 1 MB.");
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const current = new TextEncoder().encode(await currentCopy("handover", job));
+  const equal = bytes.length === current.length && current.every((b, i) => bytes[i] === b);
+  pop(dialog(equal ? "Exact match" : "The copies differ", h`
+    ${equal ? callout("Matches this handover now", "The entire file matches the current download. Later edits or withdrawals can change the result.")
+      : callout("Use the current record", "This could be an older version, a different file or an edit. Download the current handover and check its decision.", "warn")}
+    <p>Version ${job.handover.version} · ${job.handover.status}</p>
+    <p class="hint">This check adds no approval. Your file stayed on this device.</p>`));
+}
+
+async function download(type) {
+  const text = await currentCopy(type, state.job);
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = "lazynext-" + type + "-" + state.job.id + ".json";
@@ -730,10 +757,14 @@ async function click(action, value, el) {
     case "handover":
       await download("handover");
       break;
+    case "check-copy":
+      pop(dialog("Compare a saved handover", h`
+        <p>Choose the original downloaded JSON record. We’ll request this job’s current handover and compare the two here. The file and its name stay on your device.</p>
+        <label>Saved handover record<input type="file" id="saved-copy" accept=".json,application/json"></label>
+        <p class="hint">Use the file saved by Download record. A printed PDF or an owner archive cannot be compared.</p>`));
+      break;
     case "print": {
-      const check = await api(jobPath() + "/handover");
-      if (JSON.stringify(check.handover) !== JSON.stringify(j.handover))
-        throw new ServiceError("The handover changed. Refresh before printing.");
+      await currentCopy("handover", j);
       window.print();
       break;
     }
@@ -861,6 +892,16 @@ document.addEventListener("input", (e) => {
   }
 });
 document.addEventListener("change", (e) => {
+  if (e.target.id === "saved-copy") {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file && !busy) {
+      const picker = e.target;
+      picker.disabled = true;
+      void run(() => compareCopy(file, state.job)).finally(() => { picker.disabled = false; });
+    }
+    return;
+  }
   if (e.target.id === "company") {
     if (busy || !discard()) {
       e.target.value = state.space;

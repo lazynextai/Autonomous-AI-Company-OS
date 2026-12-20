@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from pydantic import BaseModel, Field
 import structlog
 
+from core.operations.offering import CONTEXT
 from core.config import get_model_for_role
 from core.memory.agent_memory import AgentMemory
 from core.memory.company_brain import CompanyBrain
@@ -163,15 +164,14 @@ class BaseAgent(ABC):
 
     async def build_full_context(self) -> str:
         """Build rich context string for LLM calls."""
-        parts = []
+        parts = [CONTEXT]
         if self._injected_context:
             parts.append(self._injected_context)
         try:
             brain = await self.company_brain.get()
-            parts.append(f"Company: {brain.product_name}")
-            parts.append(f"Mission: {brain.mission}")
+            parts.append(f"Companion being maintained: {brain.product_name}")
             parts.append(f"Current sprint: {brain.current_sprint}")
-            parts.append(f"Metrics: {brain.metrics}")
+            parts.append(f"Internal operating estimates only: {brain.metrics}")
             parts.append(f"Open bugs: {sum(1 for b in brain.open_bugs if (b.get('status', 'open') if isinstance(b, dict) else getattr(b, 'status', 'open')) == 'open')}")
             parts.append(f"Tech stack: {brain.tech_stack}")
         except Exception as e:

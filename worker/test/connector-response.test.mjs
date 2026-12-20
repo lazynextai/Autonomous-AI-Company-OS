@@ -1,16 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import ts from "typescript";
+import { transpile } from "./helpers/transpile.mjs";
 
 const source = readFileSync(new URL("../src/services.ts", import.meta.url), "utf8");
 // Renamed connPost → connPostSend so `callConnector` can shadow the name with
 // its dry-run capture (same code path, recorder instead of transport).
 const implementation = source.match(/async function connPostSend\([\s\S]*?\n}/)?.[0];
 assert.ok(implementation, "shipped connPostSend implementation must exist");
-const compiled = ts.transpileModule(implementation, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022 },
-}).outputText;
+const compiled = transpile(implementation);
 
 async function dispatch(url, body, status = 200) {
   const request = new Function("fetch", `${compiled}; return connPostSend;`)(
@@ -88,9 +86,7 @@ test("Viber numeric status zero succeeds without masking HTTP failure", async ()
 
 test("Hashnode PAT fallback sends the current endpoint and Bearer authentication", async () => {
   const block = source.slice(source.indexOf('    case "hashnode": {'), source.indexOf('    case "medium": {'));
-  const lifted = ts.transpileModule(`async function send(cred, b, text) { switch ("hashnode") { ${block} } }`, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const lifted = transpile(`async function send(cred, b, text) { switch ("hashnode") { ${block} } }`);
   const calls = [];
   const send = new Function("connPost", `${lifted}; return send;`)(async (url, init) => {
     calls.push({ url, init });

@@ -1,6 +1,5 @@
-"""Resolve product project directory from company brain - one repo per product."""
+"""Find the existing checker checkout without creating a project or a remote."""
 
-import re
 import subprocess
 from pathlib import Path
 from typing import Optional
@@ -8,73 +7,50 @@ from typing import Optional
 import structlog
 
 from core.config import get_settings
+from core.operations.offering import COMPANION
 
 logger = structlog.get_logger(__name__)
 
 
-def _slugify(name: str) -> str:
-    """Convert product name to URL-safe slug."""
-    if not name or not name.strip():
-        return "new-product"
-    slug = re.sub(r"[^a-z0-9]+", "-", name.lower().strip()).strip("-")
-    return slug or "new-product"
+def _existing_checker(url: object) -> bool:
+    if not isinstance(url, str):
+        return False
+    target = url.lower().removesuffix("/").removesuffix(".git")
+    for host in ("https://github.com/", "git@github.com:", "ssh://git@github.com/"):
+        if target.startswith(host):
+            return target[len(host):] in {
+                COMPANION["repository"],
+                "lazynext-ai/accessibility-checker",
+                "lazynext-platform/accessibility-checker",
+            }
+    return False
 
 
 async def get_product_project_dir(company_brain) -> Optional[Path]:
-    """
-    Resolve product project directory from company brain.
-    One new repo per new product_name in company_brain.
-    Path: {products_base_dir}/{slug(product_name)}/
+    """Only the maintenance record may select the pre-existing companion.
+
+    Never create a blank project on a missing record, database outage or
+    unknown product. The main review platform has a separate release process.
     """
     try:
         brain = await company_brain.get()
-        product_name = (brain.product_name or "").strip()
-        if not product_name:
-            product_name = "new-product"
-        
-        slug = _slugify(product_name)
-        settings = get_settings()
-        base = Path(settings.products_base_dir).resolve()
-        project_dir = base / slug
-        
-        project_dir.mkdir(parents=True, exist_ok=True)
-        
-        if not (project_dir / ".git").exists():
-            _init_git_repo(project_dir, product_name)
-        
-        return project_dir
-    except Exception as e:
-        logger.error("product_resolver_failed", error=str(e))
+        if (brain.product_name or "").strip().casefold() != COMPANION["name"].casefold():
+            return None
+        if not isinstance(brain.live_urls, dict) or not _existing_checker(brain.live_urls.get("repo")):
+            return None
+        folder = Path(get_settings().products_base_dir).resolve() / COMPANION["folder"]
+        if not (folder / ".git").exists():
+            return None
+        for options in (["--all"], ["--push", "--all"]):
+            result = subprocess.run(
+                ["git", "remote", "get-url", *options, "origin"],
+                cwd=folder, capture_output=True, text=True, timeout=5, check=True,
+            )
+            origins = result.stdout.splitlines()
+            if len(origins) != 1 or not _existing_checker(origins[0]):
+                return None
+        return folder
+    except Exception as exc:
+        # Do not expose paths, credentials or remote values in operation logs.
+        logger.warning("product_resolver_held", reason=type(exc).__name__)
         return None
-
-
-def _init_git_repo(project_dir: Path, product_name: str) -> None:
-    """Initialize git repo and optionally configure GitHub remote."""
-    logger.info("initializing_product_repo", dir=str(project_dir), product=product_name)
-    try:
-        subprocess.run(
-            ["git", "init"],
-            cwd=str(project_dir),
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        readme = project_dir / "README.md"
-        if not readme.exists():
-            readme.write_text(
-                f"# {product_name}\n\n"
-                "Lazynext project. Review changes and tests before release.\n"
-            )
-            subprocess.run(["git", "add", "README.md"], cwd=str(project_dir), capture_output=True)
-            subprocess.run(
-                ["git", "commit", "-m", "Initial commit"],
-                cwd=str(project_dir),
-                capture_output=True,
-            )
-        
-        # GitHub remote is configured on first push via git_manager
-        
-        logger.info("product_repo_initialized", dir=str(project_dir))
-    except Exception as e:
-        logger.error("init_product_repo_failed", dir=str(project_dir), error=str(e))
-        raise

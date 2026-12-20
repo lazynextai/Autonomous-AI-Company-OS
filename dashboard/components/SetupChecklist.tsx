@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 
 const STEPS = [
-  { label: "Try make demo", detail: "Install local dependencies and run the disposable agency example." },
-  { label: "Review a template", detail: "Check the goals, buyer profile and permissions under Templates." },
-  { label: "Isolate the pilot", detail: "Configure a dedicated evidence store, approved preview, test inbox and reviewer." },
-  { label: "Open Release checks", detail: "Propose one issue and document the conditions for acceptance." },
+  { label: "Try the six-record example", detail: "In the product guide, find a missing signup that a duplicate hides." },
+  { label: "Prepare a request", detail: "Use invented information in the private workspace. Keep guest access closed." },
+  { label: "Check the repair", detail: "Compare the keyboard result with the test list and ask a separate reviewer." },
+  { label: "Keep the evidence", detail: "Download the shared practice record and check the saved copy against the same job." },
 ];
 
 export default function SetupChecklist({ agentsActive }: { agentsActive: number }) {
@@ -26,7 +26,7 @@ export default function SetupChecklist({ agentsActive }: { agentsActive: number 
     <div className="bg-accentBg border border-accent/30 rounded-[14px] p-5 mb-6">
       <div className="flex items-start justify-between mb-4">
         <div>
-          <h2 className="text-sm font-bold text-fg">Set up your company</h2>
+          <h2 className="text-sm font-bold text-fg">Try a practice handover</h2>
           <p className="text-xs text-muted mt-0.5">Four steps to a supervised test</p>
         </div>
         <button

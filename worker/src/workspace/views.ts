@@ -72,13 +72,14 @@ function handover(p: Project, c: Space, proof: ReceiptSummary | null) {
           mode: proof.mode === "fixture" ? "practice" : "pilot",
           release: proof.release,
           checks: proof.checks,
+          ...(proof.mode === "pilot" ? { checkedTogether: proof.setCheck!.attempts } : {}),
           reference: proof.digest,
           expires: proof.expires,
         }
       : null,
     notice:
       proof?.mode === "pilot"
-        ? "Only the approved preview and synthetic destination were checked. Live email and production remain untested."
+        ? "All approved test records matched in one reading when this copy was prepared. Later changes are possible. Check the current handover before relying on a saved copy. Live email and production remain untested."
         : proof
           ? "Practice form only. No customer website or live email delivery was tested."
           : p.audience
@@ -102,20 +103,29 @@ export async function view(
   const maker = user.role === "maker";
   const reviewer = user.role === "reviewer";
   const v = latest(p);
-  const publicCopy = handover(p, c, proof);
-  const blocked = locked(p) && !ready(p, proof);
   // A revoked invitation must also stop a read delayed by the evidence check.
+  // Read seats before checking liveness so no deferred call can leave a
+  // participant with a handover assembled before the final access check.
+  const seats = owner && format === "job" ? await db
+    .prepare("SELECT role,phase,issued,expires FROM work_access WHERE project=? AND expires>?")
+    .bind(id, Date.now())
+    .all() : null;
   const stillLive = await db
-    .prepare("SELECT 1 FROM work_projects WHERE id=? AND revision=? AND " + live)
-    .bind(id, p.revision, user.id, Date.now())
+    .prepare("SELECT 1 FROM work_projects WHERE id=? AND revision=? " +
+      "AND EXISTS(SELECT 1 FROM work_spaces WHERE id=? AND revision=?) AND " + live)
+    .bind(id, p.revision, c.id, c.revision, user.id, Date.now())
     .first();
   requireThat(stillLive, "Refresh to check the latest job and access.", 409);
 
   if (user.role !== "owner") guestJob(env, p);
+  const publicCopy = handover(p, c, proof);
+  const blocked = locked(p) && !ready(p, proof);
   if (format === "handover") {
     allowed(owner || client);
     requireThat(publicCopy, "Handover is unavailable. Check review and current evidence.", 409);
-    return { handover: publicCopy, checksum: await hash(JSON.stringify(publicCopy)) };
+    const checksum = await hash(JSON.stringify(publicCopy));
+    requireThat(ready(p, proof), "Refresh before downloading the current handover.", 409);
+    return { handover: publicCopy, checksum };
   }
   if (format === "archive") {
     allowed(owner);
@@ -185,10 +195,6 @@ export async function view(
     ? { minutes: p.plan.maxMinutes - p.minutes, cents: p.plan.maxCents - p.cents }
     : undefined;
   if (maker) return { ...internal, balance };
-  const seats = await db
-    .prepare("SELECT role,phase,issued,expires FROM work_access WHERE project=? AND expires>?")
-    .bind(id, Date.now())
-    .all();
   return {
     ...internal,
     space: p.space,
@@ -202,7 +208,7 @@ export async function view(
     versions: p.versions,
     history: p.history,
     ticket: p.ticket,
-    seats: seats.results,
+    seats: seats!.results,
     participants: p.participants,
     handover: publicCopy,
   };

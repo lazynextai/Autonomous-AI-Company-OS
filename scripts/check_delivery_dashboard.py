@@ -242,6 +242,164 @@ def check_private_links(browser, url, owner, images=None):
     print("PASS · Only the owner can request temporary links. No previews, email or external connections.")
 
 
+def check_offering(browser, url, owner, images=None):
+    """A companion maintenance row cannot select or publish the company product."""
+    from verification.benchmark import AXE
+    # The browser job uses Playwright alone. Read the shared copy without
+    # importing the separate background workers and their dependencies.
+    offer = json.loads((ROOT / "core/operations/offering.json").read_text(encoding="utf-8"))
+
+    ctx = browser.new_context(service_workers="block", reduced_motion="reduce")
+    ctx.add_init_script("localStorage.setItem('lz_onboarded','1');sessionStorage.setItem('lz_splashed','1')")
+    ctx.add_cookies([{"name": "lazynext_session", "value": owner, "url": url, "httpOnly": True}])
+    page = ctx.new_page()
+    page.set_default_timeout(9000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(e.name))
+
+    def route(r):
+        req = r.request
+        if req.url == url + "/api/kv" and req.post_data_json == {"action": "get", "key": "flag:maintenance"}:
+            return r.fulfill(json={"value": False})
+        if req.url == url + "/api/query":
+            sql = req.post_data_json["sql"]
+            assert sql.startswith("SELECT ") and "SELECT *" not in sql
+            rows = []
+            if "company_brain" in sql:
+                rows = [{"product_name": "Free example", "mission": "Obsolete offering",
+                         "live_urls": {"site": "https://retired.invalid"}, "metrics": "{}"}]
+            return r.fulfill(json={"results": rows})
+        if req.method == "GET" and req.url.startswith(url + "/") and "/api/" not in req.url:
+            return r.continue_()
+        errors.append("unexpected " + req.method)
+        return r.abort()
+
+    ctx.route("**/*", route)
+    for path in ("/products", "/", "/brain"):
+        page.goto(url + path)
+        main = page.locator("main")
+        main.get_by_text(offer["name"], exact=True).wait_for()
+        assert offer["mission"] in main.inner_text()
+        if path == "/products":
+            assert "$450" in main.inner_text() and "Customer access is closed" in main.inner_text()
+            for link in ["/workspace", "/delivery", "/analytics", "https://lazynext.com/handover"]:
+                assert main.locator(f'a[href="{link}"]').count() == 1
+            assert main.locator("button").count() == 0
+        if path == "/":
+            main.get_by_text("Unknown", exact=True).first.wait_for()
+            assert "100%" not in main.inner_text()
+        if path == "/brain":
+            main.get_by_text("Internal records for Free example", exact=False).wait_for()
+        assert "Obsolete offering" not in main.inner_text()
+        assert not page.locator("a[href*=retired]").count()
+        page.evaluate(AXE.read_text() + "\n;void 0;")
+        for width in (320, 390, 768, 1440):
+            page.set_viewport_size({"width": width, "height": 920})
+            for theme in ("dark", "light"):
+                page.evaluate("v=>document.documentElement.dataset.theme=v", theme)
+                page.wait_for_timeout(260)
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), (width, theme, path)
+                violations = page.evaluate("""async () => (await axe.run(document.querySelector('main'))).violations.map(
+                 v => [v.id, v.nodes.slice(0, 3).map(n=>n.target)])""")
+                if violations:
+                    errors.append([path, width, theme, violations])
+                if images and width in (390, 1440):
+                    name = path.strip("/") or "overview"
+                    page.screenshot(path=images / f"{name}-{width}-{theme}.png", full_page=True)
+    ctx.close()
+    assert not errors, errors[:4]
+    print("PASS · Current product, separate operating data and 24 accessibility checks.")
+
+
+def check_analytics(browser, url, owner, images=None):
+    from datetime import date
+    from verification.benchmark import AXE
+    from verification.study.analysis import analyze
+    from verification.study.schema import empty
+    from verification.study.summary import owner_summary
+
+    ctx = browser.new_context(service_workers="block")
+    ctx.add_init_script("localStorage.setItem('lz_onboarded','1');sessionStorage.setItem('lz_splashed','1')")
+    ctx.add_cookies([{"name": "lazynext_session", "value": owner, "url": url, "httpOnly": True}])
+    page = ctx.new_page()
+    page.set_default_timeout(6000)
+    leaked, errors = [], []
+    page.on("pageerror", lambda e: errors.append(e.name))
+
+    def route(r):
+        request = r.request
+        raw = request.url + (request.post_data or "") + str(request.headers)
+        if not request.url.startswith(url + "/") or any(
+            s in raw for s in ("lazynext-agency-summary", "owner-example", "private-extra", "2024-03-03")
+        ):
+            leaked.append(request.method)
+            return r.abort()
+        if request.url == url + "/api/kv" and request.post_data_json == {"action": "get", "key": "flag:maintenance"}:
+            return r.fulfill(json={"value": False})
+        if request.url == url + "/api/query":
+            assert request.post_data_json["sql"].startswith("SELECT ")
+            rows = []
+            if "AS series" in request.post_data_json["sql"]:
+                rows = [
+                    {"series": "day", "label": "2026-11-01", "value": 12},
+                    {"series": "status", "label": "escalated", "value": 4},
+                    {"series": "status", "label": "completed", "value": 8},
+                    {"series": "score", "label": "1", "value": 96},
+                    {"series": "score", "label": "2", "value": 72},
+                ]
+            return r.fulfill(json={"results": rows})
+        if request.method != "GET":
+            leaked.append(request.method)
+            return r.abort()
+        return r.continue_()
+
+    ctx.route("**/*", route)
+    page.goto(url + "/analytics")
+    main = page.locator("main")
+    main.get_by_text("Status totals", exact=True).click()
+    main.get_by_text("escalated · 4", exact=True).wait_for()
+    summary = owner_summary(analyze(empty("2024-03-01"), date(2024, 3, 3)))
+    picker = main.locator("input[type=file]")
+    def open_file(data):
+        picker.set_input_files({"name": "owner-example.json", "mimeType": "application/json",
+                                "buffer": json.dumps(data).encode()})
+    open_file(summary)
+    main.get_by_text("Study entries · Verify privately").wait_for()
+    assert "2024-03-03" in main.inner_text()
+    for data in [dict(summary, memo="private-extra"), dict(summary, renewed=10),
+                 dict(summary, purpose="training", comparison="review"), {"tables": ["x" * 3000]}]:
+        open_file(data)
+        main.get_by_role("alert").wait_for()
+        assert "private-extra" not in main.inner_text() and "2024-03-03" not in main.inner_text()
+    main.get_by_role("button", name="Try invented numbers").click()
+    main.get_by_text("Practice only · Invented results").wait_for()
+    page.evaluate(AXE.read_text() + "\n;void 0;")
+    for width in (320, 390, 768, 1440):
+        page.set_viewport_size({"width": width, "height": 920})
+        for theme in ("dark", "light"):
+            page.evaluate("v=>document.documentElement.dataset.theme=v", theme)
+            page.wait_for_timeout(280)
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), (width, theme)
+            assert main.locator(".recharts-surface").count() >= 3
+            violations = page.evaluate("""async () => (await axe.run(document.querySelector('main'))).violations.map(
+             v => [v.id, v.nodes.slice(0, 3).map(n=>n.target)])""")
+            if violations:
+                errors.append([width, theme, violations])
+            if images and width in (390, 1440):
+                page.screenshot(path=images / f"evidence-{width}-{theme}.png")
+    main.get_by_role("button", name="Clear", exact=True).click()
+    main.get_by_text("No summary open.", exact=False).wait_for()
+    assert "Invented results" not in main.inner_text()
+    open_file(summary)
+    main.get_by_text("Study entries · Verify privately").wait_for()
+    page.reload()
+    main.get_by_text("No summary open.", exact=False).wait_for()
+    assert "2024-03-03" not in page.evaluate("JSON.stringify([localStorage,sessionStorage])")
+    ctx.close()
+    assert not leaked and not errors, (leaked, errors[:2])
+    print("PASS · Local summary, missing results, practice, private file rejection, clearing, totals and 8 accessibility checks.")
+
+
 def run(images: Path | None = None):
     if images:
         images.mkdir(exist_ok=True, parents=True)
@@ -495,6 +653,8 @@ def run(images: Path | None = None):
         screenshot("outcome-review")
         check_campaigns(browser, url, owner, images)
         check_private_links(browser, url, owner, images)
+        check_offering(browser, url, owner, images)
+        check_analytics(browser, url, owner, images)
         with dashboard(f, connected=False) as (disabled, disabled_owner):
             context.add_cookies(
                 [

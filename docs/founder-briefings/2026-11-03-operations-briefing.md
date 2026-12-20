@@ -168,27 +168,9 @@ Real merged themes (no unmerged feature is listed):
 
 ---
 
-## 6. Founder decisions pending
+## 6. Historical decisions
 
-Source: `docs/outreach/2026-11-03-outreach-drafts.md` (DRAFT ONLY — nothing sent) + D1.
-
-1. **Outreach pre-flight (Variant A, "shipped-stack"):** 32 send-ready addresses
-   (27 qualified + 5 engaged, after KV suppression of 14 and 1 test-artifact removal);
-   `email_campaigns` row id 9 (`outreach-shipped-stack-2026-11-03`, `draft`, segment
-   `subscribed` — matches the 32 subscribed `email_contacts` exactly). **Two flagged rows
-   need a yes/remove call:** `careers@usablenet.com` (id 12, careers inbox, likely wrong
-   desk) and `press@siteimprove.com` (id 37, press inbox at competitor Siteimprove —
-   the qualifier rule says never nurture a rival).
-2. **Variant B ("founder-perspective") has NO audience** — `nurture` bucket is empty
-   (0 rows; `crm_leads` statuses show 0 lead, 0 nurture). Row id 10 stays draft until
-   nurture rows exist or the founder authorizes a segment override.
-3. **Dodo test-mode question:** invite trial signups (30-day trial + WELCOME20) while
-   payments remain in test mode? The copy is truthful; the business question is whether
-   trial signups without collectible payment are desirable.
-4. **Nothing in this package has been sent** — no Brevo call, no connector dispatch, no
-   email. Sending is a human action with founder sign-off only.
-
----
+The old campaign drafts and recipient instructions have been withdrawn. This dated record carries no authority to contact people or reopen offers. Use the [current agency brief](../marketing/README.md) for today's limits.
 
 ## What could NOT be verified (stated honestly)
 

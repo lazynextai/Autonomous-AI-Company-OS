@@ -2,11 +2,13 @@
 
 Lazynext helps web agencies check repaired signup forms on private previews. A team records a request and its fix, checks both the screen and the destination, then asks a separate reviewer to approve that version before handover.
 
-[Try eight examples](https://lazynext.com/replay) · [Read a handover](https://lazynext.com/sample) · [Prepare a review](https://lazynext.com/pilot) · [Owner workspace](https://dashboard.lazynext.com/workspace)
+[Try the six-record puzzle](https://lazynext.com/handover) · [Try eight examples](https://lazynext.com/replay) · [Read a handover](https://lazynext.com/sample) · [Prepare a review](https://lazynext.com/pilot) · [Owner workspace](https://dashboard.lazynext.com/workspace)
 
 An approved preview uses a keyboard at two widths. Both attempts must have distinct records in the intended test list during the same observation round. Uncertainty holds the decision. New contradictory evidence reopens the review. A human still decides whether to accept the work. [Evidence rules and compatibility](docs/delivery/paired-observations.md)
 
 The proposed agency trial costs $450 for two reviews in 30 days. A retest uses one review. Registration, the public waiting list and live payment are closed. No agency or customer information belongs in the examples.
+
+For a separately authorized agency release, the [whole review](docs/delivery/release-set.md) checks two, four or six original records together before relying on approval. The private workspace can compare a saved handover with the current authorized copy without uploading the file. The [owner's study](docs/delivery/field-guide.md) measures whether this saves time against ordinary tests, survives removing one agency and pays for the work.
 
 ## Prepare for a first agency
 
@@ -69,11 +71,13 @@ Run `make local-test` from a clean checkout after installing the worker, Python 
 |---------|-----|------------|
 | Signup reviews | [lazynext.com](https://lazynext.com) | Product, examples, scope and status |
 | Private workspace | [Owner entry](https://dashboard.lazynext.com/workspace) | Request, work, independent review, changes and handover |
-| Product app | [checker.lazynext.com](https://checker.lazynext.com) | Accessibility Checker — scan UI and reports (installable PWA) |
-| Product API | [api.lazynext.com](https://api.lazynext.com) | Scan/report/badge API and test billing + `/mcp` + `/a2a` + `widget.js` |
+| Free checker | [checker.lazynext.com](https://checker.lazynext.com) | Accessibility Checker — scan UI and reports (installable PWA) |
+| Free checker API | [api.lazynext.com](https://api.lazynext.com) | Scan/report/badge API and test billing + `/mcp` + `/a2a` + `widget.js` |
 | AI Slop Checker | [slop-checker.lazynext.com](https://slop-checker.lazynext.com) | AI slop scanner — text/HTML/project + render checks, judge, `/mcp` + `/a2a` + `/rules` (279 patterns) |
 | Founder dashboard | [dashboard.lazynext.com](https://dashboard.lazynext.com) | Next.js ops console (passphrase + optional TOTP; installable PWA) |
-| Platform worker | `ai-company-os.dry-hall-6a50.workers.dev` | Internal state API — token-gated (returns 401 unauthenticated) |
+| Company services | [ai-company.lazynext.com](https://ai-company.lazynext.com) | Public description, scoped services and private operating routes |
+| Owner guide | [Product guide](https://dashboard.lazynext.com/products) | The current offer, limits and examples |
+| Buyer evidence | [Owner analytics](https://dashboard.lazynext.com/analytics) | Open a small study summary locally. No workbook or handover upload. |
 | Status | [status.lazynext.com](https://status.lazynext.com) | Redirects to lazynext.com/status |
 
 ## Additional tools
@@ -81,7 +85,7 @@ Run `make local-test` from a clean checkout after installing the worker, Python 
 The [Accessibility Checker](https://checker.lazynext.com) and [writing checker](https://slop.lazynext.com) are complementary free tools. The following notes apply to the accessibility scanner in the separate `products/accessibility-checker/` checkout.
 
 - The public checker is a useful first pass. Check `GET /rules` for current rule coverage. A 100 score describes the checks that ran on that state. It does not certify conformance or test an inbox.
-- Dodo is permanently in test mode. Use synthetic data only. Test licenses and checkout events never establish collected revenue.
+- The checker billing routes are in test mode. Use synthetic data only. Test licenses and checkout events never establish collected revenue.
 - **Agent surfaces**: `POST /mcp` (JSON-RPC tools `scan_url`/`scan_html`/`get_report`/`list_rules`), `POST /a2a` (`tasks/send`/`tasks/get`), `GET /.well-known/agent.json`, `GET /widget.js` (Shadow-DOM embed) — all sharing the same quota-enforced scan pipeline
 - **SDKs**: `sdk/js` (`@lazynext/accessibility-checker`), `sdk/go`, `sdk/python` (with `python -m` CLI: scan/site/report/csv/rules/badge/card)
 - The old public waiting list returns HTTP 410 without reading the request body. Existing subscriptions and opt-outs stay separate from this change.
@@ -163,7 +167,9 @@ The system uses a D1-backed message bus exposed by the Worker for inter-agent co
 
 ### Company Brain (Cloudflare D1)
 
-Persistent shared state stored in D1 (serverless SQLite):
+The [current product description](core/operations/offering.json) is part of the reviewed code. The dashboard and both runtimes use it. The existing `company_brain` row is an operational record for maintaining the separate free checker. Never replace that record with a new business idea, put customer data in it or attribute its figures to the agency offer.
+
+The company database stores the following operational data.
 
 - **Product State**: Product name, description, mission, tech stack
 - **Metrics**: Users, revenue, MRR, uptime, error rates, deployment counts
@@ -196,12 +202,7 @@ RAG-powered knowledge retrieval system:
 
 ### Project Repository
 
-Agents build products in a **separate isolated repository**:
-
-- **Location**: `./products/<slug>/` directory (one repo per product, configurable via `PRODUCTS_BASE_DIR`)
-- **Auto-Initialization**: Git repository created automatically on first use
-- **Isolation**: Complete separation from agent system code
-- **Git Operations**: Feature branches, commits, and pushes handled automatically
+Review platform changes in this repository. The optional checker maintenance queue uses the existing [checker checkout](https://github.com/lazynextai/accessibility-checker). A missing or unknown target holds that work. Neither the deployed task tick nor the local project resolver picks a new product, creates a repository or deploys a new service. Checkout roots and hosting account identifiers remain stable for integrations.
 
 ## Agent Types and Roles
 
@@ -293,51 +294,13 @@ Agents build products in a **separate isolated repository**:
 
 ## Workflow and Message Flow
 
-### Complete Task Lifecycle
+### Agency workflow
 
-1. **Strategic Planning Phase**
-   - CEO agent reads company brain state
-   - Performs market research via Serper (Google) search
-   - Generates strategic directive with goals, priorities, and deadline
-   - Publishes directive to `ceo.directives` channel
+The owner prepares the scope, a person records the work, the independent reviewer checks that exact version and the owner decides whether to share. The agency can accept or request changes. Follow [the workspace guide](docs/workspace/README.md). A status, draft, AI suggestion or internal engineering task cannot accept the result.
 
-2. **Task Decomposition Phase**
-   - CTO agent consumes directive from `ceo.directives`
-   - Uses Llama-3.3-70b to decompose into 5-10 technical tasks
-   - Each task includes: description, acceptance criteria, estimated minutes, assign_to field
-   - Publishes tasks to role-specific channels (e.g., `cto.tasks.backend`)
+### Internal maintenance
 
-3. **Task Execution Phase**
-   - Worker agent (e.g., Backend Agent) consumes task from subscribed channel
-   - Updates task status to `in_progress` in `task_log`
-   - Builds context: company brain, episodic memory, knowledge base queries
-   - Executes task via LLM call with role-specific system prompt
-   - Validates generated code syntax (Python, TypeScript, YAML, etc.)
-   - Tests code in a local sandboxed subprocess (timeout-guarded)
-   - Writes code to files in project directory with automatic backups
-   - Creates git feature branch: `agent/{task_id}/{description}`
-   - Commits code with task ID and description
-   - Optionally pushes to remote repository
-
-4. **Post-Execution Phase**
-   - Performance scorer evaluates task completion (0-100 score)
-   - Reward engine processes score and injects reward/correction prompts
-   - Task status updated to `completed` in `task_log`
-   - Report published to `agent.reports` channel
-   - CTO agent processes reports for orchestration decisions
-
-5. **Deployment Phase** (if deploy task)
-   - DevOps agent detects deployment keywords in task description
-   - Deploys frontend to Cloudflare Pages or backend to Cloudflare Workers (Python backends run locally)
-   - Verifies deployment via health checks
-   - Updates deployment metrics in company brain
-   - Auto-generates rollback tasks if verification fails
-
-6. **Quality Assurance Phase**
-   - QA agent runs continuous health suite every 15 minutes
-   - Tests live endpoints, checks error rates, monitors uptime
-   - Publishes alerts to `qa.alerts` for critical issues
-   - CTO converts QA alerts into remediation tasks
+The local roles exchange directives, tasks and reports. Review the actual task, branch, test result and change before accepting a completion claim. A failed or missing project lookup leaves the existing service alone. New release publication uses the reviewed code, protected configuration and separate owner approval. See [the operating guide](docs/resumption-review.md) and [the current release evidence](docs/delivery/founder-decisions.md).
 
 ### Retry and Escalation Protocol
 
@@ -604,31 +567,14 @@ make dashboard
 
 The system runs in foreground. Press `Ctrl+C` to stop. In production the fleet is launchd-supervised (`com.lazynext.fleet`, KeepAlive) — `pkill -f run_agents.py` is the *restart* (KeepAlive respawns exactly one; never run a manual instance alongside it). Health checks run via `com.lazynext.healthcheck` every 15 min.
 
-### Initialization
+### Maintenance target
 
-1. **Deploy Worker**: `make worker-deploy` (after `worker-resources` + `worker-migrate`)
-2. **Set Mission**: Update `company_brain` via the Worker or D1 console:
-   ```sql
-   UPDATE company_brain 
-   SET product_name = 'Your Product Name', 
-       mission = 'Your mission statement';
-   ```
-3. **Agents Begin**: CEO agent picks up mission and starts strategic loop
-4. **Monitor**: dashboard at http://localhost:3000 (dev) or https://dashboard.lazynext.com (prod)
-
-### Project Repository
-
-Agents create one repo per product in `./products/<slug>/` (based on `product_name` in company brain):
-
-- Each product gets its own git repository under `./products/<product-slug>/`
-- Product code written in the resolved directory
-- Separate from agent system code
-- Can be deployed independently
+Use a pre-existing, independently checked checkout under `PRODUCTS_BASE_DIR/accessibility-checker`. The project name, repository, fetch target and push target must identify the free checker. Empty configuration is a hold. A legacy project reference can identify the same checker without redefining the business. Keep deployments, publication and customer actions separate.
 
 ## Project Structure
 
 ```
-autonomous-ai-company/
+lazynext/
 ├── agents/                    Agent implementations
 │   ├── strategic/            CEO, CTO agents
 │   ├── engineering/          Backend, Frontend, DevOps, QA agents
@@ -703,62 +649,19 @@ Account for browser time, storage, message delivery, monitoring, failed attempts
 
 ## Production Deployment
 
-### Infrastructure Requirements
+### Existing services
 
-**Minimum**:
-- 2 CPU cores, 4GB RAM for the agent runner
-- Cloudflare account with the required services, limits and budget reviewed
-
-**Recommended**:
-- 4 CPU cores, 8GB RAM
-- Cloudflare paid plan for higher D1/Workers limits
-
-### Deployment Steps
-
-1. **Deploy Cloudflare resources**:
-   ```bash
-   make worker-resources   # create D1, KV, Vectorize
-   make worker-migrate     # apply schema
-   make worker-deploy      # deploy Worker
-   ```
-
-2. **Deploy Agents**:
-   ```bash
-   # Option 1: Cloud VM (DigitalOcean, AWS EC2, etc.)
-   # Option 2: Kubernetes (for high availability)
-   ```
-
-3. **Configure Environment**:
-   ```bash
-   # Set all environment variables in deployment platform
-   # Use secrets management (AWS Secrets Manager, etc.)
-   ```
-
-4. **Deploy Dashboard**:
-   ```bash
-   # Deploy to Cloudflare Pages, or any static host
-   # Set CLOUDFLARE_API_URL + CLOUDFLARE_API_TOKEN (server-side only)
-   ```
-
-5. **Set Up CI/CD**:
-   - Products deploy via wrangler (Pages/Workers) directly from the agent runner
-   - Set up monitoring and alerts
+1. Check identities, versions, bindings, storage, access controls, allowed origins, usage limits and timers. Compare them again after release. Keep a rollback reference. Do not create replacement databases for an in-place release.
+2. Run the isolated checks above and compare the tested tree with the reviewed commit. Use [the dashboard build](dashboard/README.md), [the workspace instructions](docs/workspace/README.md) and the existing private configurations. The dashboard needs its server code, owner session and private service bindings. A static upload is insufficient.
+3. Test an authenticated page and a missing page. Confirm the public examples, private workspace refusal and actual public assets. Verify no messages, payments, invitations or customer tests were enabled. Verify the monitoring and recovery configuration separately.
 
 ### Backups
 
-- **D1** exports run weekly via `.github/workflows/backup.yml` (workflow
-  artifact, 30-day retention). Manual: `make db-backup`.
-- Restore + coverage matrix: `docs/disaster_recovery.md`.
+The encrypted weekly company database export and [hourly private history](ops/history-drive/README.md) have different coverage. Neither provides a complete copy of the workspace. Use the [recovery guide](docs/disaster_recovery.md) and check the intended installation before relying on recovery.
 
-### Horizontal Scaling
+### Horizontal scaling
 
-Agents are stateless and can scale horizontally:
-
-- Run multiple instances of same agent type
-- Consumer-group emulation distributes messages across instances
-- D1 handles concurrent writes
-
-**Example**: Run 3 Backend Agent instances for high throughput.
+Measure cost per complete review including setup, retries, support and follow-up. Check exclusive claims, tenant isolation, duplicate handling and recovery before increasing concurrency. A low time per synthetic submission cannot establish field capacity. Keep one supervised local fleet process per working tree. Use independent disposable environments for capacity tests.
 
 ### Monitoring
 

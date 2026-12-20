@@ -1,3 +1,6 @@
+# Standalone review only. For the connected workspace follow
+# ../docs/delivery/release-set.md and use src/pilot-proof-worker.ts with
+# the private RELEASE_RECORDS service pointing at entrypoint ReleaseRecords.
 # Copy into private deployment configuration for ONE approved pilot.
 # Use its own database initialized with ../db/delivery/001_pilot.sql.
 # Define four unique randomly generated secrets through a secrets manager.

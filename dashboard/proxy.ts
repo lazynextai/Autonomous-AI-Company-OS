@@ -59,7 +59,9 @@ export async function proxy(req: NextRequest) {
     if (owner || (pathname === "/api/logout" && member)) return nonIndexable(NextResponse.next());
     return nonIndexable(NextResponse.json({ error: "unauthorized" }, { status: 401 }));
   }
-  if (owner || member) return nonIndexable(NextResponse.next());
+  // Agency summaries are local files. Keep the study view in the owner's area.
+  const study = pathname === "/analytics" || pathname.startsWith("/analytics/");
+  if (owner || (member && !study)) return nonIndexable(NextResponse.next());
   const url = req.nextUrl.clone();
   url.pathname = "/login";
   if (pathname === "/workspace") url.search = "?next=workspace";
