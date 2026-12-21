@@ -26,6 +26,9 @@ export function loadModule(file, deps, exportNames) {
       req.method !== "HEAD"
         ? res
         : new Response(null, { status: res.status, statusText: res.statusText, headers: res.headers }),
+    ...(["services.ts", "webhooks.ts"].includes(file)
+      ? loadModule("chat_pause.ts", {}, ["CHAT_PAUSED", "isHookRoute", "pausedBatch", "pausedChat", "pausedChatTarget", "pausedChatUrl", "eligibleForPosting"])
+      : {}),
     ...deps,
   };
   const depNames = Object.keys(merged);

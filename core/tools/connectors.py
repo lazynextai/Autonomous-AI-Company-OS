@@ -10,6 +10,8 @@ import contextvars
 import datetime
 from typing import Any
 
+import re
+
 import httpx
 import structlog
 
@@ -148,10 +150,46 @@ async def _credential(connector_id: str) -> str | None:
     return None
 
 
+_CHAT_ROUTES = frozenset({"discord", "slack", "telegram"})
+_CHAT_DOMAINS = ("discord.com", "discordapp.com", "slack.com", "slack-gov.com", "telegram.org")
+
+
+def _chat_destination(address: str) -> bool:
+    """Match a host, never a substring in the request path or query."""
+    try:
+        host = httpx.URL(address).host.rstrip(".").lower()
+    except (httpx.InvalidURL, ValueError):
+        return False
+    return any(host == d or host.endswith("." + d) for d in _CHAT_DOMAINS)
+
+
+def _chat_paused(connector_id: str, cred: str = "") -> bool:
+    return connector_id.strip().lower() in _CHAT_ROUTES or (
+        connector_id in {"webhook", "teams", "mattermost", "matrix"} and bool(cred) and _chat_destination(cred.partition("|")[0])
+    )
+
+
+def _paused_batch(targets: Any) -> bool:
+    if not isinstance(targets, list) or not targets:
+        return True
+    return any(
+        not isinstance(item, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", item)
+        or item.lower() == "all" or _chat_paused(item) for item in targets
+    )
+
+
+def _paused_result() -> dict[str, Any]:
+    return {"ok": False, "status": 423, "paused": True, "error": "Company chat delivery is paused."}
+
+
 async def _post(url: str, *, headers: dict | None = None, json_body: Any = None,
                 data: Any = None, auth: tuple | None = None, method: str = "POST") -> dict[str, Any]:
+    if _DRY_SINK.get() is None and _chat_destination(url):
+        return _paused_result()
     async with _async_client(timeout=20.0) as client:
         r = await client.request(method, url, headers=headers, json=json_body, data=data, auth=auth)
+        if r.is_redirect:
+            return {"status": r.status_code, "ok": False, "error": "Callback redirect held for review."}
         try:
             body = r.json()
         except Exception:
@@ -990,6 +1028,8 @@ async def _webhook(payload: dict, cred: str) -> dict:
 async def _ayrshare(payload: dict, cred: str) -> dict:
     if isinstance(payload, str):
         payload = {"text": payload}
+    if _DRY_SINK.get() is None and _paused_batch(payload.get("platforms")):
+        return _paused_result()
     # cred: "<api_key>" — ayrshare.com dashboard → API Key. One call fans out
     # to every linked network — incl. TikTok, YouTube, Snapchat and GMB, which
     # have no sane direct posting API. Omit 'platforms' to post to all linked
@@ -1042,6 +1082,8 @@ async def _postiz(payload: dict, cred: str) -> dict:
     targets = all_ids if integ == "*" else [s.strip() for s in integ.split(",") if s.strip()]
     if not targets:
         return {"ok": False, "error": "conn:postiz resolved zero target integrations"}
+    if _DRY_SINK.get() is None and _paused_batch([by_id.get(iid) for iid in targets]):
+        return _paused_result()
     import datetime as _dt
     return await _post(
         f"{base}/public/v1/posts",
@@ -1589,6 +1631,8 @@ async def _invoke(
     gates. Both paths therefore share one implementation; a preview cannot
     render something the real path would not send.
     """
+    if _DRY_SINK.get() is None and _chat_paused(connector_id, cred):
+        return _paused_result()
     payload = _as_dispatch_arg(fn, payload)
     if cred == "ayrshare":
         # Routed through the approved Ayrshare app — used for networks whose
@@ -1647,7 +1691,14 @@ async def call_connector(
         return {"ok": False, "error": "dry_run must be a boolean"}
     if dry_run:
         return await _dry_run_connector(connector_id, payload, fn)
+    # Apply the sending pause before reading credentials or charging capacity.
+    if _chat_paused(connector_id) or (
+        connector_id == "ayrshare" and _paused_batch(payload.get("platforms") if isinstance(payload, dict) else None)
+    ):
+        return _paused_result()
     cred = await _credential(connector_id)
+    if cred and _chat_paused(connector_id, cred):
+        return _paused_result()
     if not cred:
         return {"ok": False, "error": f"'{connector_id}' not connected — set it in Settings → Connector library"}
     # --- Daily cap (capacity, mirrors worker/src/services.ts) ---------------
