@@ -17,6 +17,7 @@ const example = {
   discord: "https://discord.com/api/webhooks/42/made-up-private-path",
   slack: "https://hooks.slack.com/services/made-up-private-path",
   telegram: "123:made-up-private-path:999",
+  nostr: "1".repeat(64) + "|wss://relay.invalid/made-up-private-path",
 };
 const post = (env, path, payload, service = api) => service.handleServices(
   new Request("https://company.invalid" + path, {
@@ -134,8 +135,9 @@ for (const kind of ["chat", "ordinary", "unavailable"]) {
     network(t);
     const q = memoryQueue(t);
     const held = [];
-    for (let n=0; n<24; n++) held.push(q.add(["telegram", "discord", "slack"][n%3]));
+    for (let n=0; n<24; n++) held.push(q.add(["telegram", "discord", "slack", "nostr"][n%4]));
     q.add("slack", "posting");
+    q.add(" NOSTR ", "posting");
     q.add("telegram", "cancelled");
     const endpoint = q.add("webhook");
     if (kind !== "ordinary") held.push(endpoint);
@@ -168,7 +170,7 @@ test("ambiguous and mixed platform requests stop before any action and old broad
   network(t);
   const q = memoryQueue(t);
   const env = { DB:q.DB, EPHEMERAL: fakeKv({ "conn:teams":safeUrl }) };
-  for (const platforms of [undefined, "", [], ["all"], ["*"], "x", ["x","DiSCOrd"], ["slack"], ["telegram"], ["x,slack"], [null], [7]]) {
+  for (const platforms of [undefined, "", [], ["all"], ["*"], "x", ["x","DiSCOrd"], ["slack"], ["telegram"], ["reddit","NoStR"], ["x,slack"], [null], [7]]) {
     await checkPaused(await post(env, direct("ayrshare"), { ...data, platforms }));
     await checkPaused(await post(env, schedule, { ...data, connector:"ayrshare", platforms }));
     assert.equal((await api.callConnector(env,"ayrshare","example",{ ...data, platforms })).status,423);
@@ -213,11 +215,13 @@ test("an explicit ordinary audience stays selected and disabled channels are not
   });
   const args = [empty(), "postiz", "made-up|*|https://relay.invalid"];
   assert.equal((await api.callConnector(...args, data)).ok,true);
-  assert.equal((await api.callConnector(...args, {...data,settings:{__type:"discord"}})).status,423);
+  for (const type of ["discord", "NoStR"]) {
+    assert.equal((await api.callConnector(...args, {...data,settings:{__type:type}})).status,423);
+  }
   assert.equal((await api.callConnector(empty(),"ayrshare","made-up",{...data,platforms:["reddit"]})).ok,true);
-  assert.deepEqual(actions.map(x => x[0]),["GET","POST","GET","POST"]);
+  assert.deepEqual(actions.map(x => x[0]),["GET","POST","GET","GET","POST"]);
   assert.deepEqual(actions[1][1].posts.map(p=>p.integration.id),["a"]);
-  assert.deepEqual(actions[3][1].platforms,["reddit"]);
+  assert.deepEqual(actions[4][1].platforms,["reddit"]);
 });
 test("alternate endpoint host cannot deliver even under a different connector name", async t => {
   network(t);

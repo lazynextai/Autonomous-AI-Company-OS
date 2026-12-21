@@ -150,7 +150,7 @@ async def _credential(connector_id: str) -> str | None:
     return None
 
 
-_CHAT_ROUTES = frozenset({"discord", "slack", "telegram"})
+_CHAT_ROUTES = frozenset({"discord", "slack", "telegram", "nostr"})
 _CHAT_DOMAINS = ("discord.com", "discordapp.com", "slack.com", "slack-gov.com", "telegram.org")
 
 

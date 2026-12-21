@@ -3,7 +3,7 @@
  * changes. Keep local previews available. Review the backlog before removing
  * this rule, since due items are deliberately left in their original state.
  */
-const routes = ["discord", "slack", "telegram"];
+const routes = ["discord", "slack", "telegram", "nostr"];
 const domains = ["discord.com", "discordapp.com", "slack.com", "slack-gov.com", "telegram.org"];
 export const CHAT_PAUSED = "Company chat delivery is paused.";
 
@@ -39,7 +39,7 @@ export function pausedBatch(targets: unknown): boolean {
 
 /** Only fixed SQL text. No configuration value is interpolated into SQL. */
 export function eligibleForPosting(held: Set<string>): string {
-  let allowed = "lower(trim(connector)) NOT IN ('discord', 'slack', 'telegram')";
+  let allowed = "lower(trim(connector)) NOT IN ('discord', 'slack', 'telegram', 'nostr')";
   if (held.has("webhook")) allowed += " AND lower(trim(connector)) <> 'webhook'";
   if (held.has("teams")) allowed += " AND lower(trim(connector)) <> 'teams'";
   if (held.has("mattermost")) allowed += " AND lower(trim(connector)) <> 'mattermost'";
@@ -55,7 +55,7 @@ export function eligibleForPosting(held: Set<string>): string {
       SELECT 1 FROM json_each(payload, '$.platforms') AS destination
       WHERE destination.type <> 'text' OR destination.value = ''
         OR destination.value GLOB '*[^a-zA-Z0-9_-]*'
-        OR lower(destination.value) IN ('all', 'discord', 'slack', 'telegram')
+        OR lower(destination.value) IN ('all', 'discord', 'slack', 'telegram', 'nostr')
     )
     ELSE 0 END`;
 }

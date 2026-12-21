@@ -9,6 +9,7 @@ EXAMPLES = {
     "slack": "https://hooks.slack.com/services/fake-path-only",
     "discord": "https://discordapp.com/api/webhooks/1/fake-path-only",
     "telegram": "123:fake-path-only:456",
+    "nostr": "1" * 64 + "|wss://relay.invalid/fake-path-only",
 }
 ADDRESSES = [
     "https://discord.com./api/webhooks/demo",
@@ -73,7 +74,7 @@ def test_host_boundary_and_ordinary_service_names():
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("targets", [None, [], ["*"], ["ALL"], ["telegram", "x"], ["Slack"], ["discord"],
-                                     "instagram", [17], ["slack,reddit"], [None]])
+                                     ["reddit", "NoStR"], "instagram", [17], ["slack,reddit"], [None]])
 async def test_ambiguous_or_mixed_broadcast_is_held(monkeypatch, no_delivery, targets):
     no_lookup = AsyncMock(side_effect=AssertionError("unexpected settings lookup"))
     monkeypatch.setattr(c, "_credential", no_lookup)
