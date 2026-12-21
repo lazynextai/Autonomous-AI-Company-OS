@@ -89,6 +89,11 @@ def check(root, images=None):
                     assert page.locator("#retry-held").inner_text() == "0"
                     with page.expect_download() as download:
                         page.locator("#retry-save").click()
+                    page.locator("#saved-file").set_input_files(download.value.path())
+                    page.locator("#saved-status").filter(has_text="AABCDEF").wait_for()
+                    assert page.locator("#saved-outcomes li").count() == 13
+                    page.locator("#saved-clear").click()
+                    assert not page.locator("#saved-outcomes li").count()
                     assert json.loads(download.value.path().read_bytes()) == {
                         "format": "lazynext-order/1", "forms": 3, "steps": "AABCDEF",
                     }
@@ -138,6 +143,43 @@ def check(root, images=None):
                     page.locator("button[type=submit]").click()
                     assert "matched" in page.locator("#result").inner_text()
                     assert page.locator("#decision").is_hidden()
+                if name == "First-look.html":
+                    assert json.loads(page.locator("#round").text_content())["answers"] is None
+                    assert "silent_drop" not in path.read_text()
+                    page.locator("#begin").click()
+                    for i in range(12):
+                        card = page.locator("[data-card]:visible")
+                        assert card.locator("h2").inner_text() == f"Repair {i + 1} of 12"
+                        assert card.locator("li").count() == 2
+                        content = card.inner_text()
+                        expected = ("unknown" if "List unavailable" in content else "verified"
+                                    if content.count("Success appeared and stayed visible · 1 matching · 0 elsewhere") == 2
+                                    else "blocked")
+                        card.locator(f'[data-answer="{expected}"]').click()
+                    with page.expect_download() as download:
+                        page.locator("#save").click()
+                    saved = download.value.path().read_bytes()
+                    download.value.delete()
+                    answers = json.loads(saved)
+                    assert set(answers) == {"format", "id", "choices", "seconds"}
+                    assert answers["choices"].count("unknown") == 1
+                    assert answers["choices"].count("blocked") == 6
+                    page.goto(files["Coordinator.html"].as_uri())
+                    def grade(content):
+                        page.locator("#choices").set_input_files({
+                            "name": "Practice-choices.json", "mimeType": "application/json",
+                            "buffer": content,
+                        })
+                    grade(saved)
+                    page.locator("#title").filter(has_text="12 of 12").wait_for()
+                    grade(saved.replace(answers["id"].encode(), b"other-round"))
+                    page.locator("#feedback").filter(has_text="original choices").wait_for()
+                    assert page.locator("#results").is_hidden()
+                    answers["choices"] = ["verified"] * 12
+                    grade(json.dumps(answers, separators=(",", ":")).encode())
+                    page.locator("#numbers").filter(has_text="7 unsafe approvals").wait_for()
+                    page.goto(path.as_uri())
+                    page.locator("#begin").click()
                 if name == "Fieldbook.html":
                     assert page.locator("#save").is_disabled()
                     config = json.loads(page.locator("#settings").text_content())
@@ -145,6 +187,21 @@ def check(root, images=None):
                         not any(config["empty"]["tables"].values())
                         and not config["empty"]["start"]
                     )
+                if name == "Retry.html":
+                    panel = page.locator("#overlap-lab")
+                    panel.wait_for()
+                    panel.locator("#overlap-kind").select_option("second")
+                    assert panel.locator("#overlap-missed").inner_text() == "124 of 124"
+                    panel.locator("[data-timing=repaired]").click()
+                    assert panel.locator("#overlap-result").inner_text() == "Both signups match"
+                if name == "History.html":
+                    text = page.locator("main").inner_text()
+                    for statement in ("4 of 4 test references", "2 saved records removed",
+                                      "Saved decision", "No approval is active", "Practice only",
+                                      "390 px · Missing", "1280 px · One matching record"):
+                        assert statement.casefold() in text.casefold(), statement
+                    assert "lazynext.invalid" not in text
+                    page.locator("details summary").click()
                 for target in page.locator("a[href]").evaluate_all(
                     "links => links.map(a => a.getAttribute('href'))"
                 ):

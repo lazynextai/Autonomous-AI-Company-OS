@@ -244,3 +244,53 @@ export function* compareBatches(before, after, forms) {
     status:unstable ? 'unstable' : tally.newHolds || tally.remaining || tally.unknown ? 'hold' : 'clear',
   };
 }
+
+// A connector can expose a start and a completion separately. This lets
+// trusted local tests pause after capturing the form, finish another job,
+// then resume the first. Check the saved list at every boundary, even when
+// the attempted write was refused. Never return records or errors.
+export function exerciseOverlap(create, moves) {
+  const expected = new Set(), ids = new Map(), owners = new Map(), open = new Map();
+  const timeline = [];
+  let adapter;
+  try { adapter = create(); } catch { /* leave unavailable */ }
+  let peak = 0;
+  for (const { action, job, letter, repeat } of moves) {
+    const input = inputs[letters.indexOf(letter)];
+    let write = unknown, list = unknown, detail = unknown;
+    if (action === 'start') {
+      let finish;
+      try {
+        finish = adapter.begin(Object.freeze({ ...input, repeat }));
+        if (typeof finish === 'function') write = 'ok';
+      } catch { /* do not repeat a failed start */ }
+      open.set(job, finish);
+      peak = Math.max(peak,open.size);
+    } else {
+      const finish = open.get(job);
+      open.delete(job);
+      expected.add(input.trace);
+      try {
+        const saved = finish();
+        write = compare(saved, input);
+        if (write === 'ok') {
+          const id = saved.id;
+          if (ids.has(input.trace) && ids.get(input.trace) !== id) write = 'replaced';
+          else if (owners.has(id) && owners.get(id) !== input.trace) write = 'shared';
+          else {
+            ids.set(input.trace,id);
+            owners.set(id,input.trace);
+          }
+        }
+      } catch { write = unknown; }
+    }
+    try {
+      const view = adapter.read();
+      list = snapshot(view,expected);
+      detail = list === 'ok' ? snapshot(view,expected,ids) : list;
+    } catch { list = detail = unknown; }
+    timeline.push({ action, job, letter, repeat, write, list, reason: write === 'ok' ? detail : write, open:open.size });
+  }
+  const first = timeline.findIndex(x=>x.reason !== 'ok');
+  return { timeline, peak, first, ending:timeline.at(-1).list, result:first < 0 ? 'ok' : timeline[first].reason };
+}

@@ -3,6 +3,12 @@
   <h1>When does a check <em>miss a broken form?</em></h1>
   <p class="lead">We broke {{count-broken}} forms on purpose. In {{count-confirmationMisses}} cases, the keyboard still worked and the page said the form went through. A check of the test inbox caught those misses.</p>
 </div>
+<section class="section split" aria-labelledby="timing-evidence">
+  <h2 id="timing-evidence">What if one signup overwrites another?</h2>
+  <div><p>On an invented form, two people share one temporary address field. We tried every start and finish order for two signups with up to two retries. All 22 one-at-a-time checks worked. Of 1,544 overlapping orders, 1,372 failed. Checking only the final records missed 324 of those problems.</p>
+  <p>Keeping the addresses separate fixed this example in all 1,566 orders. A script that checks each attempted write against its own input can also catch this mistake. These are simulated orders, with no estimate of real failure rates or server capacity.</p>
+  <a class="more" href="/retry#overlap">See the two requests together</a></div>
+</section>
 <section class="section split" aria-labelledby="retry-evidence">
   <h2 id="retry-evidence">Can a final list miss a bad retry?</h2>
   <div><p>Yes. In one example, A signs up, B signs up, then A tries another list with the same number. That attempt gets refused. A final check of all saved fields still finds two correct records.</p>

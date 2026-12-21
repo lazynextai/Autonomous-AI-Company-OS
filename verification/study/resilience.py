@@ -31,6 +31,12 @@ def _paired_history(tickets, truth, runs, decisions, labor, as_of, follow_up):
             # Decimal minute totals avoid changing a threshold through rounding.
             c[name, "minutes"] += sum(Decimal(str(row[k])) for k in labor)
             c[name, "spend"] += row["direct_usd"]
+            if row["operator_hourly_usd"]:
+                c[name, "loaded"] += row["direct_usd"] + (
+                    sum(Decimal(str(row[k])) for k in labor) * row["operator_hourly_usd"] / 60
+                )
+            else:
+                c["incomplete"] += 1
             c[name, "miss"] += label == "broken" and row["verdict"] == "pass"
             c[name, "alarm"] += label == "good" and row["verdict"] == "block"
             c[name, "known", label] += row["verdict"] != "unknown"
@@ -70,7 +76,7 @@ def _check(c, other):
     saving = 1 - c[ours, "minutes"] / c[other, "minutes"]
     known = {k: c[ours, "known", k] - c[other, "known", k] for k in ("good", "broken")}
     safe = (
-        all(c[ours, k] <= c[other, k] for k in ("miss", "alarm", "minutes", "spend"))
+        all(c[ours, k] <= c[other, k] for k in ("miss", "alarm", "minutes", "spend", "loaded"))
         and min(known.values()) >= 0
     )
     if other == "current":

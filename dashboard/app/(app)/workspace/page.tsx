@@ -117,6 +117,9 @@ export default function WorkspacePage() {
           <a className="text-accentSoft underline" rel="noreferrer" href="https://lazynext.com/retry">
             See how a repair can break a different signup
           </a>{" · "}
+          <a className="text-accentSoft underline" rel="noreferrer" href="https://lazynext.com/retry#saved-order">
+            Replay a saved practice order on this device
+          </a>{" · "}
           <a className="text-accentSoft underline" rel="noreferrer" href="https://lazynext.com/handover#address-check">
             Try an address mix-up
           </a>{" · "}

@@ -16,6 +16,10 @@ For a separately authorized agency release, the [whole review](docs/delivery/rel
 
 Use `make order-check` with Node 24 to check the sample mapping on all 15,840 serial orders for three forms and at most one retry. `make order-study` compares the designed faults, including a partial repair. `make order-audit` exercises the local storage path on the same orders for a faulty and a repaired selector. Each test starts with invented records. See [scope and limits](docs/delivery/order-check.md).
 
+[Try two signups at once](https://lazynext.com/retry#overlap) or [reopen a saved order](https://lazynext.com/retry#saved-order) on your device. `make overlap-check` compares all 15 pairs of the six example signups with zero, one or two retries. `make overlap-audit` runs the practice form and test list locally with overlapping requests and verifies cleanup.
+
+[The private kit](docs/delivery/study-tools.md) includes shuffled practice reviews with a separate answer sheet, an evidence history and actual cost tracking. Freeze the case list and independent answers separately before comparing tools. Stop on **any** incorrect approval, including a repeat or a lower-priority failure.
+
 ## Prepare for a first agency
 
 The [public planner](https://lazynext.com/pilot) runs on the visitor’s device. Customer access is closed. Use **Prepare for first agency** in the [owner dashboard](https://dashboard.lazynext.com/workspace) to check the scope and save a private worksheet. Choose **Open workspace** for internal examples and earlier handovers. Keep customer details out of the practice installation.

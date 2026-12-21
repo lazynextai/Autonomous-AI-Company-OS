@@ -7,6 +7,7 @@ changes task status or substitutes for checking the separately held reference.
 from __future__ import annotations
 
 from . import PILOT_RECEIPT_POLICY, RECEIPT_POLICY, RUNNER_VERSION, WIDTHS, receipt_policy
+from .transport import code
 
 
 def _require(condition):
@@ -24,6 +25,38 @@ def verify_work(events, entries):
         action, at = e["action"], e["at_ms"]
         prior, run = previous.get("run", {}), t.get("run", {})
         old, costs = previous.get("costs", zero), t["costs"]
+        # A valid checksum alone cannot show that a later action was allowed
+        # to change the repair, sign-off, or earlier disagreement.
+        if action == "repair":
+            _require(previous["status"] in ("reopened", "blocked"))
+            _require(t["repair"] == {"reference": code(t["repair"]["reference"]), "release": run["release"]})
+        else:
+            _require(previous.get("repair") == t.get("repair"))
+        if action != "accept":
+            _require(previous.get("lastAccepted") == t.get("lastAccepted"))
+        if action in ("accept", "reject", "reopen"):
+            review = t["review"]
+            ref = code(review["reference"])
+            _require(review["at"] == at and review["accepted"] is (action == "accept"))
+            _require(previous["status"] == ("accepted" if action == "reopen" else "verified"))
+            _require(t["status"] == {"accept": "accepted", "reject": "blocked", "reopen": "reopened"}[action])
+            _require(review["reason"] == t["reason"] == {
+                "accept": "signed_off", "reject": "review_declined", "reopen": "reviewer_reopened"
+            }[action])
+            if action != "reopen":
+                _require(at < run["expiresAt"] and ref.casefold() != run["permission"].casefold())
+            if action == "accept":
+                _require(t["lastAccepted"] == {"release": run["release"], "at": at, "reference": ref})
+        reopened = action == "reopen" or (action == "receipts" and t["status"] == "reopened")
+        _require(type(t["reopenCount"]) is int and t["reopenCount"] == previous.get("reopenCount", 0) + int(reopened))
+        if action == "revoke":
+            _require(t["status"] == "revoked")
+        if action == "reconcile":
+            _require(not prior.get("resolvedBy") and code(run["resolvedBy"]))
+        elif action != "authorize":
+            _require(prior.get("resolvedBy") == run.get("resolvedBy"))
+        else:
+            _require("resolvedBy" not in run)
         _require(t["createdAt"] == entries[0]["createdAt"] == events[0]["at_ms"])
         _require(
             t["retainUntil"] == entries[0]["retainUntil"] and at < t["retainUntil"]

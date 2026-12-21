@@ -51,3 +51,25 @@ test("one bounded read includes escalated work and the latest scores in chronolo
   assert.equal(result.scores.at(-1).score,40);
   assert.deepEqual(result.statuses.map(v=>[v.name,v.value]), [["failed",20],["escalated",20],["other",1]]);
 });
+
+test("cost and repeat summaries accept only consistent totals, even for exercises", () => {
+  const sample = {
+    ...data, format:"lazynext-agency-summary/2",wrongPasses:0, incompleteAttempts:0, unpricedAttempts:0,
+    setupFailures:2, minutesToFirstIssue:3, currentCost:500, scriptCost:280, agentCost:400, ourCost:240,
+    measuredBuyers:2, mutualValue:1, repeatNeeds:2, introductions:0, receipts:1350, operating:270,
+    afterTax:202.5,grossFraction:.8,operatingFraction:.2,netFraction:.15,extraMinutes:40,
+  };
+  const v = change => readAgencySummary(JSON.stringify({...sample,...change}));
+  assert.deepEqual(v({}),sample);
+  assert.equal(v({comparison:"stop",wrongPasses:2}).wrongPasses,2);
+  assert.equal(v({receipts:0,operating:-25,afterTax:-30,netFraction:null,grossFraction:null,operatingFraction:null}).afterTax,-30);
+  assert.equal(v({operating:-27,afterTax:-54,operatingFraction:-.02,netFraction:-.04}).afterTax,-54);
+  for(const change of [{currentCost:null},{mutualValue:4},{repeatNeeds:4},{measuredBuyers:5},
+    {introductions:-1},{wrongPasses:1},{ourCost:-1},{minutesToFirstIssue:-1},{unpricedAttempts:1},
+    {incompleteAttempts:1},{receipts:null},{receipts:0},{afterTax:310},{netFraction:.16},
+    {grossFraction:.1},{operatingFraction:.19},{extraMinutes:0.4},{agentCost:false},
+    {format:data.format},{note:"unknown"},{comparison:"stop",criticalMisses:1}]) {
+    assert.equal(v(change),null,JSON.stringify(change));
+  }
+  assert.equal(readAgencySummary('{"wrongPasses":3,'+JSON.stringify(sample).slice(1)),null);
+});

@@ -65,7 +65,7 @@ def check_use_permissions(page, root):
             scope_ref="Scope" + n, criteria_ref="Criteria" + n, minutes_cap="30", spend_cap_usd="5",
             critical="no")
         add("labels", ticket="Fix" + n, truth="broken", reviewer="Reviewer" + n, independent="yes",
-            role="primary", evidence_ref="Seen" + n)
+            role="primary", evidence_ref="Seen" + n, blinded="yes")
         add("design", ticket="Fix" + n, approved_agency="Office" + n, approved_release="Build",
             approved_scope="Scope" + n, use_status="permitted", design_permission="Consent" + n,
             design_from=today, design_until=(day + timedelta(days=1)).isoformat(),
@@ -85,7 +85,23 @@ def check_use_permissions(page, root):
         result = page.locator("#ideas").inner_text()
         assert expected in result, result
         assert not any(s in result for s in ("Consent", "Office", "Fix1", "Site", "Scope"))
+        if expected == "No suggestion":
+            assert page.locator("#practice button").count() == 0
+            assert not page.locator("#exercise").inner_text()
     prompt("arrive twice")
+    for family in FIELDS["design"]["fault_family"].lstrip("?").split("|"):
+        for grant in data["design"]:
+            grant["fault_family"] = family
+        prompt("invented example")
+        page.locator("#practice button").click()
+        sample = page.locator("#exercise")
+        assert sample.locator("button").count() == 2
+        assert not any(s in sample.inner_text() for s in ("Consent", "Office", "Fix1", "Site", "Scope"))
+        sample.locator("button").first.click()
+        assert "no effect" in sample.locator("[role=status]").inner_text()
+        assert sample.locator("button:disabled").count() == 2
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        assert not sample.inner_text() and not page.locator("#ideas").inner_text()
     for section, field, change in (
         ("design","use_status","withdrawn"), ("design","use_status","withheld"),
         ("design","approved_scope","Other"), ("design","approved_release","Other"),
@@ -94,6 +110,7 @@ def check_use_permissions(page, root):
         ("design","design_permission","Consent2"), ("tickets","split","blind"),
         ("tickets","kind","synthetic"), ("tickets","template","T2"), ("tickets","site","Site3"),
         ("interviews","independent_agency","unknown"), ("labels","truth","unknown"),
+        ("labels","blinded","no"), ("labels","evidence_ref","Seen3"),
     ):
         r = data[section][0]
         first, r[field] = r[field], change
@@ -226,7 +243,10 @@ def check(images: Path | None, candidates: Path | None):
             assert len(reopened["tables"]["interviews"]) == 1
             page.goto(blank.as_uri())
             assert not page.locator("article").count()
-            assert page.locator("#nav button").count() == 11
+            assert page.locator("#nav button").count() == len(FIELDS)
+            page.locator("#nav button").filter(has_text="Monthly costs").click()
+            assert "Close a finished agency month" in page.locator("main").inner_text()
+            audit("monthly")
             page.locator("#nav button").filter(has_text="Optional reuse").click()
             page.locator("#consider").click()
             assert "Practice records" in page.locator("#ideas").inner_text()

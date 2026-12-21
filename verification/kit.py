@@ -12,12 +12,14 @@ from datetime import date
 from pathlib import Path
 
 from . import RUNNER_VERSION
-from .closeout import check, rehearsal, report
-from .demo import walkthrough
+from .closeout import check, report
+from .demo import through_removal
+from .history import history, render as history_page
 from .experiment import write_exercise
 from .fixtures import ROOT
 from .report import handover, private_file, verify
 from .study.fieldbook import _page, candidates, fieldbook
+from .study import drill
 from .study.schema import Invalid, empty
 from .transport import Stopped
 from .work import work_record
@@ -264,9 +266,9 @@ def retry_practice():
         raise Stopped("The signup order example must work offline.")
     css = "\n".join((directory / name).read_text() for name in ("site.css", "retry.css"))
     parts = []
-    for name in ("order-engine.js", "order-examples.js", "retry.js"):
+    for name in ("order-engine.js", "order-examples.js", "order-overlap.js", "retry.js"):
         part = (directory / name).read_text()
-        part = re.sub(r"^import \{[^{}]+\} from '\./order-(?:engine|examples)\.js';$", "", part, flags=re.M)
+        part = re.sub(r"^import \{[^{}]+\} from '\./order-(?:engine|examples|overlap)\.js';$", "", part, flags=re.M)
         parts.append(re.sub("^export ", "", part, flags=re.M))
     script = "\n".join(parts)
     if re.search(r"</script|\b(?:import|export|fetch|XMLHttpRequest|localStorage|sessionStorage|sendBeacon)\b", script, re.I):
@@ -540,6 +542,9 @@ def index(count):
 <p><a href="Handover.html#address-check">Try the address mix-up offline</a></p>
 <p><a href="Retry.html">Find a repair that breaks another signup</a></p>
 <p><a href="Example.html">Compare the original and repaired versions</a></p>
+<p><a href="History.html">Follow the same repair through review and cleanup</a></p>
+<p><a href="First-look.html">Judge 12 invented repairs without seeing the answers</a></p>
+<p>After saving the choices, use the separate <a href="Coordinator.html">coordinator’s answer sheet</a>.</p>
 <p><a href="Checks.html">See what was blocked and what needs a person</a></p>
 <p><a href="Removal.html">Check a sample removal record</a></p>
 </section><section class="panel">
@@ -566,7 +571,7 @@ def index(count):
 Compare 30 previously resolved changes across at least three unrelated agencies. Keep both working and broken cases.
 Require an independent answer for each case and two reviewers for at least six.</p>
 <p>Run each agency process and independent script once. Run the AI agent and Lazynext three times each. Count all 240 attempts. Record setup, repairs and failures.
-Stop on a critical wrong approval, an unauthorized effect or an unsupported pass.</p>
+Stop on any wrong approval, unauthorized effect or unsupported pass. Check every repeat, even for a minor issue.</p>
 <p>Look for at least 80% conclusive answers, at most 10% of known good cases wrongly blocked and 30% median time saved.
 Check accepted work again after 14 days. Do not allow more repeat faults.</p>
 <p>Seek three independent $450 payments, two returning buyers and a path to keeping 75% of recurring fees after delivery costs.
@@ -585,8 +590,8 @@ def build(out, candidate_source=None):
 
     # Regenerate the synthetic histories. No external files can act as a real
     # audit, payment or permission source for a kit.
-    example = walkthrough(lambda *_: None)
-    entries = verify(example)
+    example, saved_review, closing = through_removal()
+    entries = verify(example, saved_review)
     if entries[-1]["spec"]["mode"] != "fixture":
         raise Stopped("Expected a disposable exercise only.")
     put("Example.html", handover(example))
@@ -594,16 +599,24 @@ def build(out, candidate_source=None):
     put("Retry.html", retry_practice())
     put("Owner-practice.html", owner_trial(entries))
     put("Practice-work.json", json.dumps(work_record(entries, pinned=False), indent=2))
-    removal = check(*rehearsal(), {})
+    removal = check(*closing, {})
+    record = history(*closing, {}, review_head=saved_review)
     if (
         removal["mode"] != "fixture"
         or removal["problems"]
         or not removal["controlMatched"]
         or removal["expected"] != removal["checked"]
-        or removal["checked"] != 2
+        or removal["checked"] != 4
+        or removal["removedFromTestList"] != 2
+        or record["as_reviewed"] != "Accepted at the time"
+        or record["later_evidence"]
     ):
         raise Stopped("The practice removal check is incomplete.")
     put("Removal.html", report(removal))
+    put("History.html", history_page(record))
+    questions, answers = drill.pages(drill.measure())
+    put("First-look.html", questions)
+    put("Coordinator.html", answers)
     put("Price.html", price_sheet())
     put("Calculator.html", (ROOT / "verification/study/economics.html").read_text())
     put("Scope.html", worksheet())

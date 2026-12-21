@@ -201,6 +201,17 @@ def check(images: Path | None = None):
                         if images and width in [390,1440]:
                             page.locator(".routing").screenshot(path=images / f"receipt-{width}.png")
                 elif path == "retry":
+                    replay = page.locator("#saved-order")
+                    def load_steps(data):
+                        replay.locator("#saved-file").set_input_files({
+                            "name": "order.json", "mimeType": "application/json", "buffer": data,
+                        })
+
+                    replay.locator("#saved-sample").click()
+                    assert "ACEBaceb" in replay.locator("#saved-status").inner_text()
+                    replay.locator("#saved-clear").click()
+                    assert replay.locator("#saved-detail").is_hidden()
+                    assert replay.locator("#saved-file").evaluate("node => document.activeElement === node")
                     lab = page.locator("#retry-lab")
                     assert lab.is_visible()
                     assert lab.locator("#retry-final").inner_text() == "Looks right"
@@ -232,6 +243,9 @@ def check(images: Path | None = None):
                     for letter in "FACEBDE":
                         lab.locator('#retry-letters button[value="' + letter + '"]').click()
                     assert lab.locator("#retry-events li").count() == 7
+                    load_steps(b'{"format":"lazynext-order/1","forms":3,"steps":"FACEBDE"}')
+                    replay.locator("#saved-status").filter(has_text="FACEBDE").wait_for()
+                    assert replay.locator("#saved-outcomes li").count() == 13
                     assert lab.locator("#retry-letters button:enabled").count() == 0
                     assert lab.locator("#retry-verdict").inner_text() == "Hold for review"
                     assert not page.evaluate("document.documentElement.scrollWidth>window.innerWidth+1")
@@ -245,6 +259,43 @@ def check(images: Path | None = None):
                     assert lab.locator("#retry-verdict").inner_text() == "Matches"
                     lab.locator("#retry-reset").click()
                     assert lab.locator("#retry-events li").count() == 3
+                    flow = page.locator("#overlap-lab")
+                    flow.wait_for()
+                    for kind, total, steps in [
+                        ("shared", "1,372", "ABab"), ("double", "1,292", "ABCabc"),
+                        ("second", "124", "ACEBaceb")
+                    ]:
+                        flow.locator("#overlap-kind").select_option(kind)
+                        assert flow.locator("#overlap-both").inner_text() == total + " of 1,544"
+                        assert flow.locator("#overlap-alone").inner_text() == "0 of 22"
+                        assert flow.locator("#overlap-left").inner_text() == "0 of 1,566"
+                        assert "Hold at step" in flow.locator("#overlap-result").inner_text()
+                        assert flow.locator("#overlap-order li").count() == len(steps)
+                        flow.locator("summary").click()
+                        assert "First problem" in flow.locator("#overlap-order").inner_text()
+                        flow.locator("summary").click()
+                        for mode in ("alone","together","repaired"):
+                            flow.locator(f'[data-timing="{mode}"]').click()
+                            assert ("Hold" in flow.locator("#overlap-result").inner_text()) == (mode=="together")
+                            assert flow.locator("button[aria-pressed=true]").count() == 1
+                        with page.expect_download() as file:
+                            flow.locator("#overlap-file").click()
+                        assert json.loads(file.value.path().read_bytes()) == {
+                            "format":"lazynext-overlap/1","pair":"AB","steps":steps
+                        }
+                        load_steps(file.value.path().read_bytes())
+                        replay.locator("#saved-status").filter(has_text=steps).wait_for()
+                        assert replay.locator("#saved-outcomes li").count() == 4
+                        file.value.delete()
+                    replay.locator("summary").click()
+                    assert "Hidden at the end" in replay.locator("#saved-outcomes").inner_text()
+                    for payload in (b'{"extra":"private-example"}', b"X"*257, b"{", b"[]"):
+                        load_steps(payload)
+                        replay.locator("#saved-status").filter(has_text="unchanged").wait_for()
+                        assert not replay.locator("#saved-file").input_value()
+                        assert not replay.locator("#saved-outcomes li").count()
+                        assert "private-example" not in page.locator("body").inner_text()
+                    assert not page.evaluate("document.documentElement.scrollWidth>window.innerWidth+1")
                 elif path == "docs":
                     panels = page.locator("#connectors details")
                     assert panels.count() == 2

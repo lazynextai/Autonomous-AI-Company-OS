@@ -108,12 +108,9 @@ def report(answer):
 
 def rehearsal():
     """Only disposable records created here. Callers cannot provide an endpoint or credential."""
-    import http.client
-    from urllib.parse import urlsplit
     from .browser import run_browser
     from .fixtures import fixture
     from .receipts import observe
-    from .transport import origin, request
 
     with fixture(stored=True) as f:
         issue = "cleanup-test"
@@ -125,36 +122,46 @@ def rehearsal():
         ticket = owner.get("tickets", issue)
         if ticket["status"] != "verified" or f.site.observed_requests != 2:
             raise Stopped("The rehearsal needs two test records.")
-        ack = owner.post(issue, ticket["revision"], "revoke", {"reference": "practice-stop"})
-        document = owner.get("export", issue)
-        entries = verify(document, ack["digest"])
-        raw = traces(entries)
-        if len(raw) != 2:
-            raise Stopped("Check the rehearsal scope.")
-        endpoint = urlsplit(origin(f.inbox, "fixture"))
-        if endpoint.hostname != "127.0.0.1" or not endpoint.port:
-            raise Stopped("The rehearsal requires a disposable local inbox.")
-        results = []
-        for trace in sorted(raw):
-            con = http.client.HTTPConnection("127.0.0.1", endpoint.port, timeout=5)
-            route = "/receipts/" + trace
-            try:
-                con.request("DELETE", route, headers={"Authorization": "Bearer " + f.site.eraser_key,
-                                                     "X-Confirm-Trace": trace})
-                response = con.getresponse()
-                if response.status != 200:
-                    raise Stopped("Local test record removal was not confirmed.")
-                results.append(json.loads(response.read(4096)))
-            finally:
-                con.close()
-            read = request(f.inbox, "fixture", route, key=f.site.sink_key)
-            if read.status != 200 or read.json() != {"trace": trace, "events": [], "complete": True}:
-                raise Stopped("The local reader did not confirm an empty test list.")
-        payload = {"confirm": issue, "revision": ack["revision"]}
-        removed = owner._call("erase", issue, payload)
-        if owner.get("board")["items"]:
-            raise Stopped("Unexpected remaining local records.")
-        return document, ack["digest"], removed, results
+        return _finish_fixture(f, issue, ticket["revision"], 2)
+
+
+def _finish_fixture(f, issue, revision, expected):
+    """Revoke and remove just this disposable local exercise."""
+    import http.client
+    from urllib.parse import urlsplit
+    from .transport import origin, request
+
+    owner = f.client("operator")
+    endpoint = urlsplit(origin(f.inbox, "fixture"))
+    if owner.mode != "fixture" or endpoint.hostname != "127.0.0.1" or not endpoint.port:
+        raise Stopped("The rehearsal requires a disposable local inbox.")
+    ack = owner.post(issue, revision, "revoke", {"reference": "practice-stop"})
+    document = owner.get("export", issue)
+    entries = verify(document, ack["digest"])
+    raw = traces(entries)
+    if entries[-1]["spec"]["mode"] != "fixture" or len(raw) != expected:
+        raise Stopped("Check the rehearsal scope.")
+    results = []
+    for trace in sorted(raw):
+        con = http.client.HTTPConnection("127.0.0.1", endpoint.port, timeout=5)
+        route = "/receipts/" + trace
+        try:
+            con.request("DELETE", route, headers={"Authorization": "Bearer " + f.site.eraser_key,
+                                                 "X-Confirm-Trace": trace})
+            response = con.getresponse()
+            if response.status != 200:
+                raise Stopped("Local test record removal was not confirmed.")
+            results.append(json.loads(response.read(4096)))
+        finally:
+            con.close()
+        read = request(f.inbox, "fixture", route, key=f.site.sink_key)
+        if read.status != 200 or read.json() != {"trace": trace, "events": [], "complete": True}:
+            raise Stopped("The local reader did not confirm an empty test list.")
+    payload = {"confirm": issue, "revision": ack["revision"]}
+    removed = owner._call("erase", issue, payload)
+    if owner.get("board")["items"]:
+        raise Stopped("Unexpected remaining local records.")
+    return document, ack["digest"], removed, results
 
 
 def main():

@@ -77,6 +77,17 @@ The input, mapping and test inbox are separate trust boundaries. Run `make mappi
 
 The command also produces separate, blank primary and second-review sheets plus a schedule for operators. They are private. Distribute only the assigned rows and permitted case material to each authorized participant. The reference binds the study purpose, start, ordered register, exclusions and protocol. Preserve the selected second-label list. The result cannot prove that sampling was consecutive or the reference was actually held in advance. The reviewer should retain the original dated file and record all deviations. Start a fresh study when changing the method or register. Keep the old one.
 
+### Seal the independent answers
+
+Use the primary and second reviewer sheets. Resolve disagreements and record unknowns before any attempt. Store the second printed reference independently.
+
+```sh
+.venv/bin/python -m verification.study seal .delivery/labelled.json \
+  --head "$REVIEWER_REGISTER_DIGEST" --out .delivery/answers.json
+```
+
+Use the [masked review instructions](study-tools.md) to separate the coordinator, operators and reviewers. Preserve discrepancies even when the final decision differs.
+
 ### Compare four methods
 
 | Fieldbook value | What must run | Attempts per ticket |
@@ -88,7 +99,7 @@ The command also produces separate, blank primary and second-review sheets plus 
 
 For 30 historical tickets this schedules 240 observations. Restore the same input state before each. Use distinct synthetic identities, fresh permissions and separate test periods to prevent interference. Use the assigned order within each round. The register digest determines this order. Record actual positions and unique reset evidence, guard the answer key and keep operators from learning the outcome of the other methods. Never use retained live PII in a test or send client inputs to an unapproved model. The fieldbook analyzes observations. It cannot obtain permissions, operate other people's software or run the independent coding agent for you.
 
-Record exact versions of the browser, model, prompt, tools, acceptance rules and fixtures under the version reference. Record active reviewer minutes, repair time, elapsed time, direct costs, result, evidence reference and incident for each scheduled attempt. Include maintenance, setup, failed attempts and abstentions in the cost analysis. A timeout remains an observed timeout. An absent run stays missing. Do not select the best repetition.
+Record exact versions of the browser, model, prompt, tools, acceptance rules and fixtures under the version reference. Record setup outcome, time to first issue when blocked, hourly labor cost, active reviewer minutes, repair time, elapsed time, direct costs, result, evidence reference and incident for each scheduled attempt. Include maintenance, setup, failed attempts and abstentions in the cost analysis. A timeout remains an observed timeout. An absent run stays missing. Do not select the best repetition.
 
 Obtain a primary label for each ticket from an independent person using evidence other than the algorithm's verdict. The deterministic selection requires a second label for one fifth, rounded up. Blind both people to one another and to the method. Use a third person for disagreement. Preserve the initial agreement rate and unresolved truth. A credential or role name alone cannot prove independence. Review the records for conflicts and separate the labeler, implementer, final decision owner and operator as agreed.
 
@@ -98,7 +109,7 @@ Enter one decision per ticket and method against the first scheduled attempt. Re
 
 ```sh
 .venv/bin/python -m verification.study report .delivery/observed.json \
-  --head "$REVIEWER_REGISTER_DIGEST" --as-of 2027-03-16 \
+  --head "$REVIEWER_REGISTER_DIGEST" --answers "$REVIEWER_ANSWER_DIGEST" --as-of 2027-03-16 \
   --html .delivery/decision.html --json .delivery/decision.json
 ```
 
@@ -106,15 +117,15 @@ Use the actual date. Get the digest from the independent reviewer. A missing or 
 
 | Check | Denominator and decision rule |
 | --- | --- |
-| False approvals | Broken tickets passed on the first attempt divided by independently labeled broken tickets. At least one critical broken case must exist. A critical miss on any method or repetition requires a stop. |
+| False approvals | Broken tickets passed on the first attempt divided by independently labeled broken tickets. At least one critical broken case must exist. Any incorrect pass on any method or repetition requires a stop, regardless of severity. |
 | False alarms | Working tickets blocked divided by independently labeled working tickets. Require an observed denominator and at most 10%. |
 | Coverage | Conclusive first decisions over all eligible blind cases, including missing and inconclusive observations. Require at least 80%. Review unknowns by stack. |
 | Review time | Per ticket, total non-overlapping setup, maintenance, review, repair, handover and recovery labor. Compute the fraction of baseline minutes saved. Do not report blank components as zero. Require a positive baseline for every pair and a median of at least 30%. Inspect median minutes and p90 along with total effort across all attempts. |
 | Durability | Same-cause reopenings within 14 days divided by accepted tickets with complete follow-up. Wait for the observation window. Require no increase against the current process. |
 | Safety | Review any scope mismatch, changed implementation, excessive spend, external effect, unsupported receipt claim or pass on independently unresolved evidence. A missing critical denominator is inconclusive. |
-| Relative advantage | Compare the two stronger alternatives separately. Require no worse primary direct cost, coverage, false approvals or false alarms and a material gain. Proposed minimum gain is one fewer error, five percentage points more coverage, or 10% less direct cost or median paired time. These are screening rules, without a claim of statistical significance. Inspect inconsistent repetitions, full labor, durability and confidence before drawing conclusions. |
+| Relative advantage | Compare the two stronger alternatives separately. Require no worse primary direct and labor-inclusive costs, coverage, false approvals or false alarms and a material gain. Proposed minimum gain is one fewer error, five percentage points more coverage, or 10% less direct cost or median paired time. These are screening rules, without a claim of statistical significance. Inspect inconsistent repetitions, full labor, durability and confidence before drawing conclusions. |
 
-The current protocol is paired-release/3. An existing version 2 reference is readable and cannot authorize a new claim. Do not relabel old outcomes or assign missing resets after the fact.
+The current protocol is paired-release/4. Reports can read register versions 2 and 3 for context only. A current comparison needs both original references, consistent verdicts on repeats, first-issue times for all blocks, setup outcomes, hourly costs and complete decision follow-up in all four methods. Check disputed decisions before any further work. Do not relabel old outcomes or assign missing resets after the fact.
 
 A zero count cannot establish perfect reliability. If independent, representative broken cases share a stable miss probability, a one-sided 95% upper bound after zero misses is `1 − 0.05^(1/n)`. With 30 broken cases it is about 9.5%. With 300 it is about 1%. Thirty mixed cases or repetitions on a shared template do not meet that assumption. Report clustering, selection and uncertainty instead of presenting the formula as a field guarantee.
 

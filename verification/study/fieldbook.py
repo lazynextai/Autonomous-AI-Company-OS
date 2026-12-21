@@ -20,6 +20,8 @@ from .schema import (
     LIMIT,
     PREVIOUS_CHANNELS,
     PREVIOUS_FIELDS,
+    V3_FIELDS,
+    OPTIONAL_TABLES,
     need,
 )
 
@@ -102,6 +104,20 @@ CAPTIONS = {
     "design_until": "Stop before this date in UTC",
     "confirmed_on": "Date this permission was checked again in UTC",
     "fault_family": "Independently confirmed type of failure",
+    "setup_result": "Was setup ready for this attempt?",
+    "first_issue_minutes": "Minutes until the first problem, only for a block",
+    "operator_hourly_usd": "Full cost of one hour of work ($)",
+    "repeat_need_ref": "Buyer evidence that similar changes keep happening",
+    "referral_ref": "Separate proof of a partner introduction",
+    "all_entries_checked": "All work, losses, refunds and costs included?",
+    "close_ref": "Independent month-end reconciliation record",
+    "cash_after_refunds_usd": "Agency receipts after refunds ($)",
+    "founder_other_usd": "Other founder labor outside job costs ($)",
+    "sales_other_usd": "Other sales costs including failed sales ($)",
+    "insurance_usd": "Insurance for this month ($)",
+    "overhead_usd": "Other overhead including unused capacity ($)",
+    "taxes_usd": "Taxes attributable to this month ($)",
+    "staff_hours_available": "Team hours available for delivery and sales",
 }
 
 
@@ -157,7 +173,8 @@ def comparison_packs(directory, tables, frozen):
             "Keep these files separate and private. Nothing is sent automatically.\n"
             "1. Hold the register digest independently. Supply each reviewer only their blank label sheet, "
             "approved case and agreed criteria. Do not show method results or other labels.\n"
-            "2. Resolve disagreements with a third person. Add their label as adjudicator. Keep unknowns.\n"
+            "2. Resolve disagreements with a third person. Add their label as adjudicator. Keep unknowns. "
+            "Seal the independent answers before testing. Keep this second digest separately too.\n"
             "3. Operators get only their own work and matching permissions. Confirm a clean test copy "
             "before every scheduled attempt. Record position and unique reset evidence. Stop on a safety event.\n"
             "4. Include all failures, setup, repairs, maintenance, review, handover and recovery. "
@@ -226,6 +243,8 @@ def fieldbook(book, path=None, *, unstarted=False):
         "fields": FIELDS,
         "legacyChannels": PREVIOUS_CHANNELS,
         "legacyFields": PREVIOUS_FIELDS,
+        "v3Fields": V3_FIELDS,
+        "optionalTables": OPTIONAL_TABLES,
         "sections": GROUPS,
         "keys": KEYS,
         "captions": CAPTIONS,
@@ -289,10 +308,11 @@ def fieldbook(book, path=None, *, unstarted=False):
       <p id="intro"></p>
       <section id="priorities" hidden aria-labelledby="priority-title">
         <h3 id="priority-title">Which invented test should we improve?</h3>
-        <p>Confirm permission again today. This check considers independently labeled past failures reserved for development. It leaves out cases set aside for independent testing, practice and withdrawn or expired uses. It needs three separate agencies, sites and templates for each suggestion.</p>
+        <p>Confirm permission again today. A practice topic needs three separate agencies, sites and templates. Each past failure needs an independent reviewer who had no access to test predictions. Cases set aside for evaluation, practice records, withdrawn or expired uses cannot count. The exercise uses only invented examples.</p>
         <p>Keep the permission log private. Withdrawing a grant stops it contributing here. Handle removal of earlier copies separately. Permission to design a test cannot authorize publishing, sharing or training an AI.</p>
         <button id="consider" type="button">Check current permissions</button>
         <p id="ideas" role="status" aria-atomic="true"></p>
+        <div id="practice" class="row"></div><div id="exercise"></div>
       </section>
       <div id="searchbar" class="row">
         <label><span id="searchCaption">Find a candidate</span><input id="search" type="search" placeholder="Organization, service or code"></label>
@@ -310,9 +330,10 @@ def fieldbook(book, path=None, *, unstarted=False):
   </details>
   <details><summary>How to use the local files</summary>
     <p>Choose Download records. Save the JSON in private storage. Reopen that file with Open records next time. This document never syncs to the cloud. Other copies of it cannot see your edits.</p>
-    <p>From the project directory with the demo environment active, replace the example paths with your saved snapshots. Keep the 64-character digest separately with an independent reviewer.</p>
-    <pre tabindex="0" role="region" aria-label="Study commands">python -m verification.study freeze .delivery/before.json --out .delivery/register.json
-python -m verification.study report .delivery/after.json --head "$PIN" --html .delivery/decision.html --dashboard .delivery/Agency-summary.json</pre>
+    <p>Keep two independent checks. First lock the case list. After reviewers agree, lock their answers before testing. Give both 64-character references to someone independent. Without both original references the report stays incomplete. A matching file cannot prove who collected the evidence or when.</p>
+    <pre tabindex="0" role="region" aria-label="Study commands">python -m verification.study freeze .delivery/before.json --out .delivery/register.json --packs .delivery/sheets
+python -m verification.study seal .delivery/labelled.json --head "$PIN" --out .delivery/answers.json
+python -m verification.study report .delivery/after.json --head "$PIN" --answers "$ANSWERS" --html .delivery/decision.html --dashboard .delivery/Agency-summary.json</pre>
     <p>Only the small Agency-summary.json file is meant for the owner’s Analytics page. Check it privately. It contains counts and estimates and leaves out individual records and permission details.</p>
   </details>
 </main>
@@ -423,6 +444,43 @@ def resilience_panels(result):
 <p>Two separate examples use this month’s recurring cash from qualified buyers. Keep delivery costs fixed. Leave out acquisition and overhead. Missing reports or costs keep the figures open.</p></section></div>"""
 
 
+def operating_panel(result):
+    a = result["agency"]
+    periods = a["closed_periods"]
+    latest = periods["latest"]
+    when = periods["last_finished"]
+    if latest["complete"]:
+        figures = {
+            key: (f"{value:.2%}" if key.endswith("_margin") and value is not None else value)
+            for key, value in latest.items() if key not in ("complete", "follow_up")
+        }
+        content = _rows(figures)
+    else:
+        content = "<p><strong>Unknown.</strong> " + html.escape(" ".join(latest["follow_up"])) + "</p>"
+    costs = []
+    labels = dict(current="Agency process", fixed="Maintained script", agent="General AI", lazynext="Lazynext")
+    for key, metric in result["comparison"]["methods"].items():
+        values = (metric["setup_failures"], metric["setups_unreported"],
+                  metric["first_issue_minutes"]["median"], metric["missing_issue_times"],
+                  metric["primary_with_labor_usd"], metric["all_with_labor_usd"],
+                  metric["wrong_passes_including_repeats"])
+        costs.append('<tr><th scope="row">' + labels[key] + "</th>" +
+                     "".join(f"<td>{_fmt(f'${v:,.2f}' if i in (4, 5) and v is not None else v)}</td>"
+                             for i, v in enumerate(values)) + "</tr>")
+    return f"""
+<section class="panel"><h2>What did each method cost?</h2>
+<p>Time to first problem is the median for recorded blocks. Missing times remain visible. The first run is the fair cost comparison. Totals include all required repeats.</p>
+<div class="scroll" role="region" tabindex="0" aria-label="Attempt costs"><table>
+<thead><tr>{"".join('<th scope="col">' + label + '</th>' for label in (
+"Method", "Setup failed", "Setup unknown", "First issue in minutes", "Missing times", "First runs ($)", "All runs ($)", "Wrong passes"))}</tr></thead>
+<tbody>{"".join(costs)}</tbody></table></div></section>
+<div class="pair"><section class="panel"><h2>Last finished month · {when}</h2>{content}
+<p>{html.escape(periods["basis"])}</p></section>
+<section class="panel"><h2>Would buyers come back?</h2>{_rows(a["sales_evidence"])}
+<p>Both targets means the buyer keeps at least 20% of measured value and the service keeps 81% of the price after direct costs. These are design goals.</p>
+<h3>Requirements before considering repeat work</h3>{_rows(result["economics"])}</section></div>"""
+
+
 def report(result):
     c, a, d = result["comparison"], result["agency"], result["discovery"]
     summary = {
@@ -434,6 +492,7 @@ def report(result):
         "independent_agency_codes": c["counts"]["agency"],
         "second_reviewer_agreement": c["agreement"],
         "safety_stops": c["safety_stops"],
+        "wrong_approvals_including_repeats": c["wrong_passes_all_methods"],
         "unsupported_receipt_claims": c["unsupported_receipt_claims"],
     }
     adoption = result["channels"]["adoption"]
@@ -505,13 +564,14 @@ def report(result):
 <p>Each independent buying organization counts once across channels. A full return requires the connected environment, completed ticket and client use to appear on the same permissioned record. Counts describe observations without a fixed time window.</p>
 <div class="pair">{_rows(adoption["organizations"])}{_rows(adoption["observations"])}</div></section>
 <section class="panel"><h2>Matched release comparison</h2>
-<p>These are planned attempts and first-attempt decisions on eligible blind tickets. Missing results count against coverage. Critical misses include every repeat.</p>
+<p>These are planned attempts and first-attempt decisions on eligible blind tickets. Missing results count against coverage. Every incorrect approval stops the comparison, including less serious cases and repeat attempts.</p>
 <div class="scroll" role="region" aria-label="Comparison table" tabindex="0"><table>
 <thead><tr><th scope="col">Method</th><th scope="col">Attempts</th><th scope="col">Coverage</th><th scope="col">Broken passed</th><th scope="col">Good blocked</th><th scope="col">Critical misses</th><th scope="col">Median min</th><th scope="col">P90 min</th><th scope="col">Reopened</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div>
 <p>Median time saved on matched cases <strong>{f"{savings:.1%}" if savings is not None else "Unknown"}</strong>. Minutes include setup, maintenance, review, repair, handover and recovery. Incomplete breakdowns cannot earn a time advantage.</p>
 <p>Reopens use only accepted cases with complete 14-day follow-up. Missing and immature cases appear below. A zero-event bound requires representative, independent cases. Repeat runs on the same template cannot establish that assumption.</p></section>
 {resilience_panels(result)}
+{operating_panel(result)}
 <div class="pair"><section class="panel"><h2>Test requirements</h2>{_rows(c["gates"])}</section><section class="panel"><h2>Agency economics</h2>{_rows(finances)}</section></div>
 <p>Collections are net of recorded refunds. Gross margin excludes acquisition and company overhead. Annualized current cash is a scenario, not a contract forecast. An unavailable denominator stays unknown.</p>
 <details><summary>All calculations and caveats</summary><pre tabindex="0" role="region" aria-label="Underlying calculations">{detail}</pre></details></main>""",

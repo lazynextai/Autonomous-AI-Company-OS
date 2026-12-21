@@ -7,11 +7,16 @@ import { Card } from "@/components/ui";
 import { maxSummaryBytes, readAgencySummary, type AgencySummary } from "@/lib/agency-summary";
 
 const example: AgencySummary = {
-  format: "lazynext-agency-summary/1", purpose: "training", asOf: "2026-12-01",
+  format: "lazynext-agency-summary/2", purpose: "training", asOf: "2026-12-01",
   qualified: 20, costly: 8, permissions: 5, budgets: 3, collected: 3, accepted: 3,
   renewed: 2, returnedUnaided: 1, cases: 30, agencies: 3, planned: 3, checked: 3, held: 1,
   criticalMisses: 0, leastSaved: 0.20, margin: 0.76, topShare: 0.6,
   afterExit: 80, lowerPriceMargin: 0.70, comparison: "open",
+  wrongPasses: 0, incompleteAttempts: 2, unpricedAttempts: 2, setupFailures: 1,
+  minutesToFirstIssue: 3, currentCost: 403, scriptCost: 235, agentCost: 315, ourCost: 203,
+  measuredBuyers: 2, mutualValue: 1, repeatNeeds: 2, introductions: 1,
+  receipts: 1350, operating: 270, afterTax: 202.5, grossFraction: 0.8, operatingFraction: 0.2,
+  netFraction: 0.15, extraMinutes: 40,
 };
 
 const guidance = {
@@ -34,6 +39,60 @@ function Group({ name, facts }: { name: string; facts: [string, string | number]
       </div>)}
     </dl>
   </section>;
+}
+
+function CostReview({ d }: { d: AgencySummary }) {
+  if (d.format === "lazynext-agency-summary/1") return (
+    <p className="rounded-lg border border-border p-4 text-sm">Older summary. Recheck the original study before using the results. It lacks the full costs and the check for every incorrect approval.</p>
+  );
+  const month = new Date(d.asOf + "T00:00:00Z");
+  month.setUTCDate(0);
+  const label = month.toLocaleDateString("en-US", { month:"long", year:"numeric",timeZone:"UTC" });
+  return <div className="space-y-5">
+    <section className="rounded-xl bg-input p-4">
+      <h3 className="font-semibold">What remained in {label}?</h3>
+      {d.receipts === null ?
+        <p className="text-sm mt-2">Unknown. Reconcile the last full month of work, sales, overhead and taxes in the private workbook.</p> :
+        <>
+          <dl className="mt-4 grid sm:grid-cols-3 gap-4">
+            {[
+              ["Receipts after refunds", usd(d.receipts), "After delivery costs · " + pct(d.grossFraction)],
+              ["Before tax",usd(d.operating),"Operating margin · " + pct(d.operatingFraction)],
+              ["After tax",usd(d.afterTax),"Net margin · " + pct(d.netFraction)],
+            ].map(([name,price,detail]) => <div key={name} className="min-w-0">
+              <dt className="text-sm text-muted">{name}</dt>
+              <dd className="font-semibold text-xl tabular-nums break-all">{price}</dd>
+              <dd className="text-xs text-muted">{detail}</dd>
+            </div>)}
+          </dl>
+          <p className="text-sm mt-4">{d.extraMinutes ?
+            "Recorded work exceeded the available time by " + d.extraMinutes + " minutes. Include this work before offering more reviews." :
+            "The recorded work fit the available hours."} {d.purpose === "training" ? "All figures are invented." : "Check the records behind this estimate."}</p>
+        </>}
+    </section>
+    <div className="grid gap-7 lg:grid-cols-2">
+      <div>
+        <Group name="First attempts including labor" facts={[
+          ["Agency process",usd(d.currentCost)],["Maintained script",usd(d.scriptCost)],
+          ["General AI",usd(d.agentCost)],["Lazynext",usd(d.ourCost)],
+        ]}/>
+        <p className="text-xs text-muted mt-2">Totals use the same cases. Missing costs stay unknown.</p>
+      </div>
+      <Group name="Every attempt including repeats" facts={[
+        ["Wrong approvals",d.wrongPasses],["Failed setups",d.setupFailures],
+        ["Missing attempts",d.incompleteAttempts],["Attempts missing full costs",d.unpricedAttempts],
+        ["Lazynext median time to find an issue",d.minutesToFirstIssue === null ? "Unknown" : d.minutesToFirstIssue + " min"],
+      ]}/>
+    </div>
+    <div className="grid gap-7 lg:grid-cols-2">
+      <Group name="Reasons to return" facts={[
+        ["Buyers with a value check",d.measuredBuyers + " of " + d.accepted],
+        ["Both price targets met",d.mutualValue + " of " + d.measuredBuyers],
+        ["Evidence of repeat needs",d.repeatNeeds],["Introductions leading to paid work",d.introductions],
+      ]}/>
+      <p className="text-sm text-muted">The buyer’s target is to keep at least 20% of the measured benefit after paying. Our target is to keep 81% of the price after delivery costs. Check both for the same completed first purchase. A repeat need alone cannot establish renewal.</p>
+    </div>
+  </div>;
 }
 
 function Results({ d }: { d: AgencySummary }) {
@@ -84,8 +143,9 @@ function Results({ d }: { d: AgencySummary }) {
         <p className="text-xs text-muted">Two separate examples keep delivery costs fixed for qualifying buyers. Excludes acquisition and overhead. Missing observations stay unknown.</p>
       </div>
     </div>
+    <CostReview d={d} />
     <div className="p-4 bg-input text-sm rounded-lg leading-relaxed"><strong>What to check next</strong>
-      <p className="mt-1">{guidance[d.comparison]}</p>
+      <p className="mt-1">{guidance[d.format === "lazynext-agency-summary/1" && d.comparison !== "stop" ? "open" : d.comparison]}</p>
       {d.planned > 0 && <p className="mt-1">We could compare {d.checked} of {d.planned} groups with the agency’s own process. Each leaves out a different agency. Aim to save 30% of total time in every group without losing accuracy or increasing rework.</p>}
     </div>
   </div>;

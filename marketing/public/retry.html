@@ -46,6 +46,7 @@
   <p class="eyebrow"><span class="dot"></span> Signup lab · Invented examples</p>
   <h1>Two signups look right.<br><em>What did the retry do?</em></h1>
   <p class="lead">A signs up, B signs up, then A tries again. The last attempt points to another list. It gets refused. The two saved rows still look perfect.</p>
+  <p class="overlap-jump"><a href="#overlap">What if two people sign up at once? ↓</a> <a href="#saved-order" data-jump hidden>Open a saved order</a></p>
 </div>
 <noscript><p class="offer">The right decision is to hold the handover and check why the retry changed. Turn on JavaScript to run examples on this device.</p></noscript>
 <section id="retry-lab" aria-labelledby="try-title" hidden>
@@ -105,7 +106,67 @@
   </details>
   <div class="retry-save">
     <button class="button" id="retry-save">Save this order <span aria-hidden="true">↓</span></button>
-    <p>The file holds only the letters, form count and file version. Your developer can <a href="#use-order">run it again</a> after a change.</p>
+    <p>The file holds only the letters, form count and file version. You can <a href="#saved-order">replay it here</a> after a change.</p>
+  </div>
+</section>
+<section id="overlap" class="section overlap" aria-labelledby="overlap-title">
+  <p class="eyebrow"><span class="dot"></span> Two people · One form</p>
+  <h2 id="overlap-title">What if two people sign up at once?</h2>
+  <p class="lead">A uses a phone. B uses a computer. The first request is still waiting when the next one starts. See how a form that worked for each person alone can mix them up.</p>
+  <div class="overlap-grid" id="overlap-lab" hidden>
+    <div class="overlap-view">
+      <label>Try a problem
+        <select id="overlap-kind"><option value="shared">The address changes</option>
+          <option value="double">One signup creates two records</option>
+          <option value="second">Wrong list on retry 2</option>
+        </select>
+      </label>
+      <div class="overlap-modes" role="group" aria-label="Choose timing and repair">
+        <button type="button" data-timing="alone" aria-pressed="false">One at a time</button>
+        <button type="button" data-timing="together" aria-pressed="true">Together</button>
+        <button type="button" data-timing="repaired" aria-pressed="false">After repair</button>
+      </div>
+      <div id="overlap-chart" aria-hidden="true"></div>
+      <p class="overlap-key" aria-hidden="true">● Start &nbsp; ■ Finish &nbsp; · &nbsp; Each step marks one action.</p>
+      <div id="overlap-verdict" role="status" aria-atomic="true">
+        <strong id="overlap-result"></strong>
+        <p id="overlap-explain"></p>
+      </div>
+      <details><summary>Read the steps</summary><ol id="overlap-order"></ol></details>
+    </div>
+    <div class="overlap-review">
+      <h3>Try every order in this example</h3>
+      <p>Two signups can start and finish in <b id="overlap-total">1,566</b> orders with up to two retries. Each order gets a fresh test list.</p>
+      <dl id="overlap-facts">
+        <div><dt>Problems one at a time</dt><dd id="overlap-alone"></dd></div>
+        <div><dt>Problems together</dt><dd id="overlap-both"></dd></div>
+        <div><dt>Problems hidden at the end</dt><dd id="overlap-missed"></dd></div>
+        <div><dt>Problems after repair</dt><dd id="overlap-left"></dd></div>
+      </dl>
+      <p>Hidden problems are included in the earlier counts. These invented examples cannot tell us how often a real form will fail.</p>
+      <button type="button" id="overlap-file">Save this order</button>
+      <p class="overlap-help">The file contains only letters and a format number. <a href="#saved-order">Reopen it here</a> or <a href="#use-order">use it with a developer</a>.</p>
+    </div>
+  </div>
+</section>
+<section class="section" id="saved-order" aria-labelledby="saved-title" hidden>
+  <p class="eyebrow">On this device · No upload</p>
+  <h2 id="saved-title">Replay a saved order</h2>
+  <div class="saved-pair">
+    <div>
+      <p>The file saves the steps. We run them against each built-in example and the repaired version. This exercise cannot approve real work.</p>
+      <label for="saved-file">Choose only an order.json file saved above</label>
+      <input id="saved-file" type="file" accept=".json,application/json">
+      <div class="saved-tools"><button type="button" id="saved-sample">Try a sample</button>
+        <button type="button" id="saved-clear" hidden>Clear result</button></div>
+    </div>
+    <div class="saved-panel">
+      <p id="saved-status" role="status" aria-atomic="true">Waiting for an order. Try a sample to see what a final list can hide.</p>
+      <details id="saved-detail" hidden>
+        <summary>See each example</summary>
+        <ul id="saved-outcomes"></ul>
+      </details>
+    </div>
   </div>
 </section>
 <section class="section split" aria-labelledby="repair-decision">
@@ -123,7 +184,8 @@
     <p>From <a href="https://github.com/lazynextai/Autonomous-AI-Company-OS/blob/main/docs/delivery/order-check.md">the local test guide</a>, run <code>node worker/scripts/order-check.mjs order.json</code> with the saved file. This runs a sample on your device. A developer can connect a separate offline copy of their saving code. Never connect a real list.</p>
     <h3>What the numbers mean</h3>
     <p>The lab tries every order of two invented signups per form. It also repeats one signup in every possible position. It checks after each step and repeats the shortest failing example on a fresh list. A shorter example can stop before all forms appear.</p>
-    <p>These are fixed examples. They cannot predict how often a real form will fail. They leave out overlapping requests, long delays, multiple retries, browser behaviour and email delivery. A test that already checks every attempt could catch the same problems.</p>
+    <p>The first exercise runs one request at a time. The <a href="#overlap">second exercise</a> splits each request into a start and a finish. For example, <code>ABab</code> starts A and B, then finishes A and B. Run <code>node worker/scripts/overlap-check.mjs order.json</code> on a saved overlap order to compare all three examples and the repair.</p>
+    <p>The second exercise checks pairs, with up to two retries in total. It can miss a problem that needs three different people at once. Both exercises leave out network timing, browser behaviour and email delivery. A test that already checks every attempt could catch the same problems.</p>
   </section>
 </div>
 </main>

@@ -73,3 +73,32 @@ With the pinned worker packages installed, run `node worker/scripts/retry-audit.
 Within this injected fault model, a non-adjacent retry tries the wrong list. A final row comparison misses all 10,800 rejected attempts. The updated warning holds those 10,800 and the repaired sample matches on 15,840 orders. Reproduce it with the integration script. The 4,320 newly broken orders in the partial fix come from the separate model.
 
 The audit uses invented records, an emulator and serial actions within each order. It does not establish a production failure rate, list-provider behaviour, email delivery, timing bounds, buyer demand or an advantage over a careful independent implementation. A client run still requires its own permission, preview, evidence and reviewer. See [test list rules](paired-observations.md) and [handover decisions](release-set.md).
+
+## What if two signups overlap?
+
+Open [the timing exercise](https://lazynext.com/retry#overlap). Compare taking turns, working together and the same order after the repair. Save the order. To try it again without a command, choose [Open a saved order](https://lazynext.com/retry#saved-order) on that page or open the same section in the private kit’s `Retry.html`. A file gives the order only. Every built-in example is compared again. The file contains no decision.
+
+```sh
+make overlap-check
+node worker/scripts/overlap-check.mjs order.json
+make overlap-audit
+```
+
+The first two commands check local functions. The last uses disposable local copies of the actual practice page and inbox. That exercise sends the same synthetic address three times, checks the paired read, mixes in a conflicting version, list or record number, races a retry with cleanup, then confirms late retries are refused. The timing measurements describe one local machine. No external systems or customer sites are used.
+
+A pair names two distinct signup letters from the six available across three forms. In a timing order, capital letters start requests and lowercase letters finish them. A and B denote the first requests, C and D their respective first retries and E and F their second retries. Each request can finish only after its own start. Each retry starts after its previous attempt has started, even if that attempt is still open. At most two retries occur across both signups.
+
+There are 1,566 orders per pair. Of these, 22 take turns and 1,544 overlap. The 15 pairs of six signups give 23,490 orders per version. The tests compare attempted writes with stored records at each step, including timestamps in the real practice reader where available. A final list can look right after a refused write. A failure at an earlier step still counts.
+
+For a trusted offline selector, reuse the subscriber adapter. Create fresh state for each order. The selector takes an input with `email`, `destination`, `form`, `width` and `repeat` and returns a function to finish the request. Capture the actual final subscriber. Do not substitute the expected input. Replace the examples with separately authorized, isolated code only.
+
+```js
+import {connector, compareConnectors, sharedFieldSample, separateFieldsSample}
+  from './worker/scripts/overlap-check.mjs';
+
+const report = compareConnectors(connector(sharedFieldSample, 3), connector(separateFieldsSample, 3));
+console.log(report);
+if (report.status !== 'sample matched') process.exitCode = 1;
+```
+
+Each sample has two boundaries per request. It does not cover arbitrary instructions inside a write, every delivery delay or a third simultaneous signup. It cannot certify a website, customer list or release. Record the approved scope and recheck any actual change with the independent reviewer.
