@@ -10,7 +10,7 @@ const steps: Record<string, [string, string]> = {
   receipt_pending: ["Waiting for receipts", "Let the observation window close. Check each trace in the test destination."],
   record_reused: ["One record counted twice", "The same record appeared for both attempts. Inspect the two references in the test list before doing anything else."],
   exact_match: ["Ready for review", "Check the visible form and reply on this exact release before recording the reviewer’s decision."],
-  legacy_review: ["Earlier check", "Arrange a fresh approved check with the current display and reply tests."],
+  legacy_review: ["Earlier check", "Arrange a fresh approved check with current display, reply and test list evidence."],
   low_contrast: ["Text is hard to read", "Check the label, typed address, button and reply against their backgrounds. Improve the text contrast and retest."],
   contrast_unknown: ["Text needs a visual check", "A background or visual effect prevented a reliable contrast reading. Ask a person to inspect it."],
   layout_review: ["Another screen size needs review", "Inspect the noted width for hidden or unreadable controls or replies. No extra submission was made at that width."],
@@ -29,10 +29,11 @@ const steps: Record<string, [string, string]> = {
   version_mismatch: ["Release could not be confirmed", "Check the preview release header. Ask for approval again if the build changed."],
   outside_scope: ["Unexpected external request", "Pause the pilot. Review the preview’s connections with its owner before another run."],
   unavailable: ["Browser evidence unavailable", "Investigate the interrupted observation and reconcile the destination before retrying."],
-  receipt_unknown: ["Delivery unknown", "Check the original two records together, without resubmitting. Reconcile any withdrawn handover with its owner."],
+  receipt_unknown: ["Delivery unknown", "Check both original records together, including the mapped test addresses for a pilot. Do not resubmit."],
   misrouted: ["Wrong destination", "Compare the form mapping to the approved test list. Reconcile both destinations."],
   missing_receipt: ["No matching record", "Check the submission handler and queue after the agreed wait. A success message alone is insufficient."],
-  receipt_changed: ["Record identity changed", "Ask the inbox owner to reconcile the earlier and current evidence. Do not submit again."],
+  recipient_mismatch: ["Wrong test address", "The list received a different test address. Check the final field mapping before requesting a new release."],
+  receipt_changed: ["Record details changed", "Ask the inbox owner to compare identity, time and recipient evidence. Do not submit again."],
   duplicate: ["Duplicate records", "Compare event identifiers and make processing idempotent before another test."],
   review_declined: ["Reviewer declined", "Resolve the reviewer’s concerns in a draft and request a new review."],
   reviewer_reopened: ["Issue reopened", "Reproduce the reported regression on a newly approved version."],
@@ -43,12 +44,12 @@ export function guidance(t: Ticket, now: number) {
   const reconcile = needsReconciliation(t.run) && !["running", "awaiting"].includes(status);
   const [title, next] = status === "revoked" ? ["Access revoked", "No further submissions are permitted."]
     : status === "expired" ? ["Approval expired", "Obtain fresh permission for another check."]
-    : status === "unknown" && t.status === "verified" ? steps.legacy_review
+    : status === "unknown" && (t.status === "verified" || t.status === "accepted") ? steps.legacy_review
     : status === "unknown" && status !== t.status ? ["Observation timed out", "Stop the runner. If the permit is open, check the original receipts. Reconcile any effects before reauthorizing."]
     : status === "unknown" && t.run?.resolvedBy ? ["Reconciled, result still unknown", "Retain the reconciliation reference. Obtain fresh approval for any further run."]
     : steps[t.reason] ?? ["Review required", "Inspect this run before proceeding."];
   return { status, title, next, reconcile, checks: t.run?.probes.map(p => ({
-    width: p.width, result: verdict(p, t.run!.release),
+    width: p.width, result: verdict(p, t.run!.release, t.spec.mode === "pilot"),
     ...(p.browser?.reviewWidth ? { reviewWidth: p.browser.reviewWidth } : {}),
   })) ?? [] };
 }

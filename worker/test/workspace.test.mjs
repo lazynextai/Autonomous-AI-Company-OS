@@ -451,7 +451,8 @@ for (const pilot of [false, true])
       let revision = 3;
       for (const p of probes)
         await send("browser", "arm", revision++, { run, release, width: p.width, trace: p.trace });
-      if (pilot) for (const p of probes) await j.addRecord(p.trace, release);
+      const entries = new Map();
+      if (pilot) for (const p of probes) entries.set(p.trace, await j.addRecord(p.trace, release));
       const reports = probes.map(({ trace, width }) => ({
         trace,
         width,
@@ -482,8 +483,13 @@ for (const pilot of [false, true])
       });
       await action(owner, "submit", {}, 409);
       await wait(pilot ? 5100 : 1050);
+      if (pilot) {
+        await assert.rejects(send("receiver", "receipts", revision, { run, policy: "pair/1", probes: [] }),
+          /Update the observer/);
+        assert.notEqual((await show()).proof.status, "verified");
+      }
       await send("receiver", "receipts", revision++, {
-        policy: "pair/1",
+        policy: pilot ? "pair/2" : "pair/1",
         run,
         probes: probes.map((p, i) => ({
           width: p.width,
@@ -491,7 +497,9 @@ for (const pilot of [false, true])
           available: true,
           matches: 1,
           other: 0,
-          digest: pilot ? digest([p.trace, [["sample-" + p.trace, "test-list", release]]]) :
+          ...(pilot ? { mapping: entries.get(p.trace).mapping } : {}),
+          digest: pilot ? digest(["pair/2", p.trace, [[entries.get(p.trace).id, "test-list", release,
+            entries.get(p.trace).created, entries.get(p.trace).expires, entries.get(p.trace).mapping]]]) :
             (i ? "b" : "a").repeat(64),
         })),
       });

@@ -1,7 +1,7 @@
 {
   "name": "Signup reviews and handovers",
   "mission": "Help web agencies show whether a repaired signup reached the right test list before they hand work back to a client.",
-  "work": "Connect the request, repair, keyboard checks at two widths, matching test records, independent review and final handover. A person decides whether to accept the work.",
+  "work": "Connect the request, repair, keyboard checks at two widths, matching test records and saved test addresses, independent review and final handover. A person decides whether to accept the work.",
   "limits": "Use invented examples in the preparation workspace. Keep customer access, live tests, messages and payments closed. No automatic approval or claim of compliance.",
   "proposal": "One proposed $450 trial covers two reviews in 30 days on one approved preview, with up to three email-only forms. A retest uses one review.",
   "companion": {

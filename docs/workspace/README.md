@@ -49,6 +49,8 @@ The shared installation uses a private, invented newsletter page and test list. 
 
 ## Saved files and storage
 
+For an approved agency review, match the saved test address for each attempt as well as the destination and record number. A missing comparison keeps handover on hold. The practice workspace uses invented examples.
+
 Use **Download record** on a shared job. Later, choose **Check a saved copy** on that same job. The browser asks for the currently available handover, compares it byte by byte on your device and leaves your file there. A changed response, a reformat or an edit can all cause a mismatch. Read the current version and ask the reviewer before relying on it. Withdrawal or expiry can prevent comparison. A printed sheet or private owner archive has a different format.
 
 For an authorized agency installation, the [full list check](../delivery/release-set.md) also holds a job when records disappear, repeat, change or cannot be read together. It does not run against any live customer on the preparation site.

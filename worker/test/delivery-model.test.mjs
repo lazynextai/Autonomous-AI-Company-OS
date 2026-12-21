@@ -56,15 +56,32 @@ test("old evidence cannot qualify and pilot sign-off requires a separate visual 
   const tool = { runner: "1.2.0", browser: "Chromium-151.0" };
   assert.throws(() => transition(ticket, company, "browser", { run, probes, tool }, start + 2500), /evidence/);
   ticket = transition(ticket, company, "browser", { run, probes, tool }, start + 3000);
-  const receipt = { run, policy: "pair/1", probes: pairs.map((p, i) => ({ ...p, matches: 1, available: true, other: 0,
+  const receipt = { run, policy: "pair/2", probes: pairs.map((p, i) => ({ ...p, matches: 1, available: true, other: 0, mapping: "matched",
     digest: String(i).repeat(64) })) };
-  ticket = transition(ticket, company, "receipts", receipt, start + 9000);
+  const read = patch => transition(ticket, company, "receipts", patch, start + 9000);
+  assert.throws(() => read({ ...receipt, policy: "pair/1" }), /observer/);
+  for (const mapping of [undefined, true, "pass", { status: "matched" }]) {
+    assert.throws(() => read({ ...receipt, probes: receipt.probes.map(p => ({...p, mapping})) }));
+  }
+  for (const [mapping, status, reason] of [["different", "blocked", "recipient_mismatch"],
+      ["unverified", "unknown", "receipt_unknown"]]) {
+    const trial = read({ ...receipt, probes: receipt.probes.map((p,i) => i ? p : {...p, mapping}) });
+    assert.equal(trial.status, status);
+    assert.equal(trial.reason, reason);
+  }
+  ticket = read(receipt);
   const decision = { reviewer: company.reviewer, run, reference: "human" };
   assert.throws(() => transition(ticket, company, "accept", decision, start + 9500), /visible/);
   assert.throws(() => transition(ticket, company, "accept", { ...decision, visualReview: 1 }, start + 9500), /visible/);
   assert.equal(transition(ticket, company, "reject", decision, start + 9500).status, "blocked");
   const signed = transition(ticket, company, "accept", { ...decision, visualReview: true }, start + 9500);
   assert.equal(signed.review.visualReview, true);
+  assert.equal(effective({ ...signed, run: { ...signed.run, receiptPolicy: "pair/1" } }, start + 9600), "unknown");
+  const switched = transition(signed, company, "receipts", {
+    ...receipt, probes: receipt.probes.map((p, i) => i ? p : {...p, mapping: "different", digest: "c".repeat(64)})
+  }, start + 9600);
+  assert.equal(switched.status, "reopened");
+  assert.equal(switched.reason, "recipient_mismatch");
   assert.throws(() => transition(ticket, company, "accept", { ...decision,
     reference: approval.permission.toUpperCase(), visualReview: true }, start + 9500), /independent/);
   const costed = transition(signed, company, "cost", { run, humanMinutes: 5, directCents: 0 }, start + 10000);

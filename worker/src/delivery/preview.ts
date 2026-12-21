@@ -69,13 +69,15 @@ export async function syntheticSubmission(request: Request, env: TestSink, form:
   const raw = new TextDecoder().decode(buffer.subarray(0, n));
   const match = /^email=([0-9a-f]{32})%40lazynext\.invalid$/.exec(raw);
   requireThat(match, "Invalid synthetic form.");
-  return { trace: match[1], release };
+  return { trace: match[1], release, email: decodeURIComponent(raw.slice("email=".length)) };
 }
 
 export async function saveTestRecord(
   env: TestSink,
   record: {
     trace: string;
+    // Obtain this from the mapped test subscriber, never from the expected list.
+    mappedEmail: string;
     id: string;
     destination: string;
     release: string;
@@ -86,8 +88,14 @@ export async function saveTestRecord(
     record.release === build && /^[a-f0-9]{32}$/.test(record.trace),
     "The test record could not be attributed to this build.",
   );
+  const mapped = typeof record.mappedEmail === "string" &&
+    /^([a-f0-9]{32})@lazynext\.invalid$/.exec(record.mappedEmail);
+  requireThat(mapped, "The mapped subscriber must be an isolated test address.");
   const event = {
     trace: record.trace,
+    // Only an opaque test alias can cross this boundary. The test inbox
+    // compares it independently and discards the supplied alias.
+    savedAlias: mapped[1],
     id: code(record.id, "Logical record"),
     destination: code(record.destination, "Test destination"),
     release: build,

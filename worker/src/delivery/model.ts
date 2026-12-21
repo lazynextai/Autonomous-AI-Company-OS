@@ -2,6 +2,7 @@
  * Evidence for one opt-in preview workflow. Pure transitions, no network or
  * database access. A browser and a receipt observer cannot sign for each other.
  */
+import type { RecipientCheck } from "./recipient";
 export const WIDTHS = [390, 1280] as const;
 export const DISPLAY_WIDTHS = [340, 768, 1440] as const;
 export const RUNNER_VERSION = "1.2.0";
@@ -104,6 +105,7 @@ type EarlierReading = { matches: number; other: number; digest: string };
 export interface Receipt {
   available: boolean; matches: number; other: number; digest: string | null;
   conflict?: true; reused?: true;
+  mapping?: RecipientCheck;
   // Only for detecting a replacement across a gap. Never count an earlier
   // reading as a result of the current observation.
   previous?: EarlierReading;
@@ -152,7 +154,7 @@ export interface Run {
   tool?: { runner: string; browser: string };
   observeAfter?: number;
   observedAt?: number;
-  receiptPolicy?: "pair/1";
+  receiptPolicy?: "pair/1" | "pair/2";
   resolvedBy?: string;
   probes: Probe[];
 }
@@ -175,7 +177,8 @@ export interface Ticket {
 }
 export function effective(t: Ticket, now: number): Phase {
   if (now >= t.retainUntil) return "expired";
-  if (t.status === "verified" && (!t.run || !currentEvidence(t.run))) return "unknown";
+  if ((t.status === "verified" || (t.status === "accepted" && t.spec.mode === "pilot")) &&
+      (!t.run || !currentEvidence(t.run, t.spec.mode))) return "unknown";
   if (t.status === "running" && now >= (t.run?.leaseUntil ?? 0)) return "unknown";
   if (!t.run || now < t.run.expiresAt) return t.status;
   if (t.status === "authorized" || t.status === "verified") return "expired";
@@ -188,8 +191,9 @@ export function compatible(spec: Scope, scope: Scope) {
     spec.reviewer === scope.reviewer && spec.destination === scope.destination && spec.windowSeconds === scope.windowSeconds;
 }
 
-export function verdict(p: Probe, release: string): string {
+export function verdict(p: Probe, release: string, requireAddress = false): string {
   if (p.receipt?.reused) return "record_reused";
+  if (p.receipt?.mapping === "different") return "recipient_mismatch";
   if (p.receipt?.conflict) return "receipt_changed";
   if (p.receipt?.available && p.receipt.other > 0) return "misrouted";
   if (p.receipt?.available && p.receipt.matches > 1) return "duplicate";
@@ -199,7 +203,9 @@ export function verdict(p: Probe, release: string): string {
   if (b.release !== release) return "version_mismatch";
   if (b.signal !== "confirmed") return b.signal;
   if (!p.receipt?.available) return "receipt_unknown";
-  return p.receipt.matches === 1 ? "pass" : "missing_receipt";
+  if (p.receipt.matches !== 1) return "missing_receipt";
+  return p.receipt.mapping === "unverified" || (requireAddress && p.receipt.mapping !== "matched")
+    ? "receipt_unknown" : "pass";
 }
 const inconclusive = new Set(["receipt_unknown", "unobserved", "unavailable", "version_mismatch", "outside_scope",
   "visibility_unknown", "contrast_unknown", "unsupported_form", "layout_review"]);
@@ -210,8 +216,9 @@ function coversDisplays(widths: unknown): boolean {
 }
 
 // Do not let a partly completed job from an older runner acquire new approval.
-export function currentEvidence(run: Run) {
-  return run.tool?.runner === RUNNER_VERSION && run.receiptPolicy === "pair/1" &&
+export function currentEvidence(run: Run, mode: Scope["mode"]) {
+  return run.tool?.runner === RUNNER_VERSION && run.receiptPolicy === (mode === "pilot" ? "pair/2" : "pair/1") &&
+    (mode !== "pilot" || run.probes.every(p => p.receipt?.mapping === "matched")) &&
     evaluate(run.probes, run.release).status === "verified" &&
     run.probes.every((p, i) => p.width === WIDTHS[i] && p.browser?.signal === "confirmed" &&
       coversDisplays(p.browser.displayWidths) && p.browser.stableMs === STABLE_MS &&
@@ -237,6 +244,7 @@ export function needsReconciliation(run?: Run): boolean {
   return run.probes.some(p => !p.browser || !p.receipt?.available ||
     p.browser.signal === "outside_scope" || p.browser.signal === "unavailable" ||
     p.receipt.conflict || p.receipt.reused || p.receipt.matches > 1 || p.receipt.other > 0 ||
+    (run.readiness && p.armedAt && p.receipt.mapping !== "matched") ||
     (p.armedAt && (p.receipt.matches !== 1 || p.browser.signal !== "confirmed")) ||
     (!p.armedAt && p.receipt.matches > 0));
 }
@@ -314,18 +322,27 @@ function receiverResult(t: Ticket, run: Run, data: Payload, now: number) {
   const after = receiptWindow(t, now);
   requireThat(run.id === data.run && after != null, "No matching receipt check.", 409);
   requireThat(now >= after, "Observation window still open.", 409);
-  requireThat(data.policy === "pair/1", "Update the observer and read both attempts together. Do not submit again.", 409);
+  const pilot = t.spec.mode === "pilot";
+  const policy = pilot ? "pair/2" : "pair/1";
+  requireThat(data.policy === policy, "Update the observer and read both attempts together. Do not submit again.", 409);
+  requireThat(!run.receiptPolicy || run.receiptPolicy === policy,
+    "This earlier reading cannot be upgraded. Reconcile the original evidence before arranging a fresh check.", 409);
   run.observeAfter = after;
   const previouslyVerified = t.status === "verified" || t.status === "accepted";
   const before = JSON.stringify(run.probes);
   rowsFor(run, data, (probe, row) => {
-    only(row, "width", "trace", "available", "matches", "other", "digest", "reused");
+    only(row, "width", "trace", "available", "matches", "other", "digest", "reused", "mapping");
     requireThat(typeof row.available === "boolean", "Receipt availability required.");
     const matches = integer(row.matches, 0, 10000, "Matching events");
     const other = integer(row.other, 0, 10000, "Unexpected events");
     requireThat(row.available || (matches === 0 && other === 0), "Unavailable observations cannot assert counts.");
     requireThat(row.reused === undefined || (row.reused === true && row.available && matches + other > 0),
       "A shared record needs evidence at both widths.");
+    const mapping = pilot && row.available
+      ? choice(row.mapping, ["matched", "different", "unverified"] as const, "recipient check") : undefined;
+    requireThat(mapping !== undefined || row.mapping === undefined, "Unexpected mapping evidence.");
+    requireThat(!mapping || mapping === "unverified" || matches + other > 0,
+      "A recipient check needs a test record.");
     const digest = row.digest;
     requireThat((row.available && typeof digest === "string" && /^[a-f0-9]{64}$/.test(digest)) ||
       (!row.available && digest === null), "A digest of the observed event identifiers is required.");
@@ -341,6 +358,7 @@ function receiverResult(t: Ticket, run: Run, data: Payload, now: number) {
     const conflict = prior && (matches < prior.matches || other < prior.other ||
       ((matches === prior.matches && other === prior.other) !== (digest === prior.digest)));
     probe.receipt = { available: true, matches, other, digest,
+      ...(mapping ? { mapping } : {}),
       ...(row.reused ? { reused: true as const } : {}), ...(conflict ? { conflict: true as const } : {}) };
   });
   const reused = run.probes.filter(p => p.receipt?.reused).length;
@@ -349,9 +367,9 @@ function receiverResult(t: Ticket, run: Run, data: Payload, now: number) {
   requireThat(seen.length === new Set(seen).size, "Different traces need distinct receipt evidence.");
   requireThat(before !== JSON.stringify(run.probes), "No additional receipt evidence.", 409);
   run.observedAt = now;
-  run.receiptPolicy = "pair/1";
+  run.receiptPolicy = policy;
   const decision = evaluate(run.probes, run.release);
-  if (decision.status === "verified" && !currentEvidence(run)) {
+  if (decision.status === "verified" && !currentEvidence(run, t.spec.mode)) {
     decision.status = "unknown";
     decision.reason = "legacy_review";
   }
@@ -504,7 +522,7 @@ export function transition(
     requireThat(reference.toLowerCase() !== run.permission.toLowerCase(), "Provide independent review evidence.");
     const accepted = action === "accept";
     if (accepted) {
-      requireThat(currentEvidence(run), "A fresh display and reply check is required.", 409);
+      requireThat(currentEvidence(run, t.spec.mode), "A fresh display and reply check is required.", 409);
       if (t.spec.mode === "pilot") requireThat(data.visualReview === true,
         "The designated reviewer must check the visible form and reply on this release.");
     }

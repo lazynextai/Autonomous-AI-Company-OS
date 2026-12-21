@@ -1,4 +1,5 @@
 # A separate destination controlled by the pilot client.
+# On this isolated DB only, apply db/inbox/001, 002 and 003 in order before use.
 # For the connected workspace follow ../docs/delivery/release-set.md and
 # use src/pilot-inbox-worker.ts with RELEASE_WINDOW and RELEASE_PLAN stored privately.
 # Three independent secrets for the test app, observer and data owner

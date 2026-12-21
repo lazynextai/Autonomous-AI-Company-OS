@@ -19,9 +19,9 @@ Record the exact privately approved preview origin, independent release identifi
 
 | Path | Form and criteria reference | Baseline and changed version | Required outcome | Exclusions |
 | --- | --- | --- | --- | --- |
-| Changed signup | | | One matching test record per width | |
-| Regression path 1 | | | One matching test record per width | |
-| Regression path 2 | | | One matching test record per width | |
+| Changed signup | | | One record with the right test address per width | |
+| Regression path 1 | | | One record with the right test address per width | |
+| Regression path 2 | | | One record with the right test address per width | |
 
 The [release tool](release.md) accepts one to three forms. Leave out unused regression paths and reserve one slot per approved form. Each slot covers up to two test submissions at 390 and 1280 px. Confirm separate display samples at 340, 768 and 1440 px and the 2.5-second reply check. A person must verify visibility before sign-off. This is independent of the destination observation window.
 
@@ -29,6 +29,7 @@ The [release tool](release.md) accepts one to three forms. Leave out unused regr
 - [ ] The release owner and reviewer are distinct. The safety review and deletion plan each have a private record. A follow-up 14 days after acceptance can be completed using a minimal reference even if the detailed files must be deleted earlier.
 
 - [ ] Exact preview build verified independently. The preview uses the intended handler, accepts only synthetic input, supplies the required release headers and sends to one approved test destination.
+- [ ] The preview owner has verified that the last step supplies the final mapped test address. The offline check detected a deliberately wrong address, test list and record number. The evidence covers only the agreed test boundary.
 - [ ] The agency tested isolation. Real contacts, mail, analytics events, downstream campaigns, payments, customer credentials, production records and unrelated private resources are inaccessible to the test.
 - [ ] A test director verified company and end-client authority. Named owners understand when the browser will submit. Each role has separate credentials, a minimum scope, an expiry time and a revocation procedure. Staff identity and authority were checked independently.
 - [ ] The agreed action uses Chromium at 390 and 1280 pixels. Each approved form may submit once per width per review. Confirm daily and overall run caps, timeout and cancellation. Three forms over two reviews allow at most twelve synthetic submissions. Any retest uses a review. No extra retry for an ambiguous response.

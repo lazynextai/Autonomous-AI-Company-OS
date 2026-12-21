@@ -3,6 +3,7 @@
  * The observer compares business records locally. Only an outcome and a count
  * may cross the private service boundary. Never infer an inbox from page text.
  */
+import type { RecipientCheck } from "./recipient";
 export type ExpectedAttempt = {
   trace: string;
   digest: string;
@@ -23,9 +24,11 @@ export type StoredRecord = {
   destination: string;
   created: number;
   expires: number;
+  mapping: RecipientCheck;
 };
 export const releaseOutcomes = [
   "aligned", "unavailable", "incomplete", "missing", "duplicate", "shared", "misrouted", "changed", "timing",
+  "recipient", "unverified",
 ] as const;
 export type Outcome = (typeof releaseOutcomes)[number];
 export type SetCheck = { state: Outcome; attempts: number };
@@ -45,10 +48,12 @@ export function validRequest(value: ReleaseRequest, now: number) {
     new Set(value.attempts.map(p => p.trace)).size === value.attempts.length);
 }
 
-// Same receipt representation as verification.receipts.inspect_events for one match.
+// Same pair/2 representation as verification.receipts.inspect_events for one match.
 // The trace is part of the digest, so compare bare ids separately for reuse.
 export async function singleReceipt(row: StoredRecord) {
-  const bytes = new TextEncoder().encode(JSON.stringify([row.trace, [[row.id, row.destination, row.release]]]));
+  const bytes = new TextEncoder().encode(JSON.stringify([
+    "pair/2", row.trace, [[row.id, row.destination, row.release, row.created, row.expires, row.mapping]],
+  ]));
   const sum = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(sum), b => b.toString(16).padStart(2, "0")).join("");
 }
@@ -77,7 +82,13 @@ export async function reconcile(
     // A re-created row with the old id still needs review. Reject earlier
     // rows and clocks that cannot establish the order of events as well.
     if (row.created < p.armedAt || row.created > p.observedAt) return "timing";
-    if (p.digest !== await singleReceipt(row)) return "changed";
+  }
+  // A confirmed mix-up anywhere in the set is actionable even if an
+  // earlier row did not supply enough information to compare addresses.
+  if (records.some(r => r.mapping === "different")) return "recipient";
+  if (records.some(r => r.mapping !== "matched")) return "unverified";
+  for (const p of request.attempts) {
+    if (p.digest !== await singleReceipt(matches.get(p.trace)!)) return "changed";
   }
   return "aligned";
 }

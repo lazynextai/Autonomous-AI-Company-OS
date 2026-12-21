@@ -125,7 +125,7 @@ Include teams that already have good tools. Record refusals and no-incident repl
 <li>After their story, show <a href="Example.html">the two-version example</a>. Ask what it leaves unanswered.</li>
 <li>Would you pay $450 for two supervised reviews? Who controls that budget? When could they decide? What would make you pay again?</li></ol></section>
 <section class="panel"><h2>Suggested company description</h2>
-<p>We help web agencies check a repaired signup before release. We test an approved preview, check for two distinct records per form in a separate test list and show the evidence to your reviewer. We need separate written permission to recheck those records together during the agreed review window.</p>
+<p>We help web agencies check a repaired signup before release. We check an approved preview at two screen sizes. Your reviewer can see whether the separate test list saved a different record for each attempt with the right address. We need separate written permission to recheck those records together during the agreed review window.</p>
 <h2>Offer for discussion</h2><p>One agency, one private preview and one isolated test list. Up to three email-only signup forms. Two reviews in 30 days and a closing conversation for a proposed $450. Checking a repair uses a review. Each version needs written permission. Your reviewer decides.</p>
 <p>No customer messages, live contacts, automatic renewal or deployment. If your existing tool does the same job well, keep it. Without an isolated destination, offer only a separate, read-only keyboard review with delivery unverified.</p>
 <p>Adapt this draft only for an approved channel. The workbook never contacts a prospect.</p></section>
@@ -153,10 +153,10 @@ Keep bank statements and invoices out of this folder. Enter only the amounts and
 <ul><li>Confirm the incident and access review with the authorized owner. Keep the reporting decision and record private. Resolve service ownership, software rights and contributor terms before distribution.</li>
 <li>Agree on the affected version, exact form, permitted actions, access dates, owner, independent reviewer, emergency stop, cost limits and deletion deadline. Confirm where work runs. A sleeping computer may pause a check.</li>
 <li>Get separate written approval for repeat checks. Opening, refreshing or downloading an approved job can read all expected entries again. Agree on the version, list, roles, deadline and stop procedure. These checks submit nothing.</li>
-<li>Require a separate client workspace. Use the actual routing decision on an isolated preview. Replace only the final action. Disable every real send, analytics event, billing action and downstream workflow.</li>
+<li>Require a separate client workspace. Use the actual routing decision on an isolated preview. Verify the final saved address comes from the subscriber. A copy of the input could hide an error. Replace only the final action. Disable every real send, analytics event, billing action and downstream workflow.</li>
 <li>Rehearse interruption, export, revoked access, erasure and a disconnected restore with invented data. Check another organization cannot read the workspace. No private URL goes into the public scanner.</li></ul></section>
 <section class="panel"><h2>At the decision</h2>
-<p>Check the visible label, field, button and final reply. Look at the layout on narrow and large screens. Check the exact build, time window, destination and one distinct record per attempt in the same reading. If later evidence changes, reopen the handover. Stop after an unexpected effect, a conflicting result, an unproved pass or a critical error. Never replay an uncertain action just to get a pass.</p>
+<p>Check the visible label, field, button and final reply. Look at the layout on narrow and large screens. Check the exact build, time window, destination and one distinct record per attempt in the same reading. Check each saved test address. If it is wrong, hold for a fix. If the comparison is missing, ask for evidence. If later evidence changes, reopen the handover. Stop after an unexpected effect, a conflicting result, an unproved pass or a critical error. Never replay an uncertain action just to get a pass.</p>
 <p>Review accepted fixes again after 14 days without extending retention. Obtain new authority for a repair. Confirm no access remains, remove test records and private copies on time, and account for logs, backups and exports separately.</p></section>
 <section class="panel"><h2>Before expanding</h2>
 <p>Arrange an independent review of access, retention, incident handling, restore evidence, service commitments and source rights before promising them. Require an accountable sponsor and paid evaluation before offering enterprise access. Pay relevant accessibility specialists and people with disabilities for approved participation. Never present an automated score as a certification.</p>
@@ -221,6 +221,33 @@ def worksheet():
     )
 
 
+def handover_practice():
+    """Keep the invented decision exercise usable on a disconnected laptop."""
+    directory = ROOT / "marketing/public"
+    source = (directory / "handover.html").read_text()
+    sections = re.findall(r'<main class="wrap" id="main" tabindex="-1">.*?</main>', source, re.S)
+    if len(sections) != 1 or sections[0].count('id="address-check"') != 1:
+        raise Stopped("Regenerate the public practice examples before building the kit.")
+    main = (sections[0].replace('href="/pilot"', 'href="Scope.html"')
+            .replace('href="/benchmark#whole-set"', 'href="Checks.html"')
+            .replace('href="/benchmark#addresses"', 'href="Checks.html#addresses"'))
+    if re.search(r'\b(?:src|action)=|href="(?:/|https?:)|<(?:iframe|script|form)\b', main, re.I):
+        raise Stopped("The handover practice copy must work offline.")
+    css = "\n".join((directory / name).read_text() for name in ("site.css", "handover.css"))
+    script = (directory / "handover.js").read_text()
+    if re.search(r"</script|\bfetch\s*\(|XMLHttpRequest|localStorage|sessionStorage|sendBeacon", script, re.I):
+        raise Stopped("Check the handover practice script before packaging.")
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Handover practice | Lazynext</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>{css}</style></head><body><a class="skip" href="#main">Skip to practice</a>
+<header class="wrap top"><a href="Start.html">Founder guide</a>
+<a href="#address-check">Try a mix-up</a></header>
+{main}
+<script>{script}</script></body></html>"""
+
+
 def regression():
     data = json.loads((ROOT / "marketing/public/benchmark.json").read_text())
     if (
@@ -275,6 +302,10 @@ def regression():
 <tbody>{"".join(rows)}</tbody></table></div>
 <p>The combined checklist also passed no known broken examples. Compare against a separately written check on unfamiliar, permitted sites before claiming an advantage.</p>
 <p>Physical phones, assistive technology, later failures, real email and sales remain separate questions. The reviewer makes the final decision.</p></section>
+<section class="panel" id="addresses"><h2>When the counts look right</h2>
+<p>We rearranged the addresses across two, four or six invented entries in all 746 possible ways. Just three kept every address in place. A direct comparison and the Lazynext check both held all 743 mix-ups. A count or record number alone missed them all.</p>
+<p>Each agency needs to check the final saved test address. If its connection just repeats the input, it can hide the mistake. Ask the owner to show that a deliberate change reaches the check before relying on it.</p>
+<p><a href="Handover.html#address-check">Compare the letters</a> or <a href="Handover.html">try the seven review decisions</a>. No real signup, approval or message.</p></section>
 """,
     )
 
@@ -352,6 +383,7 @@ def index(count):
 <ol class="dates"><li><b>Permission</b>Safety and scope</li><li><b>Buyer target</b>20 interviews</li><li><b>Test target</b>30 past changes</li><li><b>Renewal target</b>2 repeat buyers</li></ol>
 <div class="pair"><section class="panel">
 <h2>1. See the evidence</h2>
+<p><a href="Handover.html#address-check">Try the address mix-up offline</a></p>
 <p><a href="Example.html">Compare the original and repaired versions</a></p>
 <p><a href="Checks.html">See what was blocked and what needs a person</a></p>
 <p><a href="Removal.html">Check a sample removal record</a></p>
@@ -402,6 +434,7 @@ def build(out, candidate_source=None):
     if entries[-1]["spec"]["mode"] != "fixture":
         raise Stopped("Expected a disposable exercise only.")
     put("Example.html", handover(example))
+    put("Handover.html", handover_practice())
     put("Owner-practice.html", owner_trial(entries))
     put("Practice-work.json", json.dumps(work_record(entries, pinned=False), indent=2))
     removal = check(*rehearsal(), {})

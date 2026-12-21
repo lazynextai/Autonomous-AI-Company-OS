@@ -10,7 +10,7 @@ import secrets
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import DISPLAY_WIDTHS, PROTOCOL, RECEIPT_POLICY, RUNNER_VERSION, STABLE_MS, WIDTHS
+from . import DISPLAY_WIDTHS, PILOT_RECEIPT_POLICY, PROTOCOL, RUNNER_VERSION, STABLE_MS, WIDTHS, receipt_policy
 from .intake import identifier
 from .transport import Client, Stopped, checksum, code
 from .work import verify_work, work_record
@@ -91,6 +91,7 @@ def verify_positive(t: dict) -> None:
             and r["available"] is True
             and not r.get("conflict")
             and not r.get("reused")
+            and (run.get("receiptPolicy") != PILOT_RECEIPT_POLICY or r.get("mapping") == "matched")
             and "previous" not in r
             and type(r["matches"]) is int and type(r["other"]) is int
             and r["matches"] == 1
@@ -282,6 +283,12 @@ def browser_summary(b: dict) -> str:
     return label
 
 
+def mapping_text(receipt: dict) -> str:
+    return {"matched": "Test address matched", "different": "Wrong test address"}.get(
+        receipt.get("mapping"), "Test address unverified"
+    )
+
+
 def handover(document: dict, trusted_head: str | None = None) -> str:
     entries = verify(document, trusted_head)
     last = entries[-1]
@@ -304,7 +311,7 @@ def handover(document: dict, trusted_head: str | None = None) -> str:
         for p in run["probes"]:
             b, r = p.get("browser", {}), p.get("receipt", {})
             count = (
-                f"{r.get('matches')} correct · {r.get('other')} other"
+                f"{r.get('matches')} on target · {r.get('other')} other"
                 if r.get("available")
                 else "Unknown"
             )
@@ -312,6 +319,8 @@ def handover(document: dict, trusted_head: str | None = None) -> str:
                 count += " · Evidence changed"
             if r.get("reused"):
                 count = "Shared record · both attempts were credited with one record"
+            if not synthetic:
+                count += " · " + mapping_text(r)
             key = "Pending"
             if r.get("digest"):
                 key = esc(r["digest"][:12])
@@ -325,8 +334,8 @@ def handover(document: dict, trusted_head: str | None = None) -> str:
             notice = "<p>Historical check. The extra screen sizes, text contrast and stable reply were not verified.</p>"
         elif attempt.get("review", {}).get("visualReview"):
             notice = f'<p>Reviewer confirmed the visible form and reply on {stamp(attempt["review"]["at"])}.</p>'
-        if run.get("observedAt") and run.get("receiptPolicy") != RECEIPT_POLICY:
-            notice += "<p>Historical result only. A fresh check must see both screen sizes in the same round.</p>"
+        if run.get("observedAt") and run.get("receiptPolicy") != receipt_policy(spec["mode"]):
+            notice += "<p>Historical result only. Check both attempts together and verify the mapped test addresses for a pilot.</p>"
         if run.get("readiness"):
             ready = run["readiness"]
             notice += (f'<p>Delivery owner {esc(ready["owner"])} · Safety record {esc(ready["safetyRef"])} · '
@@ -353,7 +362,7 @@ def handover(document: dict, trusted_head: str | None = None) -> str:
     repair = last.get("repair") or {}
     site = "Local preview" if synthetic else spec["origin"]
     status = last["status"]
-    if status in ("accepted", "verified") and last["run"].get("receiptPolicy") != RECEIPT_POLICY:
+    if status in ("accepted", "verified") and last["run"].get("receiptPolicy") != receipt_policy(spec["mode"]):
         status = "unknown"
     if status in ("verified", "authorized", "awaiting", "running"):
         latest = last.get("run", {})

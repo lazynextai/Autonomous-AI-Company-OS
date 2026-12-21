@@ -34,7 +34,9 @@ class FinanceAgent(BaseAgent):
         return []
 
     def get_system_prompt(self) -> str:
-        return """You are the Finance Agent for an autonomous AI startup. You track revenue, MRR, users, burn rate, and runway.
+        return """You help Lazynext measure the cost and demand for agency signup reviews and private handovers.
+Exclude test accounts, prospects, sample fees and internal work from sales. A paid trial is a one-time
+payment. Only verified recurring customer agreements count toward recurring revenue. Track all human time.
 Output concise, professional reports. Use actual data provided. Never use placeholders or templates."""
 
     async def execute_task(self, task: TaskMessage) -> TaskResult:

@@ -175,7 +175,7 @@ def check(images: Path | None = None):
                     failures.append((width, path, "overflow"))
                 if path in {ARTICLE, "docs", "benchmark"}:
                     samples = page.locator("pre[role=region][aria-label]").all()
-                    assert len(samples) == (2 if path in {"docs", "benchmark"} else 1)
+                    assert len(samples) == {"docs": 2, "benchmark": 3, ARTICLE: 1}[path]
                     for sample in samples:
                         assert sample.get_attribute("tabindex") == "0"
                         sample.focus()
@@ -244,6 +244,33 @@ def check(images: Path | None = None):
                     assert chooser.input_value() == "balance"
                     chooser.select_option("same")
                     assert current.locator(".altered").count() == 0
+                    lab = page.locator("#swap-lab")
+                    samples = lab.locator("[data-saved]:visible")
+                    finding = lab.locator("#swap-answer")
+                    assert samples.count() == 6 and "2 wrong" in finding.inner_text()
+                    if images and width in (390, 1440):
+                        page.locator("#address-check").screenshot(path=images / f"address-{width}.png")
+                    for count in (2, 4, 6):
+                        page.locator("#form-count").select_option(str(count))
+                        assert samples.count() == count
+                        assert "Hold for a fix" in finding.inner_text()
+                        samples.nth(0).select_option("?")
+                        assert "1 wrong" in finding.inner_text() and "1 unknown" in finding.inner_text()
+                        samples.nth(1).select_option("B")
+                        assert "Ask for evidence" in finding.inner_text()
+                        samples.first.select_option("A")
+                        assert "Ready for a person" in finding.inner_text()
+                        page.locator("#swap-reset").click()
+                        assert "2 wrong" in finding.inner_text()
+                        page.locator("#swap-match").focus()
+                        page.keyboard.press("Space")
+                        assert f"{count} matched" in finding.inner_text()
+                        assert not page.evaluate("document.documentElement.scrollWidth>window.innerWidth+1")
+                    with page.expect_download() as sample_note:
+                        page.locator("#swap-save").click()
+                    text = sample_note.value.path().read_text()
+                    assert "Invented signups" in text and "typed F  |  saved F" in text
+                    assert text.count("typed ") == 6 and "Ready for a person" in text
                     assert network == initial
                     assert page.evaluate("!localStorage.length && !sessionStorage.length")
                 elif path == "replay":
@@ -304,6 +331,14 @@ def check(images: Path | None = None):
                     assert "breaks even" in page.locator("#savings").inner_text()
                     page.locator("#benefit").fill("312.25")
                     assert "$42.25 left" in page.locator("#savings").inner_text()
+                    assert "$492.25" in page.locator("#savings").inner_text()
+                    page.locator("#avoided").fill("49.50")
+                    page.locator("#added").fill("60.5")
+                    assert "$31.25 left" in page.locator("#savings").inner_text()
+                    page.locator("#rate").fill("0")
+                    page.locator("#added").fill("1000")
+                    assert "Even at no fee" in page.locator("#savings").inner_text()
+                    assert "Infinity" not in page.locator("#savings").inner_text()
                     page.locator("#usual").fill("-1")
                     assert "zero or more" in page.locator("#savings").inner_text()
                     page.locator("#reset-values").click()

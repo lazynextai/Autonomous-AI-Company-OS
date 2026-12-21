@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 
 import { replayMarkup } from './replay.mjs';
+import { addressMarkup } from './addresses.mjs';
 import { scenarioMarkup, scenarioOptions } from './handover.mjs';
 
 const source = (name) => readFileSync(new URL('./pages/' + name + '.html', import.meta.url), 'utf8').trim();
@@ -110,7 +111,7 @@ function connectorRows() {
   const {connectors}=connectorCatalogue();
   const read=connectors.filter(c=>c.read_check);
   const other=connectors.filter(c=>!c.read_check);
-  return `<p>The OS lists ${connectors.length} connectors. The pilot uses a separate test inbox. Connections to these services fall outside the pilot.</p>
+  return `<p>The company software lists ${connectors.length} connectors. The pilot uses a separate test inbox. Connections to these services fall outside the pilot.</p>
     <details><summary>Read checks implemented for ${read.length} connectors</summary>
     <ul>${read.map(c=>`<li><code>${c.id}</code> · ${c.read_check}.</li>`).join('')}</ul>
     <p>What you can read depends on the account, host, keys and access rights. The owner dashboard shows when a service accepts your key. A public profile or a page that loads tells you less. No read check proves where a message, purchase or record went.</p></details>
@@ -120,13 +121,13 @@ function connectorRows() {
 }
 
 const pages = {
-  handover: ['Can you trust six signup records?', 'Try seven handover decisions with three forms. Compare each test entry with its original and spot a missing signup even when the total looks right.'],
+  handover: ['Can you trust six signup records?', 'Compare the address entered with the one saved. Spot a mix-up and try seven handover decisions with invented signups.'],
   replay: ['Try a signup repair', 'See how two test signups can produce an unsafe handover. Compare eight invented outcomes, from a missing record to a late duplicate. No account needed.'],
-  index: ['Form release checks for web agencies', 'See whether a repaired signup reaches the right test list. Two supervised reviews on a private preview, proposed at $450 for 30 days.'],
+  index: ['Form release checks for web agencies', 'See how a repaired form can save the wrong address in the right test list. Try an invented review. Customer access is closed.'],
   sample: ['A newsletter release report', 'Compare a missing test receipt with a verified retest at two widths. Both show a confirmation. Synthetic demonstration.'],
   pilot: ['Plan a signup review', 'Check whether a private signup review fits your agency. Save a preparation checklist on your device. Customer access is closed.'],
   pricing: ['Pilot scope and pricing', 'Review the proposed one-time pilot fee, support boundaries and free tools. No recurring charges or paid self-service plans.'],
-  docs: ['How the checks work', 'Run a local example, understand the evidence rules, explore the company OS and find the separate checker APIs.'],
+  docs: ['How the checks work', 'Run a local example, understand the evidence rules, explore the workspace and find the separate checker APIs.'],
   benchmark: ['What the fixtures show', 'Compare six decision rules on published synthetic examples. See the misses, unknowns and limits of the comparison.'],
   legal: ['Terms and privacy', 'How the preview, checkers and company tools handle information and how to request deletion.'],
   terms: ['Terms of service', 'Scope and terms of use for Lazynext.'],
@@ -148,6 +149,7 @@ export function render(name) {
     ? 'Sample signup report. The first check found no test records. After repair, both arrived and the result is ready for review.'
     : 'Lazynext';
   const body = source(canonical).replaceAll('{{report}}', source('report')).replaceAll('{{legal-title}}', subject)
+    .replace('{{addresses}}', addressMarkup)
     .replace('{{scenarios}}', scenarioMarkup).replace('{{scenarioOptions}}', scenarioOptions)
     .replace('{{replay}}', replayMarkup).replace('{{comparison}}', comparison).replace('{{connectors}}', connectorRows)
     .replace('{{engineVersion}}', comparisonData.chromium)

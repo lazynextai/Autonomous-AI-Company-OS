@@ -2,9 +2,9 @@
 
 Lazynext helps web agencies check repaired signup forms on private previews. A team records a request and its fix, checks both the screen and the destination, then asks a separate reviewer to approve that version before handover.
 
-[Try the six-record puzzle](https://lazynext.com/handover) · [Try eight examples](https://lazynext.com/replay) · [Read a handover](https://lazynext.com/sample) · [Prepare a review](https://lazynext.com/pilot) · [Owner workspace](https://dashboard.lazynext.com/workspace)
+[Try the address mix-up](https://lazynext.com/handover#address-check) · [Try the six-record puzzle](https://lazynext.com/handover) · [Try eight examples](https://lazynext.com/replay) · [Read a handover](https://lazynext.com/sample) · [Prepare a review](https://lazynext.com/pilot) · [Owner workspace](https://dashboard.lazynext.com/workspace)
 
-An approved preview uses a keyboard at two widths. Both attempts must have distinct records in the intended test list during the same observation round. Uncertainty holds the decision. New contradictory evidence reopens the review. A human still decides whether to accept the work. [Evidence rules and compatibility](docs/delivery/paired-observations.md)
+An approved preview uses a keyboard at two widths. Both attempts must have distinct records in the intended test list during the same observation round. For a supervised agency review, the test address saved by the form must also match the address typed. Uncertainty holds the decision. New contradictory evidence reopens the review. A human still decides whether to accept the work. [Evidence rules and compatibility](docs/delivery/paired-observations.md)
 
 The proposed agency trial costs $450 for two reviews in 30 days. A retest uses one review. Registration, the public waiting list and live payment are closed. No agency or customer information belongs in the examples.
 
@@ -17,6 +17,10 @@ The [public planner](https://lazynext.com/pilot) runs on the visitor’s device.
 The [workspace guide](docs/workspace/README.md) covers the local rehearsal, independent review, corrections and handover. A real agency would need a [separate approved installation](docs/workspace/first-agency.md). No invitation, message, payment or live test follows from preparing a worksheet.
 
 The Mac background workers leave automatic promotion, processing of prospective buyers and routine emailed summaries off by default. A named mailbox or connected social account does not turn them on. Backup failure alerts use their own controls. These defaults do not change separate owner-initiated actions or existing cloud schedules.
+
+## Test the field choices offline
+
+Run `make mapping-check` with Node 24. The example compares what the form was given with its final test subscriber. A second example deliberately copies the input and must be held. [Use the check on trusted local mapping functions](docs/delivery/preview-adapter.md#test-the-connection-offline) before wiring the private preview. No account or external service is needed. A correct local example grants no approval.
 
 ## Start with a disposable agency
 

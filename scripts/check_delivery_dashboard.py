@@ -284,7 +284,8 @@ def check_offering(browser, url, owner, images=None):
         assert offer["mission"] in main.inner_text()
         if path == "/products":
             assert "$450" in main.inner_text() and "Customer access is closed" in main.inner_text()
-            for link in ["/workspace", "/delivery", "/analytics", "https://lazynext.com/handover"]:
+            for link in ["/workspace", "/delivery", "/analytics", "https://lazynext.com/handover",
+                 "https://lazynext.com/handover#address-check"]:
                 assert main.locator(f'a[href="{link}"]').count() == 1
             assert main.locator("button").count() == 0
         if path == "/":
@@ -577,6 +578,7 @@ def run(images: Path | None = None):
 
         page.goto(url + "/workspace")
         wait("Open workspace")
+        assert page.locator('a[href="https://lazynext.com/handover#address-check"]').get_attribute("rel") == "noreferrer"
         wait("Prepare for first agency")
         assert page.get_by_text("Open separate agency workspace", exact=True).count() == 0
         assert page.get_by_text("Open a single job", exact=True).count() == 0

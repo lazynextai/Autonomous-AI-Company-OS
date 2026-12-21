@@ -1,0 +1,10 @@
+{
+  "arrangements": 746,
+  "correct": 3,
+  "switched": 743,
+  "stopped": 743,
+  "stoppedByIdsOnly": 0,
+  "stoppedByDirectComparison": 743,
+  "missingEvidenceHeld": 12,
+  "timeEditsHeld": 24
+}

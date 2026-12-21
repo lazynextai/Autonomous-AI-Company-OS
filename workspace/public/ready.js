@@ -16,7 +16,7 @@ const safeguards = [
   ],
   [
     "Check the test setup",
-    "Use invented addresses and an empty test list. Confirm that other systems cannot receive submissions. Approve repeat checks of the test list separately. Agree on a cutoff, a stop procedure and a deletion date.",
+    "Use invented addresses and an empty test list. Check that a swapped address stops handover. Confirm that other systems cannot receive submissions. Approve repeat checks of the test list separately. Agree on a cutoff, a stop procedure and a deletion date.",
   ],
   [
     "Choose the reviewer",
@@ -32,7 +32,7 @@ const stages = [
   ],
   [
     "Review",
-    "Match each submission to one test record. Stop if any record is missing, duplicated or uncertain. Keep the first result with the retest.",
+    "Match the address typed to the one saved in a single test record. Stop if any record is missing, duplicated or uncertain. Keep the first result with the retest.",
   ],
   [
     "Handover",
@@ -130,6 +130,7 @@ export function worksheet(action) {
       "• Which private version, exact forms, expected reply and test list are covered?",
       "• What are the dates, time zone, submission limit and agreed fee, if any?",
       "• Can the observer find two distinct records per form in the same reading?",
+      "• Does each saved test address match the one typed, even after a retry?",
       "• Who has written permission to repeat this check on opening, refresh or download, and until when?",
       "• Who can stop the check and handle a missing or duplicate record?",
       "• How will access end, test records be erased and deletion be confirmed?",

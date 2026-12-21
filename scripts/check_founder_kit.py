@@ -53,6 +53,14 @@ def check(root, images=None):
                     continue
                 page.goto(path.as_uri())
                 assert page.locator("h1").count() == 1
+                if name == "Handover.html":
+                    assert page.locator("[data-case]:visible").count() == 1
+                    assert "2 wrong" in page.locator("#swap-answer").inner_text()
+                    page.locator("#swap-match").click()
+                    assert "6 matched" in page.locator("#swap-answer").inner_text()
+                    page.locator("[data-saved]").first.select_option("?")
+                    assert "Ask for evidence" in page.locator("#swap-answer").inner_text()
+                    assert page.locator("a[href='Checks.html#addresses']").count() == 1
                 if name == "Alternatives.html":
                     def value(k):
                         return page.locator("#view-" + k).inner_text()

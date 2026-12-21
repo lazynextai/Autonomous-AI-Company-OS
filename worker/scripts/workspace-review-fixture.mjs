@@ -95,8 +95,9 @@ try {
       const run = (await w.delivery("operator", issue)).current.run.id;
       const { probes } = await send("browser", "claim", { run });
       for (const { trace, width } of probes) await send("browser", "arm", { run, trace, width, release });
-      for (const { trace } of probes) await w.addRecord(trace, release);
-      histories.push({ issue, proposal, run, probes, send });
+      const initial = new Map();
+      for (const { trace } of probes) initial.set(trace, await w.addRecord(trace, release));
+      histories.push({ issue, proposal, run, probes, send, initial });
       await delay(2600);
       const { form, labels, button, confirmation } = proposal;
       const reports = probes.map(({ width, trace }) => ({
@@ -130,9 +131,9 @@ try {
     await delay(5100);
     const docs = {},
       heads = {};
-    for (const { issue, run, probes, send } of histories) {
+    for (const { issue, run, probes, send, initial } of histories) {
       await send("receiver", "receipts", {
-        policy: "pair/1",
+        policy: "pair/2",
         run,
         probes: probes.map(({ width, trace }) => ({
           width,
@@ -140,7 +141,9 @@ try {
           available: true,
           matches: 1,
           other: 0,
-          digest: digest([trace, [["sample-" + trace, "test-list", release]]]),
+          mapping: "matched",
+          digest: digest(["pair/2", trace, [["sample-" + trace, "test-list", release,
+            initial.get(trace).created, initial.get(trace).expires, "matched"]]]),
         })),
       });
       await send("reviewer", "accept", {
@@ -231,6 +234,21 @@ try {
     const lost = histories[2].probes[0].trace;
     const records = await w.records();
     const saved = await records.prepare("SELECT * FROM test_records WHERE trace=?").bind(lost).first();
+    // Preserve all six identifiers, destinations and counts but change one
+    // recipient after approval. This must stop even an accepted handover.
+    for (const [value, state] of [["different", "recipient"], ["unverified", "unverified"]]) {
+      await records.prepare("UPDATE test_records SET recipient_check=? WHERE trace=?").bind(value, lost).run();
+      await handover(409);
+      const held = await api(path);
+      assert.equal(held.proof.setCheck.state, state);
+      assert.equal(held.blocked, true);
+      assert.ok(!JSON.stringify(held).includes(lost));
+      assert.equal((await api(path, undefined, customer)).handover, null);
+    }
+    await records.prepare("UPDATE test_records SET recipient_check='matched',created_at=? WHERE trace=?")
+      .bind(saved.created_at + 1, lost).run();
+    await handover(409);
+    assert.equal((await api(path)).proof.setCheck.state, "changed");
     await records.prepare("DELETE FROM test_records WHERE trace=?").bind(lost).run();
     await handover(409);
     assert.equal((await api(path, undefined, customer)).handover, null);
@@ -240,8 +258,8 @@ try {
     await handover(409);
     assert.equal((await api(path)).proof.setCheck.state, "timing");
     // Reset only the disposable fixture between independent cases.
-    await records.prepare("UPDATE test_records SET created_at=?,event_id=? WHERE trace=?")
-      .bind(saved.created_at, "substitute", lost).run();
+    await records.prepare("UPDATE test_records SET created_at=?,expires_at=?,event_id=? WHERE trace=?")
+      .bind(saved.created_at, saved.expires_at, "substitute", lost).run();
     assert.equal((await api(path)).proof.setCheck.state, "changed");
     await handover(409);
     await records.prepare("UPDATE test_records SET event_id=?,destination=? WHERE trace=?")

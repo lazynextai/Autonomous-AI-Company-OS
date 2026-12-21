@@ -55,7 +55,7 @@ export async function inbox(settings = {}) {
     database: "test-inbox",
     kind: "inbox",
     binding: "INBOX_DB",
-    schemaPath: ["../../db/inbox/001_inbox.sql", "../../db/inbox/002_closed_traces.sql"],
+    schemaPath: ["../../db/inbox/001_inbox.sql", "../../db/inbox/002_closed_traces.sql", "../../db/inbox/003_recipient_check.sql"],
     keys: inboxRoles,
     prefix: "/",
   });

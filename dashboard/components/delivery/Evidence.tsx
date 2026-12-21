@@ -53,7 +53,7 @@ export default function Evidence({ item, command, busy, practiceBuild }: {
         <ArrowRight size={14} aria-hidden />
         <span className="font-mono break-all">{spec.destination}</span>
       </div>
-      <p>Reach “{spec.labels.join("” or “")}” by keyboard, press “{spec.button}” and see “{spec.confirmation}”. Find one record per width after {spec.windowSeconds} s.</p>
+      <p>Reach “{spec.labels.join("” or “")}” by keyboard, press “{spec.button}” and see “{spec.confirmation}”. Find one record per width after {spec.windowSeconds} s.{spec.mode === "pilot" && " Confirm each saved test address matches the one entered."}</p>
       <p>Only 390 and 1280 px allow submissions. Extra display samples reuse the same page. Phone hardware, email delivery and later changes need separate checks.</p>
       <p className="opacity-75">Reviewer {spec.reviewer} · {item.attempts} of {item.maxRuns} runs · Delete by {date(item.retainUntil)}</p>
     </section>
@@ -66,7 +66,7 @@ export default function Evidence({ item, command, busy, practiceBuild }: {
           const result = item.checks[i]?.result ?? "unobserved";
           const pending = ["running", "awaiting"].includes(item.status);
           const unknown = pending || !p.receipt?.available || ["unobserved", "unavailable", "outside_scope",
-            "version_mismatch", "visibility_unknown", "contrast_unknown", "layout_review", "unsupported_form"].includes(result);
+            "receipt_unknown", "version_mismatch", "visibility_unknown", "contrast_unknown", "layout_review", "unsupported_form"].includes(result);
           const Icon = result === "pass" ? CheckCircle2 : unknown ? CircleHelp : AlertTriangle;
           return <div className="p-3.5 rounded-xl border border-border flex flex-col gap-3" key={p.width}>
             <h4 className="flex items-center gap-2 font-semibold">{device} {p.width} px</h4>
@@ -79,6 +79,9 @@ export default function Evidence({ item, command, busy, practiceBuild }: {
               </>}
               <p>Inbox · {p.receipt?.available ? p.receipt.matches + " matched, " + p.receipt.other + " other" :
                 p.receipt ? "Unknown" : "Pending"}</p>
+              {spec.mode === "pilot" && <p>Test address · {!p.receipt ? "Pending" :
+                p.receipt.mapping === "matched" ? "Matched" :
+                p.receipt.mapping === "different" ? "Different" : "Unverified"}</p>}
             </div>
             <p className="font-medium flex gap-2 items-center mt-auto"><Icon size={16} aria-hidden />
               {pending ? "Waiting for evidence" : words(result)}</p>

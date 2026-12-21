@@ -563,6 +563,7 @@ def preparation(box):
     text = file.value.path().read_text()
     assert "LN-R3-1111" in text and "Access remains closed" in text and "Invented studio" not in text
     assert text.count("[Marked checked]") == 5
+    assert "saved test address match the one typed" in text and "swapped address" in text
     owner.locator("#brief-ref").fill("<example>")
     with owner.expect_download() as file:
         click(owner,"Save private checklist")

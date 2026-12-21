@@ -11,6 +11,24 @@
 
 Open the new `.delivery/routing-…` directory. Each HTML file is a handover. The JSON includes the two sets of counts and SHA-256 digests of the confirmation panels. The screenshots show only the fixed message in this example. The runner refuses this image feature for pilot mode. Matching pixels say nothing about the records in a separate system. Cross-machine rendering can differ.
 
+## Test the connection offline
+
+Run `make mapping-check` on Node 24 before setting up an inbox. This runs two invented examples, one correct and one that would hide a mapping error. Both must produce the expected decision. To check a real integration, import only its trusted, synchronous, side-effect-free field mapping functions in an isolated test. Never run a live submission handler, load production settings or pass a network client. The helper calls functions in the current process. It does not isolate untrusted code.
+
+```js
+import {checkMapping} from "./worker/scripts/mapping-check.mjs"
+import {newsletter, recordForInbox} from "./worker/src/delivery/subscriber.ts"
+
+// Replace newsletter with the same local field selection the preview uses.
+// Give each form its own map. A review covers one to three forms on one list.
+const result = checkMapping([{
+  expectedList: "rehearsal", map: email => newsletter(email, "rehearsal")
+}], recordForInbox)
+if (result.state !== "sample matched") throw Error(result.findings.join(", "))
+```
+
+Each form gets two different invented addresses. A reverse-order retry must preserve each record number. The helper then changes the saved address, list and record number one at a time. The function that builds the evidence must preserve those deliberate changes, even when the original input was correct. A failure reports only the form number and reason. The exercise cannot prove that the preview uses the tested functions, that storage persisted the record or that production works. Confirm the wiring separately with the owner.
+
 ## What to reuse
 
 - [Server-only preview helpers](../../worker/src/delivery/preview.ts) validate the configured build, request and single synthetic email. They deliver a narrow test record through a private service binding. There is no fallback to an external URL.
@@ -30,16 +48,17 @@ Open the new `.delivery/routing-…` directory. Each HTML file is a handover. Th
 // Server-side excerpt inside a private, approved handler.
 // routeInTestTenant is the agency's real mapping logic with test-only outputs.
 const attempt = await syntheticSubmission(request, env, "newsletter")
-const record = await routeInTestTenant(attempt.trace)
-await saveTestRecord(env, {
-  trace: attempt.trace,
-  release: attempt.release,
+const record = await routeInTestTenant(attempt.email)
+const subscriber = {
+  email: record.finalEmail,
   id: record.logicalRecordId,
   destination: record.testListCode,
-})
+}
+const {trace, release} = attempt
+await saveTestRecord(env, recordForInbox({trace, release}, subscriber))
 ```
 
-6. Use only opaque synthetic identifiers. An existing logical record retains its ID when a notification is retried. Two genuinely different records must have different IDs even if their trace is the same. Never assign the trace as the record ID when that would hide duplication. The standalone example implements one subscriber per unique synthetic address.
+6. Import `recordForInbox` from `worker/src/delivery/subscriber.ts`. Use the final subscriber's email, never an echo of the input. Only test addresses of the form `<32 lowercase hex characters>@lazynext.invalid` are allowed. The isolated test list compares the saved alias with the original reference, stores the result and discards the extra alias. Use only opaque synthetic identifiers. An existing logical record retains its ID when a notification is retried. Two genuinely different records must have different IDs even if their trace is the same. Never assign the trace as the record ID when that would hide duplication. The standalone example implements one subscriber per unique synthetic address.
 7. Set the private `TEST_INBOX` service binding to the isolated inbox. Set `TEST_INBOX_WRITE_TOKEN` using the approved secret manager. Keep the observer's reader and eraser credentials off this service. A missing binding, unresolved write or redirect must leave confirmation unavailable. Return a fresh visible confirmation only when the intended test handler succeeds.
 8. Run the [release procedure](release.md) with a separate observer. Compare the expected list with all records in the test inbox. Reconcile every inconclusive delivery before a new action. Let a different person decide what to accept. Confirm revocation, retention and removal of all copies afterwards.
 

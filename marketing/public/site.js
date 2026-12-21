@@ -27,12 +27,21 @@ if (estimate) {
       output.textContent = 'Use a number of zero or more in each box, with up to two decimal places.';
       return;
     }
-    const [prior, after, rate, extra] = inputs.map(input => Math.round(input.valueAsNumber * 100));
+    const [prior, after, rate, extra, avoided, added] =
+      ['usual','newhours','rate','benefit','avoided','added'].map(id => Math.round(byId(id).valueAsNumber * 100));
     const time = Math.round((prior - after) * rate / 100);
-    const value = time + extra - 45000;
+    const budget = time + extra + avoided - added;
+    const value = budget - 45000;
     const summary = value === 0 ? 'The fee breaks even.' : value < 0 ?
       show(-value) + ' short of covering the fee.' : show(value) + ' left after the fee.';
-    output.textContent = 'Time difference worth ' + show(time) + '. ' + summary;
+    const ceiling = budget < 0
+      ? 'Even at no fee, the review would cost ' + show(-budget) + ' more than your alternative.'
+      : 'Break-even price for both reviews together is ' + show(budget) + '.';
+    const needed = 45000 + added - extra - avoided;
+    const required = rate > 0 && needed > 0
+      ? ' To cover $450 you would need to save at least ' + (Math.ceil(needed * 100 / rate) / 100).toFixed(2) + ' hours.'
+      : '';
+    output.textContent = 'Time difference worth ' + show(time) + '. ' + summary + ' ' + ceiling + required;
   }
   byId('reset-values').addEventListener('click', () => {
     inputs.forEach(el => { el.value = el.defaultValue; });

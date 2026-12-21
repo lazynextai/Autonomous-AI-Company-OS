@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { reconcile } from "../src/delivery/release-set.ts";
+import { recipientCheck } from "../src/delivery/recipient.ts";
 
 const timestamp = 1800000000000;
 const variants = ["same", "absent", "different", "other-list", "late", "extra"];
@@ -12,12 +13,12 @@ export function exampleSet(forms = 3) {
   const records = Array.from({ length: forms * 2 }, (_, i) => ({
     trace: (i + 1).toString(16).padStart(32, "0"),
     id: "R" + (i + 1), release, destination,
-    created: timestamp - 20000, expires: timestamp + 150000,
+    created: timestamp - 20000, expires: timestamp + 150000, mapping: "matched",
   }));
   // Independently build the bytes produced by verification.receipts.
-  const attempts = records.map(({ trace, id }) => ({
+  const attempts = records.map(({ trace, id, created, expires, mapping }) => ({
     trace, armedAt: timestamp - 30000, observedAt: timestamp - 10000,
-    digest: createHash("sha256").update(JSON.stringify([trace, [[id, destination, release]]])).digest("hex"),
+    digest: createHash("sha256").update(JSON.stringify(["pair/2", trace, [[id, destination, release, created, expires, mapping]]])).digest("hex"),
   }));
   const request = { attempts, release, destination, asOf: timestamp - 5000, validUntil: timestamp + 60000 };
   return { request, records, now: timestamp };
@@ -27,6 +28,9 @@ export function vary(row, key) {
   switch (key) {
     case "same": return [row];
     case "absent": return [];
+    case "recipient": return [{ ...row, mapping: "different" }];
+    case "unverified": return [{ ...row, mapping: "unverified" }];
+    case "inside": return [{ ...row, created: row.created + 1 }];
     case "different": return [{ ...row, id: "New-" + row.id }];
     case "other-list": return [{ ...row, destination: "other" }];
     case "late": return [{ ...row, created: timestamp - 3000 }];
@@ -40,7 +44,8 @@ export function vary(row, key) {
 function originalRows(before, after) {
   return before.length === after.length && before.every(row =>
     after.some(r => r.trace === row.trace && row.id === r.id && r.release === row.release &&
-      r.destination === row.destination && r.created === row.created));
+      r.destination === row.destination && r.created === row.created &&
+      r.expires === row.expires && r.mapping === row.mapping));
 }
 
 export async function matrix() {
@@ -86,6 +91,44 @@ export async function matrix() {
   return totals;
 }
 
+// Keep every record identifier, timestamp, trace and list correct. Only the
+// saved synthetic address changes. The control compares the actual values,
+// rather than using our classification to decide its expected outcome.
+export async function recipientMatrix() {
+  const totals = { arrangements: 0, correct: 0, switched: 0, stopped: 0,
+    stoppedByIdsOnly: 0, stoppedByDirectComparison: 0, missingEvidenceHeld: 0, timeEditsHeld: 0 };
+  for (const forms of [1, 2, 3]) {
+    const { request, records, now } = exampleSet(forms);
+    const original = records.map(r => r.trace);
+    for (const order of permutations(original)) {
+      const rows = records.map((r, i) => ({ ...r, mapping: recipientCheck(r.trace, order[i]) }));
+      const switched = original.some((v, i) => v !== order[i]);
+      const state = await reconcile(request, rows, true, now);
+      totals.arrangements++;
+      if (switched) totals.switched++;
+      else totals.correct++;
+      const asEntered = new Map(records.map(r => [r.id, r.trace]));
+      if (rows.some((r,i) => asEntered.get(r.id) !== order[i])) totals.stoppedByDirectComparison++;
+      if (rows.some((r,i) => r.id !== records[i].id || r.trace !== original[i])) totals.stoppedByIdsOnly++;
+      if (state === "recipient") totals.stopped++;
+      if (state !== (switched ? "recipient" : "aligned")) throw Error("Unexpected mapping verdict");
+    }
+    for (const [i] of records.entries()) {
+      for (const [change, outcome] of [
+        [{ mapping: "unverified" }, "unverified"],
+        [{ created: records[i].created + 1 }, "changed"],
+        [{ expires: records[i].expires - 1 }, "changed"],
+      ]) {
+        const rows = records.map((r, j) => i === j ? { ...r, ...change } : r);
+        if (await reconcile(request, rows, true, now) !== outcome) throw Error("Missing evidence or edit passed");
+        if (outcome === "changed") totals.timeEditsHeld++;
+        else totals.missingEvidenceHeld++;
+      }
+    }
+  }
+  return totals;
+}
+
 function* permutations(rest, prefix = []) {
   if (!rest.length) yield prefix;
   for (const [i, next] of rest.entries())
@@ -93,4 +136,4 @@ function* permutations(rest, prefix = []) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  console.log(JSON.stringify(await matrix(), null, 2));
+  console.log(JSON.stringify(process.argv.includes("--recipients") ? await recipientMatrix() : await matrix(), null, 2));

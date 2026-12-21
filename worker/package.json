@@ -12,9 +12,9 @@
     "@cloudflare/workers-types": "^5.20261217.1",
     "axe-core": "4.14.1",
     "esbuild": "0.28.2",
-    "miniflare": "5.20261216.0",
+    "miniflare": "5.20261217.0",
     "typescript": "^7.1.2",
-    "wrangler": "^4.176.0"
+    "wrangler": "^4.176.1"
   },
   "dependencies": {
     "@cloudflare/containers": "^0.3.7",
