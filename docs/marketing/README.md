@@ -1,5 +1,7 @@
 # Lazynext for web agencies
 
+The [signup lab](https://lazynext.com/retry) shows an invented error that a final list check misses. Use it with the [method and limits](../delivery/order-check.md). The counts describe designed examples only. Do not call them customer outcomes or savings. The founder kit has separate pricing and cost exercises. Commercial assumptions belong in private worksheets.
+
 A client reports that a signup looks successful but no record appears. The agency fixes the form on a private preview. The owner wants to know what a reviewer can safely hand back.
 
 **Current offer.** One approved copy, a separate test list, up to three email-only forms and two reviews in 30 days. A retest uses one review. The proposed price is $450 once. There is no live registration, order form or charge.

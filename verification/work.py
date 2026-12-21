@@ -124,6 +124,10 @@ def verify_work(events, entries):
                         if last_reading.get("available") else last_reading.get("previous")
                     )
                     _require(type(r["available"]) is bool)
+                    if "retryConflict" in r:
+                        _require(r["retryConflict"] is True and not r["available"])
+                    if last_reading.get("retryConflict"):
+                        _require(r.get("retryConflict") is True)
                     if policy == PILOT_RECEIPT_POLICY and r["available"]:
                         _require(r.get("mapping") in ("matched", "different", "unverified"))
                         _require(r["mapping"] == "unverified" or r["matches"] + r["other"] > 0)
@@ -180,6 +184,7 @@ def work_record(entries, *, pinned: bool):
             and not p["receipt"]["other"]
             and not p["receipt"].get("conflict")
             and not p["receipt"].get("reused")
+            and not p["receipt"].get("retryConflict")
             and (spec["mode"] != "pilot" or p["receipt"].get("mapping") == "matched")
         )
         for p in run.get("probes", [])

@@ -1,7 +1,7 @@
 'use strict';
 // These are static, redacted fixture outcomes. The public page never submits a form.
 const byId = (id) => document.getElementById(id);
-const toggle = document.querySelector('.switch');
+const toggle = byId("decision") && document.querySelector('.switch');
 if (toggle) {
   const buttons = [...toggle.querySelectorAll('button')];
   for (const button of buttons) button.addEventListener('click', () => {

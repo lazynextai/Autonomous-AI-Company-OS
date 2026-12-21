@@ -269,6 +269,24 @@ try {
     await records.prepare("UPDATE test_records SET destination=? WHERE trace=?")
       .bind(saved.destination, lost).run();
     await handover();
+    // No row edits, service mocks or changes to the signed-off version.
+    // A failed retry alone must withdraw the existing three-form download.
+    const retry = { id: saved.event_id, trace: lost, savedAlias: lost,
+      release: saved.release, destination: saved.destination };
+    assert.equal(await w.retryRecord(retry), 200);
+    await handover();
+    assert.equal(await w.retryRecord({ ...retry, release: "conflicting-release" }), 409);
+    await handover(409);
+    const disputed = await api(path);
+    assert.equal(disputed.proof.setCheck.state, "retry_conflict");
+    assert.equal(disputed.blocked, true);
+    assert.ok(!JSON.stringify(disputed).includes(lost));
+    assert.equal((await api(path, undefined, customer)).handover, null);
+    assert.deepEqual(await records.prepare("SELECT * FROM test_records WHERE trace=?").bind(lost).first(), saved);
+    // Remove only the injected condition in this disposable fixture so the
+    // separate withdrawal below must work on its own.
+    await records.prepare("DELETE FROM test_retry_conflicts WHERE trace=?").bind(lost).run();
+    await handover();
     await histories[2].send("operator", "revoke", { reference: "withdrew-third-form" });
     await handover(409);
     assert.equal((await api(path, undefined, customer)).handover, null);

@@ -37,6 +37,7 @@ const sitemap = readFileSync(join(HERE, "..", "public", "sitemap.xml"), "utf8");
 const PAGES = [
   "/",
   "/replay",
+  "/retry",
   "/handover",
   "/sample",
   "/pilot",

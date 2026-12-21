@@ -44,27 +44,33 @@ class Site:
     # Additional independent form identities for the three-journey walkthrough.
     preview_forms: dict[str, tuple[str, str]] = field(default_factory=dict)
 
-    def add(self, trace: str, destination="qa-list", release=None) -> None:
+    def add(self, trace: str, destination="qa-list", release=None, *, saved_address=None) -> None:
         row = {
             "id": secrets.token_hex(12), "destination": destination, "release": release or self.release,
         }
         if self.destination_url:
+            # In this disposable form the entered test address is also
+            # the subscriber. Keep the chosen value distinct from the trace.
+            address = saved_address if saved_address is not None else trace + "@lazynext.invalid"
+            alias = re.fullmatch(r"([0-9a-f]{32})@lazynext\.invalid", address)
+            if not alias:
+                raise Stopped("An invented subscriber address is required.")
             result = request(self.destination_url, "fixture", "/records", key=self.writer_key,
-                             data=json.dumps({"trace": trace, **row}).encode())
+                             data=json.dumps({"trace": trace, "savedAlias": alias[1], **row}).encode())
             if result.status != 200 or result.json().get("saved") is not True:
                 raise Stopped("Test destination rejected this record.")
         with self.snapshot_lock:
             self.records.setdefault(trace, []).append(row)
 
-    def receive(self, trace: str, case: str | None = None) -> None:
+    def receive(self, trace: str, case: str | None = None, *, subscriber=None) -> None:
         self.observed_requests += 1
         chosen=case or self.scenario
         if chosen in {"silent_drop", "delayed"}:
             return
         self.add(trace, destination="other-list" if chosen == "misroute" else "qa-list",
-                 release="prior-release" if chosen == "stale" else self.release)
+                 release="prior-release" if chosen == "stale" else self.release, saved_address=subscriber)
         if chosen == "duplicate":
-            self.add(trace)
+            self.add(trace, saved_address=subscriber)
         if chosen == "retry_notification":
             with self.snapshot_lock:
                 self.records[trace].append(self.records[trace][-1].copy())
@@ -264,7 +270,7 @@ class Handler(BaseHTTPRequestHandler):
         if not match:
             return self.answer(400, "")
         try:
-            site.receive(match[1],case)
+            site.receive(match[1], case, subscriber=fields[0][1])
         except Stopped:
             return self.answer(503, "")
         return self.answer(200, page_html(case, after=True))

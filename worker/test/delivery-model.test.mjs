@@ -77,6 +77,16 @@ test("old evidence cannot qualify and pilot sign-off requires a separate visual 
   const signed = transition(ticket, company, "accept", { ...decision, visualReview: true }, start + 9500);
   assert.equal(signed.review.visualReview, true);
   assert.equal(effective({ ...signed, run: { ...signed.run, receiptPolicy: "pair/1" } }, start + 9600), "unknown");
+  const disputed = { ...receipt, probes: receipt.probes.map((p,i) => i ? p :
+    { ...pairs[0], available: false, matches: 0, other: 0, digest: null, retryConflict: true }) };
+  const withdrawn = transition(signed, company, "receipts", disputed, start + 9600);
+  assert.equal(withdrawn.status, "reopened");
+  assert.equal(withdrawn.reason, "retry_conflict");
+  assert.ok(needsReconciliation(withdrawn.run));
+  assert.throws(() => transition(signed, company, "receipts", {
+    ...receipt, probes: receipt.probes.map(p => ({ ...p, retryConflict: true }))
+  }, start + 9600), /disputed/);
+  assert.throws(() => transition(withdrawn, company, "receipts", receipt, start + 9700));
   const switched = transition(signed, company, "receipts", {
     ...receipt, probes: receipt.probes.map((p, i) => i ? p : {...p, mapping: "different", digest: "c".repeat(64)})
   }, start + 9600);

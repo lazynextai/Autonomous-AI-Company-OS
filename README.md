@@ -2,13 +2,19 @@
 
 Lazynext helps web agencies check repaired signup forms on private previews. A team records a request and its fix, checks both the screen and the destination, then asks a separate reviewer to approve that version before handover.
 
-[Try the address mix-up](https://lazynext.com/handover#address-check) · [Try the six-record puzzle](https://lazynext.com/handover) · [Try eight examples](https://lazynext.com/replay) · [Read a handover](https://lazynext.com/sample) · [Prepare a review](https://lazynext.com/pilot) · [Owner workspace](https://dashboard.lazynext.com/workspace)
+[Find a retry that breaks the repair](https://lazynext.com/retry) · [Try the address mix-up](https://lazynext.com/handover#address-check) · [Try the six-record puzzle](https://lazynext.com/handover) · [Try eight examples](https://lazynext.com/replay) · [Read a handover](https://lazynext.com/sample) · [Prepare a review](https://lazynext.com/pilot) · [Owner workspace](https://dashboard.lazynext.com/workspace)
 
 An approved preview uses a keyboard at two widths. Both attempts must have distinct records in the intended test list during the same observation round. For a supervised agency review, the test address saved by the form must also match the address typed. Uncertainty holds the decision. New contradictory evidence reopens the review. A human still decides whether to accept the work. [Evidence rules and compatibility](docs/delivery/paired-observations.md)
 
 The proposed agency trial costs $450 for two reviews in 30 days. A retest uses one review. Registration, the public waiting list and live payment are closed. No agency or customer information belongs in the examples.
 
 For a separately authorized agency release, the [whole review](docs/delivery/release-set.md) checks two, four or six original records together before relying on approval. The private workspace can compare a saved handover with the current authorized copy without uploading the file. The [owner's study](docs/delivery/field-guide.md) measures whether this saves time against ordinary tests, survives removing one agency and pays for the work.
+
+## Keep the smallest example of a failure
+
+[The signup lab](docs/delivery/order-check.md) finds and replays a short sequence of invented signups. A fix can make a known failure disappear and create another. Check both directions. Save the order for a developer to run offline. The private test list also flags rejected attempts that reuse a record number for a different signup, version or list.
+
+Use `make order-check` with Node 24 to check the sample mapping on all 15,840 serial orders for three forms and at most one retry. `make order-study` compares the designed faults, including a partial repair. `make order-audit` exercises the local storage path on the same orders for a faulty and a repaired selector. Each test starts with invented records. See [scope and limits](docs/delivery/order-check.md).
 
 ## Prepare for a first agency
 

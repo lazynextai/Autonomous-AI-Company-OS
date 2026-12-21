@@ -104,7 +104,7 @@ export interface PageCheck {
 type EarlierReading = { matches: number; other: number; digest: string };
 export interface Receipt {
   available: boolean; matches: number; other: number; digest: string | null;
-  conflict?: true; reused?: true;
+  conflict?: true; reused?: true; retryConflict?: true;
   mapping?: RecipientCheck;
   // Only for detecting a replacement across a gap. Never count an earlier
   // reading as a result of the current observation.
@@ -192,6 +192,7 @@ export function compatible(spec: Scope, scope: Scope) {
 }
 
 export function verdict(p: Probe, release: string, requireAddress = false): string {
+  if (p.receipt?.retryConflict) return "retry_conflict";
   if (p.receipt?.reused) return "record_reused";
   if (p.receipt?.mapping === "different") return "recipient_mismatch";
   if (p.receipt?.conflict) return "receipt_changed";
@@ -243,7 +244,7 @@ export function needsReconciliation(run?: Run): boolean {
   if (!run?.startedAt || run.resolvedBy) return false;
   return run.probes.some(p => !p.browser || !p.receipt?.available ||
     p.browser.signal === "outside_scope" || p.browser.signal === "unavailable" ||
-    p.receipt.conflict || p.receipt.reused || p.receipt.matches > 1 || p.receipt.other > 0 ||
+    p.receipt.conflict || p.receipt.reused || p.receipt.retryConflict || p.receipt.matches > 1 || p.receipt.other > 0 ||
     (run.readiness && p.armedAt && p.receipt.mapping !== "matched") ||
     (p.armedAt && (p.receipt.matches !== 1 || p.browser.signal !== "confirmed")) ||
     (!p.armedAt && p.receipt.matches > 0));
@@ -331,11 +332,15 @@ function receiverResult(t: Ticket, run: Run, data: Payload, now: number) {
   const previouslyVerified = t.status === "verified" || t.status === "accepted";
   const before = JSON.stringify(run.probes);
   rowsFor(run, data, (probe, row) => {
-    only(row, "width", "trace", "available", "matches", "other", "digest", "reused", "mapping");
+    only(row, "width", "trace", "available", "matches", "other", "digest", "reused", "mapping", "retryConflict");
     requireThat(typeof row.available === "boolean", "Receipt availability required.");
     const matches = integer(row.matches, 0, 10000, "Matching events");
     const other = integer(row.other, 0, 10000, "Unexpected events");
     requireThat(row.available || (matches === 0 && other === 0), "Unavailable observations cannot assert counts.");
+    requireThat(row.retryConflict === undefined || (row.retryConflict === true && !row.available),
+      "A disputed retry cannot assert a successful reading.");
+    requireThat(!probe.receipt?.retryConflict || row.retryConflict === true,
+      "This test has a conflicting retry. A new test needs fresh approval.", 409);
     requireThat(row.reused === undefined || (row.reused === true && row.available && matches + other > 0),
       "A shared record needs evidence at both widths.");
     const mapping = pilot && row.available
@@ -352,7 +357,9 @@ function receiverResult(t: Ticket, run: Run, data: Payload, now: number) {
     const prior = old?.available && old.digest
       ? { matches: old.matches, other: old.other, digest: old.digest } : old?.previous;
     if (!row.available) {
-      probe.receipt = { available: false, matches: 0, other: 0, digest: null, ...(prior ? { previous: prior } : {}) };
+      probe.receipt = { available: false, matches: 0, other: 0, digest: null,
+        ...(row.retryConflict ? { retryConflict: true as const } : {}),
+        ...(prior ? { previous: prior } : {}) };
       return;
     }
     const conflict = prior && (matches < prior.matches || other < prior.other ||

@@ -120,6 +120,7 @@ def options(review: dict):
             or p["receipt"]["available"] is not True
             or p["receipt"].get("conflict")
             or p["receipt"].get("reused")
+            or p["receipt"].get("retryConflict")
             or (review["scope"]["mode"] == "pilot" and p["receipt"].get("mapping") != "matched")
             or p["receipt"]["matches"] != 1
             or p["receipt"]["other"] != 0

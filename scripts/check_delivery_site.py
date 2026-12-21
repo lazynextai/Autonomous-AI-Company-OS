@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -16,7 +17,7 @@ ORIGIN = "https://lazynext.com"
 CSP = next(line.split(": ",1)[1] for line in (PUBLIC / "_headers").read_text().splitlines()
            if "Content-Security-Policy:" in line)
 ARTICLE = "blog/three-times-our-own-metrics-lied-to-us/"
-PAGES = ("", "replay", "handover", "sample", "pilot", "pricing", "docs", "benchmark", "legal", "privacy", "terms", "accessibility", ARTICLE)
+PAGES = ("", "retry", "replay", "handover", "sample", "pilot", "pricing", "docs", "benchmark", "legal", "privacy", "terms", "accessibility", ARTICLE)
 
 
 def partial_outage(targets: list[str]):
@@ -163,7 +164,7 @@ def check(images: Path | None = None):
                 )
                 if small:
                     failures.append((width, path, "small targets", small))
-                if images and width in [390,1440] and path in ["","sample","replay","handover","pilot","benchmark"]:
+                if images and width in [390,1440] and path in ["","retry","sample","replay","handover","pilot","benchmark"]:
                     page.screenshot(path=images / f"{path or 'home'}-{width}.png", full_page=True)
                     if path == "":
                         page.screenshot(path=images / f"headline-{width}.png")
@@ -199,6 +200,51 @@ def check(images: Path | None = None):
                         assert "different test list" in detail.inner_text()
                         if images and width in [390,1440]:
                             page.locator(".routing").screenshot(path=images / f"receipt-{width}.png")
+                elif path == "retry":
+                    lab = page.locator("#retry-lab")
+                    assert lab.is_visible()
+                    assert lab.locator("#retry-final").inner_text() == "Looks right"
+                    assert lab.locator("#retry-verdict").inner_text() == "Hold for review"
+                    assert lab.locator("#retry-count").inner_text() == "8"
+                    assert lab.locator("#retry-missed").inner_text() == "2"
+                    lab.locator("#retry-partial").focus()
+                    page.keyboard.press("Enter")
+                    assert "2 orders fixed, 4 newly broken" in lab.locator("#retry-delta").inner_text()
+                    assert lab.locator("#retry-verdict").inner_text() == "This order matches"
+                    lab.locator("#retry-show").click()
+                    assert "Extra row" in lab.locator("#retry-events").inner_text()
+                    assert lab.locator("#retry-verdict").inner_text() == "Hold for review"
+                    lab.locator("#retry-after").focus()
+                    page.keyboard.press("Space")
+                    assert lab.locator("#retry-verdict").inner_text() == "Matches"
+                    assert lab.locator("#retry-missed").inner_text() == "0"
+                    for fault, symptom in (("double","Extra row"), ("shifted","New number"),
+                                           ("incomplete","No reading"), ("address","Wrong address"),
+                                           ("reversed","Missing row"), ("list","Wrong list")):
+                        lab.locator("#retry-kind").select_option(fault)
+                        assert symptom in lab.locator("#retry-events").inner_text()
+                        assert lab.locator("#retry-before").get_attribute("aria-pressed") == "true"
+                    lab.locator("#retry-forms").select_option("3")
+                    page.locator("#retry-lab[data-ready=true]").wait_for(timeout=20000)
+                    assert lab.locator("#retry-count").inner_text() == "15,840"
+                    assert lab.locator("#retry-missed").inner_text() == "10,800"
+                    lab.locator("summary").click()
+                    for letter in "FACEBDE":
+                        lab.locator('#retry-letters button[value="' + letter + '"]').click()
+                    assert lab.locator("#retry-events li").count() == 7
+                    assert lab.locator("#retry-letters button:enabled").count() == 0
+                    assert lab.locator("#retry-verdict").inner_text() == "Hold for review"
+                    assert not page.evaluate("document.documentElement.scrollWidth>window.innerWidth+1")
+                    with page.expect_download() as download:
+                        lab.locator("#retry-save").click()
+                    assert json.loads(download.value.path().read_bytes()) == {
+                        "format":"lazynext-order/1", "forms":3, "steps":"FACEBDE",
+                    }
+                    download.value.delete()
+                    lab.locator("#retry-undo").click()
+                    assert lab.locator("#retry-verdict").inner_text() == "Matches"
+                    lab.locator("#retry-reset").click()
+                    assert lab.locator("#retry-events li").count() == 3
                 elif path == "docs":
                     panels = page.locator("#connectors details")
                     assert panels.count() == 2

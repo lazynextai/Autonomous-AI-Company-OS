@@ -28,7 +28,7 @@ export type StoredRecord = {
 };
 export const releaseOutcomes = [
   "aligned", "unavailable", "incomplete", "missing", "duplicate", "shared", "misrouted", "changed", "timing",
-  "recipient", "unverified",
+  "recipient", "unverified", "retry_conflict",
 ] as const;
 export type Outcome = (typeof releaseOutcomes)[number];
 export type SetCheck = { state: Outcome; attempts: number };
@@ -91,4 +91,15 @@ export async function reconcile(
     if (p.digest !== await singleReceipt(matches.get(p.trace)!)) return "changed";
   }
   return "aligned";
+}
+
+/** A rejected attempt can leave every physical field unchanged. The warning
+ * and records must come from the same list reading. */
+export function reviewSnapshot(
+  request: ReleaseRequest,
+  reading: { records: StoredRecord[]; conflicts: Set<string>; complete: boolean },
+  at: number,
+): Promise<Outcome> {
+  if (reading.conflicts.size) return Promise.resolve("retry_conflict");
+  return reconcile(request, reading.records, reading.complete, at);
 }

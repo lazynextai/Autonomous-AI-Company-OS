@@ -1,0 +1,84 @@
+<div class="retry-intro">
+  <p class="eyebrow"><span class="dot"></span> Signup lab · Invented examples</p>
+  <h1>Two signups look right.<br><em>What did the retry do?</em></h1>
+  <p class="lead">A signs up, B signs up, then A tries again. The last attempt points to another list. It gets refused. The two saved rows still look perfect.</p>
+</div>
+<noscript><p class="offer">The right decision is to hold the handover and check why the retry changed. Turn on JavaScript to run examples on this device.</p></noscript>
+<section id="retry-lab" aria-labelledby="try-title" hidden>
+  <div class="retry-controls">
+    <h2 id="try-title">Try a repair</h2>
+    <label>Example<select id="retry-kind">
+      <option value="list">Retry tries another list</option>
+      <option value="address">Retry borrows the last address</option>
+      <option value="double">Double tap makes a duplicate</option>
+      <option value="shifted">Retry gives a signup a new number</option>
+      <option value="incomplete">The list stops answering</option>
+      <option value="reversed">Desktop before phone drops a signup</option>
+    </select></label>
+    <label>Scope<select id="retry-forms">
+      <option value="1">1 form</option><option value="2">2 forms</option><option value="3">3 forms</option>
+    </select></label>
+  </div>
+  <div class="retry-board">
+    <div class="retry-track">
+      <div class="retry-head"><span class="tag" id="retry-heading">Shortest example</span>
+        <div class="switch" role="group" aria-label="Compare versions">
+          <button id="retry-before" aria-pressed="true">Before fix</button>
+          <button id="retry-partial" aria-pressed="false">Partial fix</button>
+          <button id="retry-after" aria-pressed="false">After fix</button>
+        </div>
+      </div>
+      <ol id="retry-events" aria-label="Signup order"></ol>
+      <div class="retry-result" aria-live="polite" aria-atomic="true">
+        <div><span>List at the end</span><strong id="retry-final"></strong></div>
+        <div><span>Every attempt</span><strong id="retry-verdict"></strong></div>
+        <p id="retry-why"></p>
+      </div>
+    </div>
+    <div class="retry-data">
+      <h3>Same forms, different orders</h3>
+      <p id="retry-scope"></p>
+      <div id="retry-metrics" role="status" aria-atomic="true">
+        <div><strong id="retry-count"></strong><span>orders checked</span></div>
+        <div><strong id="retry-held"></strong><span>need review</span></div>
+        <div><strong id="retry-missed"></strong><span>need review even though the final list looks right</span></div>
+      </div>
+      <p id="retry-note"></p>
+      <div id="retry-regression" hidden>
+        <p id="retry-delta" role="status"></p>
+        <button id="retry-show">Show a new failure</button>
+      </div>
+    </div>
+  </div>
+  <details id="retry-build">
+    <summary>Make your own test order</summary>
+    <p>Pick a letter to start a new example. Choose it again to retry that signup. Each form has a phone width and a computer width. You get one retry in total.</p>
+    <div class="retry-edit">
+      <div id="retry-letters" role="group" aria-label="Add a signup"></div>
+      <div class="retry-tools"><button id="retry-undo">Undo</button><button id="retry-reset">Use shortest example</button></div>
+    </div>
+    <p id="retry-chosen" role="status"></p>
+  </details>
+  <div class="retry-save">
+    <button class="button" id="retry-save">Save this order <span aria-hidden="true">↓</span></button>
+    <p>The file holds only the letters, form count and file version. Your developer can <a href="#use-order">run it again</a> after a change.</p>
+  </div>
+</section>
+<section class="section split" aria-labelledby="repair-decision">
+  <h2 id="repair-decision">When to hold a handover</h2>
+  <div><p>A repeat should keep the original address, list, version and record number. A different attempt can leave no extra row to count. Check both what the form tried to save and what the list kept.</p>
+  <p>Lazynext’s test list remembers a conflict when another attempt reuses a number for a different signup, list or version. The warning holds the handover even if a later try looks right. The reviewer needs a fresh check.</p>
+  <p>These examples run on this device. No site is tested, no signup is sent and no work is approved.</p>
+  <div class="actions"><a class="more" href="/handover">Try the handover</a><a class="more" href="/benchmark#retry-evidence">Check the results</a></div></div>
+</section>
+<div class="reading" id="use-order">
+  <section>
+    <h2>Use an order after a repair</h2>
+    <p>Try the partial fix in the first example. It handles the wrong list but saves two rows if someone taps twice. The original example now works. A different order reveals the new error.</p>
+    <p>A saved order gives a developer a small test to keep with the fix. For example, <code>ABA</code> means the first phone signup, the first computer signup, then the same phone signup again.</p>
+    <p>From <a href="https://github.com/lazynextai/Autonomous-AI-Company-OS/blob/main/docs/delivery/order-check.md">the local test guide</a>, run <code>node worker/scripts/order-check.mjs order.json</code> with the saved file. This runs a sample on your device. A developer can connect a separate offline copy of their saving code. Never connect a real list.</p>
+    <h3>What the numbers mean</h3>
+    <p>The lab tries every order of two invented signups per form. It also repeats one signup in every possible position. It checks after each step and repeats the shortest failing example on a fresh list. A shorter example can stop before all forms appear.</p>
+    <p>These are fixed examples. They cannot predict how often a real form will fail. They leave out overlapping requests, long delays, multiple retries, browser behaviour and email delivery. A test that already checks every attempt could catch the same problems.</p>
+  </section>
+</div>

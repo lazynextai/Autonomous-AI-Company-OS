@@ -17,7 +17,7 @@ try {
     // Only the test parent can select a negative control. No request,
     // deployed Worker or real destination can enable this branch.
     const challenge = sink?.challenge;
-    if (challenge && (!sink.reference || !["matched", "different", "legacy"].includes(challenge)))
+    if (challenge && (!sink.reference || !["matched", "different", "legacy", "retry"].includes(challenge)))
       throw Error("Unsupported local challenge");
     if (sink?.reference) {
       if (!["qa-list", "other-list"].includes(sink.reference) || origin !== null)
@@ -27,6 +27,12 @@ try {
           if (req.url !== "https://inbox.invalid/records" || req.method !== "POST")
             throw Error("Unexpected local destination");
           const wire = await req.json();
+          if (challenge === "retry") {
+            const first = await destination.request("writer", "records", wire);
+            const repeat = await destination.request("writer", "records", { ...wire, destination: "wrong-list" });
+            if (first.status !== 200 || repeat.status !== 409) throw Error("Unexpected test result");
+            return first;
+          }
           if (challenge === "legacy") delete wire.savedAlias;
           else wire.savedAlias = (wire.trace.startsWith("f") ? "a" : "f") + wire.trace.slice(1);
           return destination.request("writer", "records", wire);

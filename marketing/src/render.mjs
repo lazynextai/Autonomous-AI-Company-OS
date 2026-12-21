@@ -121,6 +121,7 @@ function connectorRows() {
 }
 
 const pages = {
+  retry: ['Find a signup error that a final count misses', 'Try a failed retry, replay the repair and save the shortest test order on your device. Choose up to three invented forms.'],
   handover: ['Can you trust six signup records?', 'Compare the address entered with the one saved. Spot a mix-up and try seven handover decisions with invented signups.'],
   replay: ['Try a signup repair', 'See how two test signups can produce an unsafe handover. Compare eight invented outcomes, from a missing record to a late duplicate. No account needed.'],
   index: ['Form release checks for web agencies', 'See how a repaired form can save the wrong address in the right test list. Try an invented review. Customer access is closed.'],
@@ -183,7 +184,7 @@ export function render(name) {
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
 <link rel="stylesheet" href="/site.css">
-${name === 'handover' ? '<link rel="stylesheet" href="/handover.css">\n<script type="module" src="/handover.js"></script>' : ''}
+${name === 'retry' ? '<link rel="stylesheet" href="/retry.css">\n<script type="module" src="/retry.js"></script>\n' : ''}${name === 'handover' ? '<link rel="stylesheet" href="/handover.css">\n<script type="module" src="/handover.js"></script>' : ''}
 <script defer src="/site.js"></script>${name === 'replay' ? '\n<script type="module" src="/replay.js"></script>' : ''}${name === 'pilot' ? '\n<script type="module" src="/planner.js"></script>' : ''}
 ${name === 'index' ? '<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Lazynext","url":"https://lazynext.com/","logo":"https://lazynext.com/favicon.png"},{"@type":"WebSite","name":"Lazynext","url":"https://lazynext.com/","publisher":{"@type":"Organization","name":"Lazynext"}}]}</script>' : ''}
 </head>

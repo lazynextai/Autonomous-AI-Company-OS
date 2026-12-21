@@ -33,6 +33,7 @@ const steps: Record<string, [string, string]> = {
   misrouted: ["Wrong destination", "Compare the form mapping to the approved test list. Reconcile both destinations."],
   missing_receipt: ["No matching record", "Check the submission handler and queue after the agreed wait. A success message alone is insufficient."],
   recipient_mismatch: ["Wrong test address", "The list received a different test address. Check the final field mapping before requesting a new release."],
+  retry_conflict: ["Conflicting retry", "A record number was reused for a different signup, list or version. Hold handover and compare the original request with the retry. Do not send again."],
   receipt_changed: ["Record details changed", "Ask the inbox owner to compare identity, time and recipient evidence. Do not submit again."],
   duplicate: ["Duplicate records", "Compare event identifiers and make processing idempotent before another test."],
   review_declined: ["Reviewer declined", "Resolve the reviewer’s concerns in a draft and request a new review."],

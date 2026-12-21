@@ -99,3 +99,16 @@ def test_unknown_and_wrong_are_useful_even_when_counts_match(monkeypatch):
         row["events"][0]["mapping"] = state
     rows, _ = collect(monkeypatch, packet)
     assert [(r["matches"], r["mapping"]) for r in rows] == [(1, "different"), (1, "unverified")]
+
+
+def test_practice_alias_comes_from_the_selected_test_subscriber():
+    from verification.fixtures import fixture
+
+    with fixture(stored=True) as f:
+        f.site.receive(TRACES[0], subscriber=TRACES[1] + "@lazynext.invalid")
+        f.site.receive(TRACES[1], subscriber=TRACES[1] + "@lazynext.invalid")
+        rows = receipts.read_pair(f.inbox, "fixture", f.site.sink_key, TRACES)
+        assert rows[0] == {"trace": TRACES[0], "complete": False, "events": []}
+        assert rows[1]["complete"] and len(rows[1]["events"]) == 1
+        with pytest.raises(Stopped):
+            f.site.receive(TRACES[0], subscriber="not-a-test")

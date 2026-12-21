@@ -29,6 +29,8 @@ if (result.state !== "sample matched") throw Error(result.findings.join(", "))
 
 Each form gets two different invented addresses. A reverse-order retry must preserve each record number. The helper then changes the saved address, list and record number one at a time. The function that builds the evidence must preserve those deliberate changes, even when the original input was correct. A failure reports only the form number and reason. The exercise cannot prove that the preview uses the tested functions, that storage persisted the record or that production works. Confirm the wiring separately with the owner.
 
+Run [the signup order lab](order-check.md) on a local copy of the mapping to exercise retries in different orders. Use the disposable test list with all four [inbox migrations](closeout.md). A rejected write may leave the final count unchanged. Hold it for review even after another attempt succeeds.
+
 ## What to reuse
 
 - [Server-only preview helpers](../../worker/src/delivery/preview.ts) validate the configured build, request and single synthetic email. They deliver a narrow test record through a private service binding. There is no fallback to an external URL.

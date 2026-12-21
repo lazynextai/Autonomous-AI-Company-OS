@@ -53,6 +53,46 @@ def check(root, images=None):
                     continue
                 page.goto(path.as_uri())
                 assert page.locator("h1").count() == 1
+                if name == "Price.html":
+                    def output(key):
+                        return page.locator("#out-" + key).inner_text()
+
+                    assert output("buyerLeft") == "-$270.00"
+                    assert output("minutes") == "78 min"
+                    assert output("range") == "No overlap"
+                    assert output("grossMargin") == "65.89%"
+                    page.locator("[data-preset=faster]").click()
+                    assert output("range") == "$375.00 to $480.00"
+                    assert output("monthly") == "$1,465.00"
+                    page.locator("#effort").fill("0")
+                    assert page.locator("#problem").is_visible()
+                    assert not page.locator("#answers").is_visible()
+                    page.locator("[data-preset=quiet]").click()
+                    assert output("grossMargin") == "No sales base"
+                    assert output("monthly") == "-$1,500.00"
+                    page.locator("[data-preset=difficult]").click()
+                    assert output("range") == "No overlap"
+                    page.locator("[data-preset=sample]").click()
+                    assert output("breakeven") == "7"
+                if name == "Retry.html":
+                    assert page.locator("#retry-missed").inner_text() == "2"
+                    page.locator("#retry-forms").select_option("3")
+                    page.locator("#retry-lab[data-ready=true]").wait_for(timeout=20000)
+                    assert page.locator("#retry-missed").inner_text() == "10,800"
+                    page.locator("#retry-partial").click()
+                    page.locator("#retry-lab[data-ready=true]").wait_for(timeout=20000)
+                    assert "4,320" in page.locator("#retry-delta").inner_text()
+                    page.locator("#retry-show").click()
+                    assert "Extra row" in page.locator("#retry-events").inner_text()
+                    page.locator("#retry-after").click()
+                    page.locator("#retry-lab[data-ready=true]").wait_for(timeout=20000)
+                    assert page.locator("#retry-held").inner_text() == "0"
+                    with page.expect_download() as download:
+                        page.locator("#retry-save").click()
+                    assert json.loads(download.value.path().read_bytes()) == {
+                        "format": "lazynext-order/1", "forms": 3, "steps": "AABCDEF",
+                    }
+                    download.value.delete()
                 if name == "Handover.html":
                     assert page.locator("[data-case]:visible").count() == 1
                     assert "2 wrong" in page.locator("#swap-answer").inner_text()
@@ -126,6 +166,8 @@ def check(root, images=None):
                 if images and name in {
                     "Start.html",
                     "Owner-practice.html",
+                    "Price.html",
+                    "Retry.html",
                     "Checks.html",
                     "Safety.html",
                     "Alternatives.html",
