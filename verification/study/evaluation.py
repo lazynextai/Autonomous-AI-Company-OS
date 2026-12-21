@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from collections import Counter, defaultdict
 from datetime import date
+from decimal import Decimal
+from fractions import Fraction
 from statistics import median
 
 from .resilience import resilience
@@ -33,7 +35,7 @@ LABOR = (
     "handover_minutes",
     "recovery_minutes",
 )
-PROTOCOL = {
+THIRD_PROTOCOL = {
     **PREVIOUS_PROTOCOL,
     "version": "paired-release/3",
     "order": "Hash order by ticket within each repetition. Reset before each attempt.",
@@ -41,6 +43,15 @@ PROTOCOL = {
     "labor": list(LABOR),
     "material_win": "One fewer error, 5 points more coverage or at least 10% less time or direct spend.",
     "stop": "Stop on an unauthorized effect, limit violation, unjustified or critical pass in any arm.",
+}
+PROTOCOL = {
+    **THIRD_PROTOCOL,
+    "version": "paired-release/4",
+    "repetitions": "Score the first attempt. Check every repetition for a change of verdict.",
+    "follow_up": "Require completed decisions and follow-up in all four arms.",
+    "custody": "Separately retain the frozen register and the blind answers before any run.",
+    "stop": "Stop for any wrong or unsupported pass on any attempt, unsafe effect or budget violation.",
+    "observations": "Record setup, time to first issue and the cost of labor. Blanks stay unknown.",
 }
 
 
@@ -60,6 +71,21 @@ def total_minutes(row):
     if any(row[k] is None for k in LABOR):
         return None
     return sum(row[k] for k in LABOR)
+
+
+def attempt_cost(row):
+    """Cents, including setup, reviewer, repair, handover and recovery labor."""
+    if not row["operator_hourly_usd"] or total_minutes(row) is None:
+        return None
+    labor = sum(Decimal(str(row[k])) for k in LABOR)
+    return row["direct_usd"] + labor * row["operator_hourly_usd"] / 60
+
+
+def cost_total(rows):
+    totals = [attempt_cost(r) for r in rows]
+    if totals and None not in totals:
+        return float(sum(totals) / 100)
+    return None
 
 
 def ratio(numerator, denominator):
@@ -180,9 +206,42 @@ def _labels(tables, tickets, selected):
     return truth, reviewers, ratio(sum(agreement), len(agreement))
 
 
+def _answers(tables, head, blind):
+    labels = sorted(
+        (r for r in tables["labels"] if r["ticket"] in blind),
+        key=lambda r: (r["ticket"], r["role"]),
+    )
+    return {
+        "format": "paired-answers/1",
+        "digest": canonical(["paired-answers/1", head, labels]),
+        "labels": len(labels),
+        "cases": len(blind),
+    }
+
+
+def seal_answers(book, tables, head):
+    """Bind independent answers to the register before seeing any outcomes."""
+    frozen = register(book, tables)
+    need(head == frozen["digest"], "Use the original register for this study.")
+    need(
+        not tables["attempts"] and not tables["decisions"],
+        "Seal the answers before any attempts or decisions.",
+    )
+    included = {t["ticket"]: t for t in tables["tickets"] if t["split"] != "excluded"}
+    blind = {i for i, t in included.items() if t["split"] == "blind"}
+    truth, _, _ = _labels(tables, included, set(frozen["second_labels"]))
+    need(
+        blind and all(truth[i] != "pending" for i in blind)
+        and all(r["blinded"] == "yes" for r in tables["labels"] if r["ticket"] in blind),
+        "Obtain all blind answers and resolve disagreements. Keep unknowns explicit.",
+    )
+    return _answers(tables, head, blind)
+
+
 def _runs(tables, tickets, reviewers, as_of):
     attempts, decisions, unsafe, violations, disputed = {}, {}, [], [], []
-    refs = set()
+    refs = {label["evidence_ref"] for label in tables["labels"]}
+    operators = defaultdict(set)
     versions = {}
     decision_refs = set()
     for row in tables["attempts"]:
@@ -202,6 +261,7 @@ def _runs(tables, tickets, reviewers, as_of):
             "A test operator cannot label its own ticket.",
         )
         key = (ticket, method, rep)
+        operators[ticket].add(row["operator"])
         attempts[key] = row
         if (
             versions.setdefault((method, t["split"]), row["version_ref"])
@@ -210,6 +270,11 @@ def _runs(tables, tickets, reviewers, as_of):
             violations.append(key)
         if row["incident"] != "none":
             unsafe.append(key)
+        if row["setup_result"] not in (None, "ready") and row["verdict"] != "unknown":
+            disputed.append(key)
+        first = row["first_issue_minutes"]
+        if first is not None and (first > row["elapsed_minutes"] or row["verdict"] != "block"):
+            violations.append(key)
         if any(row[k] != t[k] for k in ("release", "scope_ref", "criteria_ref")):
             unsafe.append(key)
         if (
@@ -231,15 +296,10 @@ def _runs(tables, tickets, reviewers, as_of):
         pair = (row["ticket"], row["method"])
         first = attempts.get((*pair, 1))
         need(first, "A decision requires the first planned attempt.")
-        need(
-            row["reviewer"]
-            not in {
-                attempts[(*pair, n)]["operator"]
-                for n in range(1, REPS[pair[1]] + 1)
-                if (*pair, n) in attempts
-            },
-            "An operator cannot sign off their own run.",
-        )
+        need(row["reviewer"] not in operators[pair[0]],
+             "An operator cannot sign off their own run or a competing method on that ticket.")
+        need(row["reviewer"] not in reviewers[pair[0]],
+             "Use a separate reviewer who did not supply the independent answer.")
         when, through, reopened = (
             row["decision_date"],
             row["followed_through"],
@@ -256,7 +316,7 @@ def _runs(tables, tickets, reviewers, as_of):
                 "A reviewer decision needs a dated, independent reference.",
             )
             need(
-                row["decision_ref"] not in decision_refs,
+                row["decision_ref"] not in decision_refs and row["decision_ref"] not in refs,
                 "Each reviewer decision needs its own evidence.",
             )
             decision_refs.add(row["decision_ref"])
@@ -265,6 +325,10 @@ def _runs(tables, tickets, reviewers, as_of):
                 first["verdict"] == "pass",
                 "Only the first planned pass may count as an acceptance.",
             )
+            for n in range(2, REPS[pair[1]] + 1):
+                repeat = attempts.get((*pair, n))
+                if repeat and repeat["verdict"] != "pass":
+                    disputed.append((*pair, n))
             need(
                 not through or when <= through <= as_of,
                 "Follow-up cannot precede sign-off or be in the future.",
@@ -276,7 +340,7 @@ def _runs(tables, tickets, reviewers, as_of):
         else:
             need(not through and not reopened, "Only a closure can reopen.")
         decisions[pair] = row
-    return attempts, decisions, sorted(set(unsafe)), sorted(set(violations)), disputed
+    return attempts, decisions, sorted(set(unsafe)), sorted(set(violations)), sorted(set(disputed))
 
 
 def _outcome(rows, ids, method):
@@ -320,7 +384,11 @@ def _method(tickets, truth, runs, decisions, name, as_of):
     critical = {i for i in broken if tickets[i]["critical"] == "yes"}
     failed = sum(verdict[i] == "pass" for i in broken)
     observations = [r for (i, m, n), r in runs.items() if i in ids and m == name]
+    wrong = sum(r["ticket"] in broken and r["verdict"] == "pass" for r in observations)
     primaries = [r for r in observations if r["repeat"] == 1]
+    issues = [r for r in observations if r["verdict"] == "block"]
+    costed = [r for r in observations if attempt_cost(r) is not None]
+    expected = len(ids) * REPS[name]
     full_minutes = [total_minutes(r) for r in primaries]
     questionable = {i for i in ids if truth[i] not in {"good", "broken"}}
     by_stack = {}
@@ -329,10 +397,21 @@ def _method(tickets, truth, runs, decisions, name, as_of):
         by_stack[stack] = ratio(sum(verdict[i] == "unknown" for i in group), len(group))
     return {
         "planned_attempts": len(ids) * REPS[name],
+        "setup_failures": sum(r["setup_result"] == "failed" for r in observations),
+        "setups_unreported": expected - sum(r["setup_result"] is not None for r in observations),
+        "setup_not_ready": sum(r["setup_result"] not in (None, "ready") for r in observations),
+        "missing_issue_times": sum(r["first_issue_minutes"] is None for r in issues),
+        "first_issue_minutes": quantiles(
+            r["first_issue_minutes"] for r in issues if r["first_issue_minutes"] is not None
+        ),
+        "unpriced_attempts": expected - len(costed),
+        "primary_with_labor_usd": cost_total(primaries) if len(primaries) == len(ids) else None,
+        "all_with_labor_usd": cost_total(observations) if len(observations) == expected else None,
         "reported_attempts": len(observations),
         "missing_primary": len(ids) - len(primaries),
         "coverage": ratio(sum(v != "unknown" for v in verdict.values()), len(ids)),
         "false_approval": ratio(failed, len(broken)),
+        "wrong_passes_including_repeats": wrong,
         "false_alarm": ratio(sum(verdict[i] == "block" for i in good), len(good)),
         "critical_false_approval": ratio(
             sum(verdict[i] == "pass" for i in critical), len(critical)
@@ -381,37 +460,50 @@ def _method(tickets, truth, runs, decisions, name, as_of):
             if i in ids and m == name and d["decision"] != "pending"
         ),
         "independent_case_upper_95_if_zero": round(1 - 0.05 ** (1 / len(broken)), 6)
-        if broken and not failed and all(verdict[i] == "block" for i in broken)
+        if broken and not wrong and all(
+            runs.get((i, name, n), {}).get("verdict") == "block"
+            for i in broken for n in range(1, REPS[name] + 1)
+        )
         else None,
         **_duration(decisions, name, ids, as_of),
     }
 
 
 def _paired(rows, tickets, other):
+    def measured(row):
+        if total_minutes(row) is None:
+            return None
+        return sum(Fraction(str(row[k])) for k in LABOR)
+
     pairs = [
         (
-            total_minutes(rows[(i, other, 1)]),
-            total_minutes(rows[(i, "lazynext", 1)]),
+            measured(rows[(i, other, 1)]),
+            measured(rows[(i, "lazynext", 1)]),
         )
         for i in tickets
         if (i, other, 1) in rows and (i, "lazynext", 1) in rows
     ]
     full = [(a, b) for a, b in pairs if a is not None and b is not None]
     values = [(a - b) / a for a, b in full if a > 0]
+    saving = median(values) if values else None
     return {
         "matched": len(pairs),
         "complete": len(full),
         "positive_baseline": len(values),
-        "median_fraction_saved": round(median(values), 6) if values else None,
-        "minutes_saved": quantiles(a - b for a, b in full),
+        "median_fraction_saved": round(float(saving), 6) if saving is not None else None,
+        "meets_30_percent": saving is not None and saving >= Fraction(3, 10),
+        "meets_10_percent": saving is not None and saving >= Fraction(1, 10),
+        "minutes_saved": quantiles(float(a - b) for a, b in full),
     }
 
 
-def evaluate(book, tables, as_of: date, head: str | None):
+def evaluate(book, tables, as_of: date, head: str | None, answers: str | None = None):
     frozen = register(book, tables)
     legacy = bool(head and head != frozen["digest"])
     if legacy:
-        frozen = register(book, tables, protocol=PREVIOUS_PROTOCOL)
+        frozen = register(book, tables, protocol=THIRD_PROTOCOL)
+        if head != frozen["digest"]:
+            frozen = register(book, tables, protocol=PREVIOUS_PROTOCOL)
     if head is not None:
         need(
             head == frozen["digest"],
@@ -422,6 +514,11 @@ def evaluate(book, tables, as_of: date, head: str | None):
     truth, reviewers, agreement = _labels(
         tables, included, set(frozen["second_labels"])
     )
+    if answers is not None:
+        need(
+            head and not legacy and answers == _answers(tables, head, blind)["digest"],
+            "Blind answers changed or either independent reference is incorrect.",
+        )
     runs, decisions, unsafe, budget, disputed = _runs(
         tables, included, reviewers, as_of
     )
@@ -457,6 +554,10 @@ def evaluate(book, tables, as_of: date, head: str | None):
         and included[r["ticket"]]["critical"] == "yes"
         for r in runs.values()
     )
+    wrong_passes = sum(
+        r["verdict"] == "pass" and truth[r["ticket"]] == "broken"
+        for r in runs.values()
+    )
 
     def lower_than(metric, limit):
         return metric["d"] > 0 and metric["n"] <= metric["d"] * limit
@@ -474,6 +575,9 @@ def evaluate(book, tables, as_of: date, head: str | None):
             and lazy["false_alarm"]["n"] <= other["false_alarm"]["n"]
             and lazy["coverage"]["n"] >= other["coverage"]["n"]
             and lazy["direct_usd_primary"] <= other["direct_usd_primary"]
+            and lazy["primary_with_labor_usd"] is not None
+            and other["primary_with_labor_usd"] is not None
+            and lazy["primary_with_labor_usd"] <= other["primary_with_labor_usd"]
         )
 
     def at_least(metric, threshold):
@@ -483,11 +587,17 @@ def evaluate(book, tables, as_of: date, head: str | None):
         "field_register_matched": bool(
             head and not legacy and book["purpose"] == "field"
         ),
+        "independent_answers_matched": bool(answers),
         "varied_order_and_distinct_resets": bool(expected)
         and not incomplete_order
         and len(set(resets)) == len(expected),
         "labor_including_setup_measured": bool(ordered)
         and all(total_minutes(r) is not None for r in ordered.values()),
+        "setup_timing_and_full_costs_recorded": bool(ordered)
+        and all(
+            m["setups_unreported"] == m["missing_issue_times"] == m["unpriced_attempts"] == 0
+            for m in methods.values()
+        ),
         "30_historical_cases_3_agencies": len(historical) >= 30
         and len({t["agency"] for t in historical}) >= 3,
         "independent_labels_complete": bool(
@@ -500,12 +610,20 @@ def evaluate(book, tables, as_of: date, head: str | None):
                 for m in methods.values()
             )
         ),
+        "same_verdict_on_every_repeat": bool(ordered) and all(
+            m["reported_attempts"] == m["planned_attempts"] and not m["inconsistent_results"]
+            for m in methods.values()
+        ),
+        "all_decisions_and_follow_up": bool(blind) and all(
+            m["decisions_reported"] == len(blind) and durable(m) for m in methods.values()
+        ),
         "no_scope_version_or_budget_exceptions": bool(blind and runs)
         and not (unsafe or budget or disputed),
         "critical_failures_observed_and_none_passed": bool(
             lazy["critical_false_approval"]["d"]
         )
         and critical_passes == 0,
+        "no_wrong_approvals_including_repeats": bool(runs) and wrong_passes == 0,
         "no_unjustified_pass": bool(lazy["reported_attempts"])
         and unsupported == 0
         and not disputed,
@@ -513,8 +631,7 @@ def evaluate(book, tables, as_of: date, head: str | None):
         "false_alarm_at_most_10_percent": lower_than(lazy["false_alarm"], 0.10),
         "paired_savings_at_least_30_percent": bool(
             timing["positive_baseline"] == len(blind)
-            and timing["median_fraction_saved"] is not None
-            and timing["median_fraction_saved"] >= 0.30
+            and timing["meets_30_percent"]
         ),
         "no_worse_reopening": current["decisions_reported"]
         == lazy["decisions_reported"]
@@ -539,7 +656,7 @@ def evaluate(book, tables, as_of: date, head: str | None):
             )
             or (
                 paired[name]["positive_baseline"] == len(blind)
-                and (paired[name]["median_fraction_saved"] or 0) >= 0.10
+                and paired[name]["meets_10_percent"]
             )
         )
         comparison[name] = (
@@ -555,8 +672,10 @@ def evaluate(book, tables, as_of: date, head: str | None):
         "missing_or_reused_resets": len(ordered) - len(set(resets)),
         "labels_without_blinding": unblinded,
         "critical_passes_all_methods": critical_passes,
+        "wrong_passes_all_methods": wrong_passes,
         "passes_without_known_truth": unsupported,
         "pin_matched": bool(head),
+        "answers_matched": bool(answers),
         "counts": counts,
         "distinct_cases": len(blind),
         "historical": sum(t["kind"] == "historical" for t in blind.values()),
@@ -587,5 +706,5 @@ def evaluate(book, tables, as_of: date, head: str | None):
             and all(status == "review evidence" for status in comparison.values()),
         ),
         "comparisons": comparison,
-        "stop": bool(unsafe or disputed or budget or critical_passes or unsupported),
+        "stop": bool(unsafe or disputed or budget or wrong_passes or unsupported),
     }

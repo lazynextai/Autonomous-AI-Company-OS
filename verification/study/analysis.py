@@ -9,9 +9,9 @@ from .evaluation import evaluate
 from .schema import parse
 
 
-def analyze(book: dict, as_of: date, head=None) -> dict:
+def analyze(book: dict, as_of: date, head=None, answers=None) -> dict:
     tables = parse(book)
-    technical = evaluate(book, tables, as_of, head)
+    technical = evaluate(book, tables, as_of, head, answers)
     business = analyze_business(tables, as_of)
     agency = business["agency"]
     recurring_margin = agency["qualified_recurring_margin"]
@@ -31,10 +31,24 @@ def analyze(book: dict, as_of: date, head=None) -> dict:
         value == "review evidence" for value in technical["comparisons"].values()
     )
     stable = technical["resilience"]["eligible_for_review"]
+    sales = agency["sales_evidence"]
+    financial = agency["closed_periods"]["latest"]
+    economics = {
+        "month_reconciled": financial["complete"],
+        "capacity_supported": financial.get("within_capacity", False),
+        "operating_target_met": financial.get("meets_15_percent_operating", False),
+        "gross_target_met": financial.get("meets_81_percent_gross", False),
+        "three_measured_buyers": sales["measured_buyers"] >= 3 and not sales["unknown_buyers"],
+        "both_sides_benefit": sales["both_targets_met"] >= 3
+        and sales["both_targets_met"] == sales["measured_buyers"],
+        "documented_repeat_work": sales["documented_repeat_needs"] >= 2,
+    }
+    economics_ready = all(economics.values()) and ready["field_records"]
     portfolio = (
         review
         and stronger
         and stable
+        and economics_ready
         and agency["current_payers"] >= 10
         and agency["returning_qualified_payers_with_delivery"] >= 10
         and agency["setup_time_declining_in_sample"]
@@ -45,7 +59,7 @@ def analyze(book: dict, as_of: date, head=None) -> dict:
     )
     discovery = business["discovery"]
     if technical["stop"]:
-        decision = "Stop and review the incident, scope, budget or critical error."
+        decision = "Stop and review the incident, scope, budget or incorrect approval."
     elif book["purpose"] == "training":
         decision = "Training example only. No field result."
     elif discovery["qualified"] >= 20 and discovery["recent_costly_incidents"] < 8:
@@ -75,6 +89,8 @@ def analyze(book: dict, as_of: date, head=None) -> dict:
         decision = (
             "Keep the service supervised. Verify renewals and full delivery costs."
         )
+    elif not economics_ready:
+        decision = "Check buyer value, repeat work, capacity and the last complete month of costs."
     else:
         decision = (
             "Review the evidence with the customer before considering a wider pilot."
@@ -99,12 +115,14 @@ def analyze(book: dict, as_of: date, head=None) -> dict:
             ]
         ],
         "gates": ready,
+        "economics": economics,
         "manual_review": {
+            "recurring_offer_review": bool(review and stronger and stable and economics_ready),
             "portfolio_evidence": portfolio,
             "eligible_adjacent_topics": [
                 k
                 for k in ("booking", "support", "crm")
-                if review and stronger and stable and requests.get(k, 0) >= 3
+                if review and stronger and stable and economics_ready and requests.get(k, 0) >= 3
             ],
             "enterprise_evidence": bool(portfolio and requests.get("internal_team")),
             "shared_policy_evidence": bool(portfolio and requests.get("common_policy")),

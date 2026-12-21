@@ -1,5 +1,5 @@
 import { analyze, analyzeBatches, compareBatches, recipe, replay } from './order-engine.js';
-import { example } from './order-examples.js';
+import { example, samples } from './order-examples.js';
 
 const el = id => document.getElementById('retry-' + id);
 const labels = {
@@ -153,3 +153,153 @@ el('save').addEventListener('click', () => {
 });
 reset();
 el('lab').hidden = false;
+
+import { compareOverlap, overlapExample, overlapRecipe, replayOverlap, readLabOrder } from './order-overlap.js';
+
+function timingLab() {
+  const part = name => document.getElementById('overlap-'+name);
+  const options = document.querySelectorAll('#overlap button[data-timing]');
+  const subject = {
+    shared: 'While A waits, B replaces the address in a shared field. The form saves B’s address for A.',
+    double: 'The original and the retry both check an empty list. Each creates a record for A.',
+    second: 'The second retry tries the wrong list. The list refuses it. Both final records still look right.',
+  };
+  const changes = {
+    shared:'Each request keeps its own address.',
+    double:'The list now checks for a duplicate at the moment of saving.',
+    second:'Every retry uses the list chosen at the start.',
+  };
+  let timing = 'together', fault, totals, current;
+  const pair = 'AB';
+  const line = (title,slots) => {
+    const row = document.createElement('div'), label = document.createElement('span');
+    label.textContent = title;
+    row.style.setProperty('--slots',String(slots));
+    row.append(label);
+    part('chart').append(row);
+    return row;
+  };
+  function draw() {
+    for (const button of options) button.setAttribute('aria-pressed',String(button.dataset.timing === timing));
+    const fixed = timing === 'repaired';
+    const first = totals.first.steps;
+    // Use the same starts in the serial control and finish each immediately.
+    current = overlapRecipe(pair,timing === 'alone' ?
+      [...first].filter(x=>x === x.toUpperCase()).map(x=>x+x.toLowerCase()).join('') : first);
+    const outcome = replayOverlap(overlapExample(fixed?'fixed':fault),current);
+    const { timeline,steps } = outcome;
+    const held = outcome.result !== 'ok';
+    part('chart').replaceChildren();
+    part('order').replaceChildren();
+    const scale = line('Step',steps.length);
+    for (const [index,event] of timeline.entries()) {
+      const tick = document.createElement('i');
+      tick.textContent = String(index+1);
+      scale.append(tick);
+      const label = event.letter + (event.repeat?' · retry '+event.repeat:'');
+      if (event.action === 'start') {
+        const lane = line(label,steps.length), bar = document.createElement('b');
+        bar.dataset.lane = event.letter;
+        bar.style.setProperty('--span',String(steps.indexOf(event.job.toLowerCase())+1-index));
+        bar.style.gridColumn = (index+2)+' / '+(steps.indexOf(event.job.toLowerCase())+3);
+        lane.append(bar);
+      }
+      const detail = document.createElement('li');
+      detail.textContent = label + (event.action === 'start'?' starts':' finishes') +
+        (outcome.first === index ? ' · First problem' : '');
+      part('order').append(detail);
+    }
+    part('verdict').dataset.held = String(held);
+    part('result').textContent = held ? 'Hold at step '+(outcome.first+1) : 'Both signups match';
+    part('explain').textContent = held ? subject[fault] :
+      fixed ? changes[fault]+' The same timing now works.' : 'Each request finishes before the next starts. This check misses the problem. Try Together.';
+  }
+  function update() {
+    fault = part('kind').value;
+    timing='together';
+    totals=compareOverlap(pair,overlapExample(fault),overlapExample('fixed'));
+    part('total').textContent = count(totals.total);
+    part('alone').textContent = count(totals.serialHeld)+' of '+count(totals.total-totals.overlapping);
+    part('both').textContent = count(totals.beforeHeld-totals.serialHeld)+' of '+count(totals.overlapping);
+    part('missed').textContent = count(totals.missed)+' of '+count(totals.beforeHeld);
+    part('left').textContent = count(totals.afterHeld)+' of '+count(totals.total);
+    draw();
+  }
+  for (const button of options) button.addEventListener('click',()=>{timing=button.dataset.timing;draw();});
+  part('kind').addEventListener('change',update);
+  part('file').addEventListener('click',()=>{
+    const link = document.createElement('a');
+    link.download = 'order.json';
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(current)+'\n'],{type:'application/json'}));
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  });
+  update();
+  part('lab').hidden = false;
+}
+timingLab();
+
+function savedOrderLab() {
+  const part = name => document.getElementById('saved-'+name);
+  let sequence = 0;
+  const clear = message => {
+    sequence++;
+    part('file').value = '';
+    part('outcomes').replaceChildren();
+    part('detail').hidden = part('clear').hidden = true;
+    part('detail').open = false;
+    part('status').textContent = message;
+  };
+  function show(order) {
+    const both = order.format === 'lazynext-overlap/1';
+    const titles = both ? {shared:'Shared address', double:'Double tap', second:'Second retry'} : samples;
+    const run = kind => both ? replayOverlap(overlapExample(kind),order) : replay(example(kind),order);
+    let holds=0, hidden=0;
+    const list = [];
+    for (const [kind, label] of Object.entries({...titles, fixed:'Repaired version'})) {
+      const result = run(kind);
+      const problem = result.result !== 'ok';
+      const missed = problem && result.ending === 'ok';
+      if (kind !== 'fixed') {
+        if (problem) holds++;
+        if (missed) hidden++;
+      }
+      const row = document.createElement('li');
+      const title = document.createElement('strong');
+      title.textContent = label;
+      row.append(title,problem ? 'Hold at step '+(result.first+1)+(missed?' · Hidden at the end':'') : 'Matches this order');
+      list.push(row);
+    }
+    const check = run('fixed');
+    const text = (both ? order.pair+' together' : 'One at a time') + ' · ' + order.steps + '. ' +
+      holds+' of '+Object.keys(titles).length+' examples held. The final list hid '+hidden+'. ' +
+      (check.result==='ok' ? 'The repaired example matches this order.' : 'Check the repair again.');
+    part('outcomes').replaceChildren(...list);
+    part('status').textContent = text;
+    part('detail').hidden = part('clear').hidden = false;
+  }
+  part('file').addEventListener('change', async event => {
+    const file = event.target.files[0];
+    clear('Checking the steps on this device…');
+    const ticket = sequence;
+    try {
+      if (!file || !file.size || file.size > 256) throw Error();
+      const saved = readLabOrder(await file.text());
+      if (ticket === sequence) show(saved);
+    } catch {
+      if (ticket === sequence) clear('Choose an unchanged order.json from this lab. No result is shown.');
+    }
+  });
+  part('sample').addEventListener('click', () => {
+    clear('Checking the sample…');
+    show(overlapRecipe('AB','ACEBaceb'));
+  });
+  part('clear').addEventListener('click', () => {
+    clear('Cleared. Choose another order or try a sample.');
+    part('file').focus();
+  });
+  window.addEventListener('pagehide', () => clear('Waiting for an order.'));
+  document.querySelector('[data-jump]').hidden = part('order').hidden = false;
+  if (location.hash === '#saved-order') part('order').scrollIntoView();
+}
+savedOrderLab();

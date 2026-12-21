@@ -4,6 +4,8 @@
 
 A blank record shows no evidence entered. Sales outside this study and any prior balances are unknown until privately reconciled. A company listed by its public services has expressed no interest. The following thresholds are management choices. Record unfavorable outcomes with the same care as favorable ones.
 
+Use the [private practice and study tools](study-tools.md) to keep answers separate, compare independent reviews, verify delivery history and reconcile monthly costs.
+
 ## Before the first interview
 
 Use these [operator instructions](README.md), the [scope worksheet](pilot-scope.md), a [sample issue](issue-template.md) and the [comparison protocol](evaluation.md). Run `make release-demo`. Explain why the first review stays open even though confirmation appeared. Bring the two reports to the conversation only after learning how the buyer checks forms today.
@@ -74,7 +76,7 @@ Only three or more unrelated agencies with distinct sites and templates, matchin
 
 - Complete the worksheet with the authorized owner. Agree on a supported email-only form, three paths at most, one instrumented preview, one isolated destination, two release reviews and a responsible reviewer. Obtain new authority for changes. Keep production, unrestricted browser access and real CRM effects outside this scope.
 - Use the [issue and release procedure](release.md). Record baseline effort first, then every attempt and uncertain result. Confirm a missing event before considering a retry. If there is no safe destination, offer a limited offline front-end check with distinct scope and no delivery claim.
-- Each week inspect every error and change in access, reconcile staff and infrastructure costs, check for outstanding decisions, track setup and reviewer time by cohort, and review incident and deletion obligations. Stop on unauthorized effects, critical false approvals, leak of sensitive information, exceeded budget or loss of control.
+- Each week inspect every error and change in access, reconcile staff and infrastructure costs, check for outstanding decisions, track setup and reviewer time by cohort, and review incident and deletion obligations. Stop on unauthorized effects, any incorrect approval, including repeats, leak of sensitive information, exceeded budget or loss of control.
 - Invite specialists and people with relevant disabilities to try representative tasks with their usual assistive technology. Agree on accessible materials, compensation independent of outcome, consent, how to stop, privacy and retention before the session. Record the task, input method, browser, result, severity and disagreements in a restricted review. The automated check cannot replace this work.
 - End with a before-and-after comparison and a dated decision. Have the agency accept or reject each ticket. Record reopens for the same cause through day 14. Renew only via a separate purchase. Close credentials, exports and retention obligations even when the buyer declines.
 

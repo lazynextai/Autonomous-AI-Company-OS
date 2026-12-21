@@ -35,7 +35,7 @@ Try the [six-record puzzle](https://lazynext.com/handover). The [joint list chec
 
 ## Decisions that cannot be automated
 
-1. Stop immediately for an unauthorized effect, critical wrong approval or unsupported success. Investigate and obtain fresh permission before any new attempt.
+1. Stop immediately for an unauthorized effect, any wrong approval on any attempt or unsupported success. Investigate and obtain fresh permission before any new attempt.
 2. Seek 20 qualified conversations across 8 care, 6 repair and 6 integration agencies. Look for 8 costly incidents, 5 written replay permissions and 3 dated budget conversations. Keep the cost of a refusal or failed setup in the record.
 3. Seek at least 80% coverage, at most 10% false alarms on good changes, 30% median time saved including setup and no increase in faults reopened after 14 days. Compare with each strong alternative individually. Keep mixed or incomplete results inconclusive.
 4. Look for three signed pilots, three independent collected payments, two returning buyers and a measured path to 75% recurring gross margin. Allow observation time. If demand is weak, pause expansion and revisit the buyer or the task. A promising small group justifies another small group.

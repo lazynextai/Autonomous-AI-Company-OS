@@ -11,8 +11,9 @@ from pathlib import Path
 from ..report import private_file
 from .analysis import analyze
 from .business import model
-from .evaluation import register
+from .evaluation import register, seal_answers
 from .fieldbook import comparison_packs, fieldbook, make_csv, report
+from .masking import mask, match
 from .schema import Invalid, empty, parse, read
 from .summary import owner_summary
 
@@ -44,6 +45,24 @@ def main(argv=None):
         type=Path,
         help="Create separate blank reviewer sheets and a planned run order.",
     )
+    seal = commands.add_parser(
+        "seal", help="Bind all independent blind answers before the first attempt."
+    )
+    seal.add_argument("input", type=Path)
+    seal.add_argument("--head", required=True)
+    seal.add_argument("--out", type=Path, required=True)
+    hide = commands.add_parser("mask", help="Prepare independent review cards without method names.")
+    reveal = commands.add_parser("match", help="Check returned cards offline without approving work.")
+    for command in (hide, reveal):
+        command.add_argument("input", type=Path)
+        command.add_argument("--head", required=True)
+        command.add_argument("--answers", required=True)
+        command.add_argument("--as-of", type=date.fromisoformat, default=date.today())
+        command.add_argument("--cards", type=Path, required=True)
+    reveal.add_argument("--key-digest", required=True)
+    reveal.add_argument("--responses", type=Path, required=True)
+    reveal.add_argument("--reviewer", required=True)
+    reveal.add_argument("--out", type=Path, required=True)
     summary = commands.add_parser(
         "report", help="Validate a saved JSON study or a CSV directory."
     )
@@ -52,6 +71,7 @@ def main(argv=None):
         "--head",
         help="Paste the 64-character register digest from independent custody.",
     )
+    summary.add_argument("--answers", help="The second digest held independently before testing.")
     summary.add_argument("--as-of", type=date.fromisoformat, default=date.today())
     summary.add_argument("--html", type=Path)
     summary.add_argument("--json", type=Path)
@@ -134,10 +154,22 @@ def main(argv=None):
             print(
                 f"Retain this digest separately with the independent owner.\n{frozen['digest']}"
             )
+        elif args.command == "seal":
+            sealed = seal_answers(book, tables, args.head)
+            private_file(args.out, json.dumps(sealed, indent=2))
+            print(f"Keep this second digest with the independent owner.\n{sealed['digest']}")
+        elif args.command == "mask":
+            pin = mask(args.cards, book, tables, args.as_of, args.head, args.answers)
+            print(f"Keep this matching reference separately with the coordinator.\n{pin}")
+        elif args.command == "match":
+            matched = match(args.cards, args.key_digest, args.responses, book, tables,
+                            args.as_of, args.head, args.answers, args.reviewer)
+            private_file(args.out, json.dumps(matched, indent=2, allow_nan=False))
+            print("Independent comparison ready. No decisions changed.")
         elif args.command == "export-csv":
             make_csv(args.directory, book)
         else:
-            result = analyze(book, args.as_of, args.head)
+            result = analyze(book, args.as_of, args.head, args.answers)
             data = json.dumps(result, indent=2, allow_nan=False)
             if args.html:
                 private_file(args.html, report(result))

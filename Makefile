@@ -23,7 +23,13 @@ founder-kit:
 	PYTHONPATH=. $(PY) scripts/check_founder_kit.py "$$dir" && \
 	printf '%s\n' "Open $$dir/Start.html"
 
-.PHONY: order-check order-study order-audit
+.PHONY: order-check order-study order-audit overlap-check overlap-audit
+overlap-audit:
+	node worker/scripts/overlap-audit.mjs
+
+overlap-check:
+	node worker/scripts/overlap-check.mjs
+
 order-check:
 	node worker/scripts/order-check.mjs
 

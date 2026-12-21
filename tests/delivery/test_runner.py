@@ -77,7 +77,7 @@ def test_local_walkthrough_has_linked_consent_repair_retest_and_independent_revi
     truncated["head"] = truncated["events"][-1]["digest"]
     with pytest.raises(Stopped):
         verify(truncated, audit["head"])
-    for edit in ("costs","permission","trace","time"):
+    for edit in ("costs","permission","trace","time","repair","review","lastAccepted","reopens","reconciliation"):
         changed = copy.deepcopy(audit)
         last = changed["events"][-1]
         snapshot = json.loads(last["snapshot"])
@@ -89,6 +89,16 @@ def test_local_walkthrough_has_linked_consent_repair_retest_and_independent_revi
             snapshot["run"]["probes"][1]["trace"] = "f" * 32
         if edit == "time":
             snapshot["run"]["observedAt"] -= 1
+        if edit == "repair":
+            snapshot["repair"]["reference"] = "different-fix"
+        if edit == "review":
+            snapshot["review"]["reference"] = "other-review"
+        if edit == "lastAccepted":
+            snapshot["lastAccepted"]["release"] = "other-version"
+        if edit == "reopens":
+            snapshot["reopenCount"] = 3
+        if edit == "reconciliation":
+            snapshot["run"]["resolvedBy"] = "added-later"
         last["snapshot"] = json.dumps(snapshot)
         last["digest"] = changed["head"] = checksum([last[k] for k in ORDER])
         with pytest.raises(Stopped):

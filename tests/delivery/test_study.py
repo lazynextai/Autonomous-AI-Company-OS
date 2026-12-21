@@ -8,7 +8,7 @@ import pytest
 from verification.study.__main__ import main
 from verification.study.analysis import analyze
 from verification.study.business import model
-from verification.study.evaluation import PREVIOUS_PROTOCOL, planned_order, register
+from verification.study.evaluation import PREVIOUS_PROTOCOL, planned_order, register, seal_answers
 from verification.study.fieldbook import make_csv, report
 from verification.study.schema import FIELDS, REPS, Invalid, empty, parse, read
 
@@ -124,10 +124,10 @@ def discovery(book):
         )
 
 
-def simulated(n=30, exercise=False):
+def simulated(n=30, exercise=False, *, first_critical="yes"):
     book = empty(START, exercise=exercise)
     for i in range(1, n + 1):
-        ticket(book, i)
+        ticket(book, i, critical=first_critical if i == 1 else "yes")
     frozen = register(book, parse(book), freezing=True)
     for i in range(1, n + 1):
         t = f"T{i}"
@@ -162,6 +162,9 @@ def simulated(n=30, exercise=False):
                     destination="missing" if broken else "exact",
                     verdict="block" if broken else "pass",
                     reason="missing" if broken else "matched",
+                    setup_result="ready",
+                    first_issue_minutes="1.2" if broken else "",
+                    operator_hourly_usd="40",
                     review_minutes=10 if method == "lazynext" else 20,
                     repair_minutes=0,
                     elapsed_minutes=30,
@@ -250,11 +253,21 @@ def test_registration_exclusions_separation_and_tampering():
         analyze(book, AS_OF)
 
 
+def before_runs(book):
+    return {**book, "tables": {**book["tables"], "attempts": [], "decisions": []}}
+
+
+def answer_pin(book, head):
+    snapshot = before_runs(book)
+    return seal_answers(snapshot, parse(snapshot), head)["digest"]
+
+
 def test_primary_scoring_and_eligibility():
     book, head = simulated()
+    answers = answer_pin(book, head)
     tables = book["tables"]
     assert not analyze(book, AS_OF)["comparison"]["thresholds_met"]
-    result = analyze(book, AS_OF, head)
+    result = analyze(book, AS_OF, head, answers)
     c = result["comparison"]
     assert c["thresholds_met"]
     assert c["agreement"] == {"n": 6, "d": 6, "value": 1.0}
@@ -277,20 +290,42 @@ def test_primary_scoring_and_eligibility():
     ]
 
 
+def close_month(book):
+    for item in book["tables"]["accounts"]:
+        if item["stage"] == "pilot":
+            item.update(
+                repeat_need_ref="Changes" + item["agency"], existing_minutes="630",
+                buyer_minutes="30", buyer_hourly_usd="60", avoided_or_resold_usd="0",
+                benefit_ref="Value" + item["agency"],
+            )
+    return row(
+        book, "months", month="2027-02", close_ref="CloseFeb",
+        all_entries_checked="yes", cash_after_refunds_usd="1350", founder_other_usd="120",
+        sales_other_usd="15", insurance_usd="40", overhead_usd="100",
+        taxes_usd="120", staff_hours_available="8",
+    )
+
+
 def test_baseline_tie_and_all_gates_do_not_imply_innovation():
     book, head = simulated()
+    answers = answer_pin(book, head)
     discovery(book)
     for i in range(3):
         pilot(book, i)
         if i < 2:
             pilot(book, i, "2027-03", "renewal")
-    result = analyze(book, AS_OF, head)
+    result = analyze(book, AS_OF, head, answers)
     assert all(result["gates"].values())
+    assert not result["manual_review"]["recurring_offer_review"]
+    assert "buyer value" in result["decision"]
+    close_month(book)
+    result = analyze(book, AS_OF, head, answers)
+    assert result["manual_review"]["recurring_offer_review"]
     assert "wider pilot" in result["decision"]
     for attempt in book["tables"]["attempts"]:
         if attempt["method"] == "fixed":
             attempt["review_minutes"] = "10"
-    result = analyze(book, AS_OF, head)
+    result = analyze(book, AS_OF, head, answers)
     assert "simpler" in result["decision"]
     assert not result["manual_review"]["portfolio_evidence"]
 
@@ -625,13 +660,14 @@ def test_channel_return_requires_two_permissioned_releases():
 
 def test_unsupported_repeat_and_primary_cost_limit_the_comparison():
     book, head = simulated()
+    answers = answer_pin(book, head)
     first = next(
         a
         for a in book["tables"]["attempts"]
         if a["method"] == "lazynext" and a["repeat"] == "1"
     )
     first["direct_usd"] = "0.11"
-    result = analyze(book, AS_OF, head)["comparison"]
+    result = analyze(book, AS_OF, head, answers)["comparison"]
     assert result["thresholds_met"]
     assert result["comparisons"]["fixed"] == "no demonstrated advantage"
     assert result["methods"]["lazynext"]["direct_usd_primary"] == 3.01
@@ -645,6 +681,8 @@ def test_unsupported_repeat_and_primary_cost_limit_the_comparison():
         if a["method"] == "lazynext" and a["ticket"] == "T1" and a["repeat"] == "2"
     )
     changed.update(verdict="pass", destination="exact", reason="matched")
+    with pytest.raises(Invalid, match="Blind answers"):
+        analyze(book, AS_OF, head, answers)
     result = analyze(book, AS_OF, head)["comparison"]
     assert result["methods"]["lazynext"]["unsupported_passes"] == 0
     assert result["methods"]["lazynext"]["unsupported_passes_all_attempts"] == 1
@@ -718,7 +756,7 @@ def test_blind_packets_are_separate_and_repeatable(tmp_path):
     custody = tmp_path / "register.json"
     main(["freeze", str(source), "--out", str(custody), "--packs", str(packs)])
     pin = read(custody)
-    assert pin["protocol"]["version"] == "paired-release/3"
+    assert pin["protocol"]["version"] == "paired-release/4"
     for role, size in (("primary", 30), ("second", 6), ("attempts", 240)):
         path = packs / (role + ".csv")
         assert path.stat().st_mode & 0o777 == 0o600
@@ -750,7 +788,11 @@ def test_blind_packets_are_separate_and_repeatable(tmp_path):
 
 
 def test_missing_time_bad_order_and_legacy_register_cannot_certify():
+    from verification.study.evaluation import THIRD_PROTOCOL
     book, head = simulated()
+    prior = register(book, parse(book), protocol=THIRD_PROTOCOL)
+    before = analyze(book, AS_OF, prior["digest"])["comparison"]
+    assert before["legacy_register_read_only"] and not before["thresholds_met"]
     legacy = register(book, parse(book), protocol=PREVIOUS_PROTOCOL)
     result = analyze(book, AS_OF, legacy["digest"])["comparison"]
     assert result["legacy_register_read_only"] and not result["thresholds_met"]
@@ -769,6 +811,7 @@ def test_missing_time_bad_order_and_legacy_register_cannot_certify():
 
 def test_setup_and_handover_time_can_wipe_out_apparent_advantage():
     book, head = simulated()
+    answers = answer_pin(book, head)
     for r in book["tables"]["attempts"]:
         if r["method"] == "lazynext":
             r.update(
@@ -777,7 +820,7 @@ def test_setup_and_handover_time_can_wipe_out_apparent_advantage():
                 maintenance_minutes="1",
                 handover_minutes="2",
             )
-    result = analyze(book, AS_OF, head)["comparison"]
+    result = analyze(book, AS_OF, head, answers)["comparison"]
     assert result["methods"]["lazynext"]["review_minutes"]["median"] == 10
     assert result["methods"]["lazynext"]["total_minutes"]["median"] == 20
     assert result["paired_against"]["current"]["median_fraction_saved"] == 0
@@ -787,7 +830,7 @@ def test_setup_and_handover_time_can_wipe_out_apparent_advantage():
             r.update(review_minutes="20.01")
         elif r["method"] == "current":
             r.update(review_minutes="30")
-    result = analyze(book, AS_OF, head)["comparison"]
+    result = analyze(book, AS_OF, head, answers)["comparison"]
     assert result["thresholds_met"]
     assert result["comparisons"]["fixed"] == "no demonstrated advantage"
 
@@ -803,6 +846,27 @@ def test_critical_wrong_pass_any_arm_unknown_not_zero_miss():
     assert (
         c["stop"] and c["critical_passes_all_methods"] == 1 and not c["thresholds_met"]
     )
+
+
+@pytest.mark.parametrize("method,repeat", [(m, r) for m, n in REPS.items() for r in range(1, n + 1)])
+def test_every_known_wrong_approval_stops_comparison(method, repeat):
+    book, head = simulated(first_critical="no")
+    answers = answer_pin(book, head)
+    assert analyze(book, AS_OF, head, answers)["comparison"]["thresholds_met"]
+    attempt = next(
+        a for a in book["tables"]["attempts"]
+        if (a["ticket"], a["method"], a["repeat"]) == ("T1", method, str(repeat))
+    )
+    attempt.update(verdict="pass", destination="exact", reason="matched", first_issue_minutes="")
+    result = analyze(book, AS_OF, head, answers)
+    c = result["comparison"]
+    assert c["stop"] and not c["thresholds_met"]
+    assert not c["resilience"]["eligible_for_review"]
+    assert c["critical_passes_all_methods"] == 0
+    assert c["wrong_passes_all_methods"] == 1
+    assert c["methods"][method]["wrong_passes_including_repeats"] == 1
+    assert c["methods"][method]["independent_case_upper_95_if_zero"] is None
+    assert "Stop" in result["decision"]
 
 
 def test_future_and_pending_meetings_and_permission_reuse():
@@ -865,6 +929,7 @@ def test_paid_does_not_mean_delivered_and_labor_includes_recovery():
 
 def test_matching_funding_is_distinct_from_budgets():
     book, head = simulated()
+    answers = answer_pin(book, head)
     discovery(book)
     for i in range(3):
         pilot(book, i)
@@ -881,7 +946,7 @@ def test_matching_funding_is_distinct_from_budgets():
             specific_need="Contact",
             new_permission_ref=f"NewScope{i}",
         )
-    result = analyze(book, AS_OF, head)
+    result = analyze(book, AS_OF, head, answers)
     assert result["current_budgeted_requests"] == {"crm": 3}
     assert not result["manual_review"]["eligible_adjacent_topics"]
     proposals = book["tables"]["requests"]
@@ -889,14 +954,16 @@ def test_matching_funding_is_distinct_from_budgets():
         item.update(
             funded_usd="25", funding_ref=f"Deposit{i}", funding_reconciled="yes"
         )
-    assert analyze(book, AS_OF, head)["manual_review"]["eligible_adjacent_topics"] == [
+    assert not analyze(book, AS_OF, head, answers)["manual_review"]["eligible_adjacent_topics"]
+    close_month(book)
+    assert analyze(book, AS_OF, head, answers)["manual_review"]["eligible_adjacent_topics"] == [
         "crm"
     ]
     proposals[0]["specific_need"] = "Different"
-    assert not analyze(book, AS_OF, head)["manual_review"]["eligible_adjacent_topics"]
+    assert not analyze(book, AS_OF, head, answers)["manual_review"]["eligible_adjacent_topics"]
     proposals[0]["funding_ref"] = book["tables"]["accounts"][0]["settlement_ref"]
     with pytest.raises(Invalid, match="repeated"):
-        analyze(book, AS_OF, head)
+        analyze(book, AS_OF, head, answers)
 
 
 def test_owner_payments_require_returning_owners_and_matched_costs():
@@ -937,7 +1004,8 @@ def test_owner_payments_require_returning_owners_and_matched_costs():
 
 def test_leave_one_agency_out_requires_the_registered_result_without_leaking_codes():
     book, head = simulated()
-    eligible = analyze(book, AS_OF, head)["comparison"]["resilience"]
+    answers = answer_pin(book, head)
+    eligible = analyze(book, AS_OF, head, answers)["comparison"]["resilience"]
     assert eligible["eligible_for_review"]
     assert eligible["largest_case_share"] == pytest.approx(1 / 3)
     for arm in eligible["methods"].values():
@@ -954,11 +1022,12 @@ def test_leave_one_agency_out_requires_the_registered_result_without_leaking_cod
 
 def test_for_one_agency_a_much_slower_setup_can_hide_behind_a_fast_median():
     book, head = simulated()
+    answers = answer_pin(book, head)
     discovery(book)
     for a in book["tables"]["attempts"]:
         if a["method"] == "lazynext" and int(a["ticket"][1:]) <= 10:
             a["setup_minutes"] = "12"
-    result = analyze(book, AS_OF, head)
+    result = analyze(book, AS_OF, head, answers)
     c = result["comparison"]
     assert (
         c["thresholds_met"]
@@ -975,9 +1044,10 @@ def test_for_one_agency_a_much_slower_setup_can_hide_behind_a_fast_median():
 
 def test_omission_cannot_erase_missing_work_or_a_tie():
     book, head = simulated()
+    answers = answer_pin(book, head)
     rows = book["tables"]["attempts"]
     rows[0]["handover_minutes"] = ""
-    rec = analyze(book, AS_OF, head)
+    rec = analyze(book, AS_OF, head, answers)
     arm = rec["comparison"]["resilience"]["methods"]["current"]
     assert (
         arm["checked"] == 1
@@ -989,7 +1059,7 @@ def test_omission_cannot_erase_missing_work_or_a_tie():
     for row in rows:
         if row["method"] == "fixed":
             row["review_minutes"] = "10"
-    c = analyze(book, AS_OF, head)["comparison"]["resilience"]
+    c = analyze(book, AS_OF, head, answers)["comparison"]["resilience"]
     assert not c["eligible_for_review"] and not c["methods"]["fixed"]["held_up"]
 
 
@@ -1036,6 +1106,8 @@ def test_dashboard_summary_excludes_names_references_and_private_fields(tmp_path
             AS_OF.isoformat(),
             "--head",
             head,
+            "--answers",
+            answer_pin(book, head),
             "--dashboard",
             str(out),
         ]
@@ -1056,3 +1128,260 @@ def test_dashboard_summary_excludes_names_references_and_private_fields(tmp_path
         key in raw
         for key in ["Scope", "Agreement", "T28", "A1", "reference", "tables", head]
     )
+
+
+def test_reconciliation_capacity_refunds_and_buyer_share():
+    book = empty(START)
+    discovery(book)
+    jobs = [pilot(book, i) for i in range(3)]
+    closed = close_month(book)
+    tables = book["tables"]
+    row(book, "channels", agency="A0", channel="partner", source_class="independent",
+        consent_ref="PartnerConsent", discussion="yes", shared_policy_requested="no",
+        minutes=15, other_spend_usd=0)
+    jobs[0]["referral_ref"] = "Intro"
+    result = analyze(book, AS_OF)
+    p = result["agency"]["closed_periods"]["latest"]
+    assert p["complete"]
+    assert p["delivery_cost_usd"] == 177 and p["sales_cost_usd"] == 135
+    assert p["overhead_including_other_pay_usd"] == 260
+    assert p["operating_result_usd"] == 778 and p["after_tax_result_usd"] == 658
+    assert p["within_capacity"] and p["tracked_minutes"] == 315
+    s = result["agency"]["sales_evidence"]
+    assert s["both_targets_met"] == s["measured_buyers"] == 3
+    assert s["paid_introductions"] == 1 and s["documented_repeat_needs"] == 3
+    assert not result["manual_review"]["recurring_offer_review"]
+    closed["staff_hours_available"] = "5"
+    jobs[0].update(referral_ref="PartnerConsent", existing_minutes="592.49")
+    jobs[1]["avoided_or_resold_usd"] = ""
+    tables["accounts"][2]["repeat_need_ref"] = "ValueA2"
+    a = analyze(book, AS_OF)["agency"]
+    assert a["closed_periods"]["latest"]["additional_minutes_needed"] == 15
+    assert not a["closed_periods"]["latest"]["within_capacity"]
+    s = a["sales_evidence"]
+    # The third buyer quoted the same proof twice. Neither use qualifies yet.
+    assert s["measured_buyers"] == 1 and s["both_targets_met"] == 0
+    assert s["unknown_buyers"] == 2 and not s["paid_introductions"]
+    assert s["documented_repeat_needs"] == 2
+    tables["accounts"][2]["repeat_need_ref"] = ""
+    s = analyze(book, AS_OF)["agency"]["sales_evidence"]
+    assert s["measured_buyers"] == 2 and s["both_targets_met"] == 1
+    assert s["unknown_buyers"] == 1 and s["documented_repeat_needs"] == 2
+    jobs[0]["refund_usd"] = "10"
+    assert not analyze(book, AS_OF)["agency"]["closed_periods"]["latest"]["complete"]
+    closed["cash_after_refunds_usd"] = "1340"
+    a = analyze(book, AS_OF)["agency"]
+    assert a["closed_periods"]["latest"]["after_tax_result_usd"] == 648
+    assert a["accepted_450_pilots_with_cleanup"] == 2
+    closed["all_entries_checked"] = "no"
+    assert not analyze(book, AS_OF)["agency"]["closed_periods"]["latest"]["complete"]
+    closed["month"] = "2027-03"
+    with pytest.raises(Invalid, match="month after"):
+        analyze(book, AS_OF)
+
+
+def test_include_failed_unpaid_work_and_no_earnings_in_closed_period():
+    book = empty(START)
+    job = pilot(book, route="unpaid", cleared_usd=0, settlement_ref="", attempted_runs=0,
+                verified_runs=0, accepted_tickets=0, failed_setups=1)
+    closed = close_month(book)
+    closed["cash_after_refunds_usd"] = "0"
+    p = analyze(book, AS_OF)["agency"]["closed_periods"]["latest"]
+    assert p["complete"] and p["after_tax_result_usd"] == -494
+    assert p["operating_margin"] is p["gross_margin"] is p["after_tax_margin"] is None
+    job["route"] = "test"
+    assert not analyze(book, AS_OF)["agency"]["closed_periods"]["latest"]["complete"]
+    job["route"] = "unpaid"
+    job["recovery_minutes"] = ""
+    assert not analyze(book, AS_OF)["agency"]["closed_periods"]["latest"]["complete"]
+    assert not analyze(book, date(2027, 4, 1))["agency"]["closed_periods"]["latest"]["complete"]
+
+
+def test_blind_costs_and_first_issue_measurements():
+    book, head = simulated()
+    answers = answer_pin(book, head)
+    runs = book["tables"]["attempts"]
+
+    def evaluate():
+        return analyze(book, AS_OF, head, answers)["comparison"]
+
+    result = evaluate()["methods"]["lazynext"]
+    assert result["first_issue_minutes"] == {"n": 45, "median": 1.2, "p90": 1.2}
+    assert result["primary_with_labor_usd"] == 203
+    assert result["all_with_labor_usd"] == 609
+    for attempt in runs:
+        if attempt["method"] == "lazynext":
+            attempt["operator_hourly_usd"] = "90"
+    assert evaluate()["comparisons"]["fixed"] == "no demonstrated advantage"
+    runs[0].update(setup_result="failed", verdict="unknown", first_issue_minutes="")
+    assert evaluate()["methods"]["current"]["setup_failures"] == 1
+    runs[0]["verdict"] = "block"
+    assert evaluate()["stop"]
+    runs[0].update(setup_result="ready", first_issue_minutes="41")
+    assert evaluate()["stop"]
+    runs[0].update(first_issue_minutes="", operator_hourly_usd="")
+    result = evaluate()
+    assert not result["thresholds_met"]
+    assert result["methods"]["current"]["primary_with_labor_usd"] is None
+
+
+def test_prior_attempt_records_need_new_measurements(tmp_path):
+    from verification.study.schema import V3_FIELDS
+    book, head = simulated()
+    del book["tables"]["months"]
+    for a in book["tables"]["attempts"]:
+        for k in set(a) - set(V3_FIELDS["attempts"]):
+            del a[k]
+    source = tmp_path / "old.json"
+    source.write_text(json.dumps(book))
+    restored = read(source)
+    assert restored["tables"]["months"] == []
+    c = analyze(restored, AS_OF, head)["comparison"]
+    assert not c["thresholds_met"]
+    assert c["methods"]["lazynext"]["unpriced_attempts"] == 90
+
+
+def test_answer_custody_and_cross_arm_review(tmp_path):
+    book, head = simulated()
+    only_plan = analyze(book, AS_OF, head)["comparison"]
+    assert not only_plan["thresholds_met"] and not only_plan["answers_matched"]
+    snapshot = before_runs(book)
+    source, pin = tmp_path / "answers.json", tmp_path / "seal.json"
+    source.write_text(json.dumps(snapshot))
+    main(["seal", str(source), "--head", head, "--out", str(pin)])
+    seal = json.loads(pin.read_text())
+    assert set(seal) == {"format", "digest", "labels", "cases"}
+    assert seal["labels"] == 36 and seal["cases"] == 30
+    answers = seal["digest"]
+    assert not pin.stat().st_mode & 0o077
+    with pytest.raises(Invalid, match="before any"):
+        seal_answers(book, parse(book), head)
+    with pytest.raises(Invalid, match="original register"):
+        seal_answers(snapshot, parse(snapshot), "a" * 64)
+    labels = book["tables"]["labels"]
+    labels.reverse()
+    assert analyze(book, AS_OF, head, answers)["comparison"]["thresholds_met"]
+    label = labels[0]
+    for field, bad in [
+        ("reviewer", "Another"), ("evidence_ref", "Swap"), ("blinded", "no"), ("truth", "unknown")
+    ]:
+        original, label[field] = label[field], bad
+        with pytest.raises(Invalid, match="Blind answers"):
+            analyze(book, AS_OF, head, answers)
+        label[field] = original
+    decision = book["tables"]["decisions"][0]
+    for role in ("Oagent", "Lprimary"):
+        decision["reviewer"] = role
+        with pytest.raises(Invalid, match="operator|separate reviewer"):
+            analyze(book, AS_OF, head, answers)
+    decision.update(reviewer="Outside", decision_ref=label["evidence_ref"])
+    with pytest.raises(Invalid, match="own evidence"):
+        analyze(book, AS_OF, head, answers)
+    label["blinded"] = "no"
+    with pytest.raises(Invalid, match="all blind answers"):
+        seal_answers(snapshot, parse(snapshot), head)
+    label["blinded"] = "yes"
+    labels.remove(next(x for x in labels if x["role"] == "second"))
+    with pytest.raises(Invalid, match="all blind answers"):
+        seal_answers(snapshot, parse(snapshot), head)
+
+
+def test_private_review_sheets_are_separate_and_bound_to_the_run(tmp_path, capsys):
+    import csv
+    from verification.study.masking import REVIEW, csv_text, match
+
+    book, head = simulated(3)
+    answers = answer_pin(book, head)
+    book["tables"]["decisions"] = []
+    source, folder = tmp_path / "results.json", tmp_path / "blind"
+    source.write_text(json.dumps(book))
+    common = [str(source), "--head", head, "--answers", answers, "--cards", str(folder),
+              "--as-of", AS_OF.isoformat()]
+    main(["mask", *common])
+    pin = capsys.readouterr().out.strip().splitlines()[-1]
+    assert len(pin) == 64
+    views = (folder / "Observations.csv").read_text()
+    assert not any(k in views.lower() for k in ("ticket", "agency", "truth", "method", "lazynext",
+                                                "current", "fixed", "version", "operator", "verdict"))
+    assert all(p.stat().st_mode & 0o077 == 0 for p in folder.iterdir())
+    cards = list(csv.DictReader(views.splitlines()))
+    responses = list(csv.DictReader((folder / "Decisions.csv").read_text().splitlines()))
+    assert [r["card"] for r in responses] == [c["card"] for c in cards]
+    assert len({r["card"] for r in cards}) == 24
+    for i, r in enumerate(responses):
+        r.update(judgement="advance" if cards[i]["destination"] == "exact" else "hold",
+                 reference=f"Judged{i}")
+    responses.reverse()
+    returned, out = tmp_path / "returned.csv", tmp_path / "observed.json"
+    responses[0]["judgement"] = "unresolved"
+    returned.write_text(csv_text(REVIEW, responses))
+    main(["match", *common, "--key-digest", pin, "--responses", str(returned),
+          "--reviewer", "Outside", "--out", str(out)])
+    result = read(out)
+    assert result["judgements"] == 24 and result["disagreements"] == result["unresolved"] == 1
+    assert result["can_approve"] is False and read(source) == book
+
+    def check(person="Outside"):
+        return match(folder, pin, returned, book, parse(book), AS_OF, head, answers, person)
+
+    for person in ("Ocurrent", "Lprimary", "Lsecond"):
+        with pytest.raises(Invalid, match="outside"):
+            check(person)
+    for invalid in (responses[:22], responses + responses[:1],
+                    responses[:-1] + [{**responses[-1], "card": "MadeUp"}],
+                    [{**responses[0], "reference": "EprimaryT2"}, *responses[1:]]):
+        returned.write_text(csv_text(REVIEW, invalid))
+        with pytest.raises(Invalid):
+            check()
+    returned.write_text(csv_text(REVIEW, responses))
+    book["tables"]["attempts"][0]["review_minutes"] = "29"
+    with pytest.raises(Invalid, match="observations"):
+        check()
+    book["tables"]["attempts"][0]["review_minutes"] = "20"
+    assert check()["unresolved"] == 1
+    (folder / "Coordinator.json").write_text("{}")
+    with pytest.raises(Invalid, match="matching file"):
+        check()
+
+
+def test_repeated_disagreement_and_unfinished_peer_reviews_do_not_clear():
+    book, head = simulated()
+    answers = answer_pin(book, head)
+    def result():
+        return analyze(book, AS_OF, head, answers)["comparison"]
+    peer = next(r for r in book["tables"]["decisions"]
+                if r["ticket"] == "T2" and r["method"] == "fixed")
+    peer["followed_through"] = ""
+    assert not result()["gates"]["all_decisions_and_follow_up"]
+    peer["followed_through"] = "2027-03-01"
+    attempt = next(r for r in book["tables"]["attempts"]
+                   if r["ticket"] == "T2" and r["method"] == "agent" and r["repeat"] == "3")
+    attempt["verdict"] = "unknown"
+    assert result()["stop"] and not result()["gates"]["same_verdict_on_every_repeat"]
+    attempt["verdict"] = "pass"
+    assert result()["thresholds_met"]
+
+
+def test_display_rounding_cannot_award_a_win():
+    book, head = simulated()
+    for r in book["tables"]["attempts"]:
+        r["review_minutes"] = "0"
+        r["maintenance_minutes"] = "70000.01" if r["method"] == "lazynext" else "100000"
+    c = analyze(book, AS_OF, head, answer_pin(book, head))["comparison"]
+    assert c["paired_against"]["current"]["median_fraction_saved"] == 0.3
+    assert not c["gates"]["paired_savings_at_least_30_percent"]
+
+
+def test_receipt_without_finished_work_cannot_establish_profit():
+    book = empty(START)
+    discovery(book)
+    a, b, c = [pilot(book, i) for i in range(3)]
+    close_month(book)
+    a.update(accepted_tickets="0", accepted_work_ref="", cleanup_ref="")
+    b["benefit_ref"] = b["settlement_ref"]
+    r = analyze(book, AS_OF)
+    assert r["agency"]["collected_450_pilots"] == 3
+    assert r["agency"]["sales_evidence"]["measured_buyers"] == 1
+    assert not r["agency"]["closed_periods"]["latest"]["complete"]
+    assert not r["economics"]["gross_target_met"]
+    assert not r["manual_review"]["recurring_offer_review"]

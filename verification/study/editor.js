@@ -61,7 +61,9 @@
   }
 
   function validate(data) {
-    if (sameColumns(data?.tables, groups.filter(g => g !== 'design'))) data.tables.design = [];
+    if (data?.tables && typeof data.tables === 'object') {
+      for (const name of config.optionalTables) if (!Object.hasOwn(data.tables,name)) data.tables[name] = [];
+    }
     if (!sameColumns(data, Object.keys(empty)) || data.schema !== empty.schema ||
         (empty.start ? data.start !== empty.start : !validStart(data.start)) || data.purpose !== empty.purpose ||
         !sameColumns(data.tables, groups)) return false;
@@ -73,7 +75,8 @@
         const columns = Object.keys(fields[section]);
         // Old voluntary records carry no reliable organizational attribution.
         if ((section === 'channels' && sameColumns(row, config.legacyChannels)) ||
-            sameColumns(row, config.legacyFields[section])) {
+            (config.legacyFields[section] && sameColumns(row, config.legacyFields[section])) ||
+            (config.v3Fields[section] && sameColumns(row, config.v3Fields[section]))) {
           for (const k of columns) if (!Object.hasOwn(row,k)) row[k] = '';
         }
         if (!sameColumns(row, columns) || !columns.every(k => check(row[k], fields[section][k]))) return false;
@@ -224,10 +227,54 @@
     wrong_list: 'Save an invented signup to a second isolated list.',
     unclear_confirmation: 'Replace a confirmation with a delayed error.',
     keyboard_access: 'Hide a control from the keyboard on a narrow screen.',
-    wrong_form: 'Show two similar forms and make the other one reply.',
+    wrong_form: 'Point a form at the wrong signup action.',
   };
+  // Only a fixed topic can reach this exercise. Do not insert case values,
+  // permission records, page contents or private identifiers into a practice run.
+  function practice(family) {
+    const sample = {
+      missing_record: ['Success stayed visible', 0, 0],
+      duplicate_record: ['Success stayed visible', 2, 0],
+      wrong_list: ['Success stayed visible', 0, 1],
+      unclear_confirmation: ['Success changed to an error', 1, 0],
+      keyboard_access: ['Keyboard skipped the field', 0, 0],
+      wrong_form: ['Form pointed at another action', 0, 0],
+    };
+    const normal = ['Success stayed visible', 1, 0];
+    const first = crypto.getRandomValues(new Uint8Array(1))[0] % 2;
+    const holder = byId('exercise');
+    holder.replaceChildren(element('h4', 'Invented practice only'));
+    const question = element('p', 'Which version deserves a closer look from a reviewer? Both screens must work and save exactly one correct record.');
+    const explain = element('p');
+    explain.setAttribute('role','status');
+    holder.append(question);
+    for (const i of [0,1]) {
+      const version = i === 0 ? 'A' : 'B';
+      const box = element('div', undefined, 'panel');
+      const fault = i === first;
+      box.append(element('h5', 'Version ' + version));
+      for (const screen of ['Phone', 'Desktop']) {
+        const [signal, right, elsewhere] = fault && screen === 'Phone' ? sample[family] : normal;
+        box.append(element('p', screen + ' · ' + signal + ' · ' + right + ' matching · ' + elsewhere + ' elsewhere'));
+      }
+      box.append(button('Choose ' + version, () => {
+        if (!designIdeas().families.includes(family)) return forgetExercise();
+        explain.textContent = (fault ? 'Hold this version. ' : 'That matches. ') +
+          'Check the phone result on version ' + (first === 0 ? 'A' : 'B') +
+          '. This exercise has no effect on the study or on a real release.';
+        holder.querySelectorAll('button').forEach(b => { b.disabled = true; });
+        explain.tabIndex = -1;
+        explain.focus();
+      }));
+      holder.append(box);
+    }
+    holder.append(explain);
+    question.tabIndex = -1;
+    question.focus();
+  }
+
   function designIdeas() {
-    if (book.purpose !== 'field') return 'Practice records cannot supply a customer pattern.';
+    if (book.purpose !== 'field') return {message:'Practice records cannot supply a customer pattern.', families:[]};
     const today = new Date().toISOString().slice(0,10);
     const id = value => value.toUpperCase();
     const t = book.tables;
@@ -255,15 +302,24 @@
       }
     }
     const independent = new Set(), ineligible = new Set(), operators = new Set();
+    const evidence = new Set(), reused = new Set(), reviewers = new Set();
+    for (const r of [...t.labels, ...t.attempts]) {
+      const ref = id(r.evidence_ref);
+      if (evidence.has(ref)) reused.add(ref);
+      evidence.add(ref);
+    }
     for (const run of t.attempts) {
       operators.add(id(run.ticket) + '/' + id(run.operator));
       if (run.incident !== 'none') ineligible.add(id(run.ticket));
     }
     for (const label of t.labels) {
       const code = id(label.ticket);
-      if (label.truth !== 'broken' || label.independent !== 'yes' ||
-          operators.has(code + '/' + id(label.reviewer))) ineligible.add(code);
+      const actor = code + '/' + id(label.reviewer);
+      if (label.truth !== 'broken' || label.independent !== 'yes' || label.blinded !== 'yes' ||
+          reused.has(id(label.evidence_ref)) || reviewers.has(actor) ||
+          operators.has(actor)) ineligible.add(code);
       else if (label.role === 'primary') independent.add(code);
+      reviewers.add(actor);
     }
     const support = new Map();
     for (const grant of t.design) {
@@ -283,25 +339,39 @@
       // cannot contribute a second count, even on another release.
       if (!ids.some(ref => used.has(ref))) ids.forEach(ref => used.add(ref));
     }
-    const ideas = Object.entries(designs).filter(([family]) => support.get(family)?.size >= 9)
-      .map(([, prompt]) => prompt);
-    return ideas.length ? 'Consider a new invented example. ' + ideas.join(' ')
-      : 'No suggestion. There is too little current, independent permissioned evidence.';
+    const families = Object.keys(designs).filter(family => support.get(family)?.size >= 9);
+    return {families, message: families.length
+      ? 'Consider a new invented example. ' + families.map(k=>designs[k]).join(' ')
+      : 'No suggestion. There is too little current, independent permissioned evidence.'};
   }
   let clearIdeas;
-  byId('consider').onclick = () => {
-    byId('ideas').textContent = designIdeas();
+  function forgetExercise() {
     clearTimeout(clearIdeas);
+    byId('ideas').textContent = '';
+    byId('practice').replaceChildren();
+    byId('exercise').replaceChildren();
+  }
+  byId('consider').onclick = () => {
+    forgetExercise();
+    const {families, message} = designIdeas();
+    byId('ideas').textContent = message;
+    for (const family of families) {
+      byId('practice').append(button('Try ' + family.replaceAll('_',' '), () => {
+        if (designIdeas().families.includes(family)) practice(family);
+        else forgetExercise();
+      }));
+    }
     const now = new Date();
     const midnight = now.setUTCHours(24, 0, 0, 0);
-    clearIdeas = setTimeout(() => { byId('ideas').textContent = ''; }, Math.max(0, midnight - Date.now()));
+    clearIdeas = setTimeout(forgetExercise, Math.max(0, midnight - Date.now()));
   };
-  document.addEventListener('visibilitychange', () => { byId('ideas').textContent = ''; });
+  document.addEventListener('visibilitychange', forgetExercise);
+  window.addEventListener('pagehide', forgetExercise);
 
   function render() {
     const research = view === 'research';
     byId('priorities').hidden = view !== 'design';
-    byId('ideas').textContent = '';
+    forgetExercise();
     const nav = byId('nav');
     nav.replaceChildren();
     const tabs = candidates.length ? ['research', ...groups] : groups;

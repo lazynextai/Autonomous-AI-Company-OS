@@ -26,8 +26,11 @@ def owner_summary(result: dict) -> dict:
             if all(v == "review evidence" for v in c["comparisons"].values())
             else "tie"
         )
+    sales = a["sales_evidence"]
+    period = a["closed_periods"]["latest"]
+    methods = c["methods"]
     return {
-        "format": "lazynext-agency-summary/1",
+        "format": "lazynext-agency-summary/2",
         "purpose": result["purpose"],
         "asOf": result["as_of"],
         "comparison": state,
@@ -45,6 +48,27 @@ def owner_summary(result: dict) -> dict:
         "held": folds["held_up"],
         "checked": folds["checked"],
         "criticalMisses": c["critical_passes_all_methods"],
+        "wrongPasses": c["wrong_passes_all_methods"],
+        "incompleteAttempts": sum(v["planned_attempts"] - v["reported_attempts"] for v in methods.values()),
+        "setupFailures": sum(v["setup_failures"] for v in methods.values()),
+        "unpricedAttempts": sum(v["unpriced_attempts"] for v in methods.values()),
+        "minutesToFirstIssue": methods["lazynext"]["first_issue_minutes"]["median"]
+        if not methods["lazynext"]["missing_issue_times"] else None,
+        "currentCost": methods["current"]["primary_with_labor_usd"],
+        "scriptCost": methods["fixed"]["primary_with_labor_usd"],
+        "agentCost": methods["agent"]["primary_with_labor_usd"],
+        "ourCost": methods["lazynext"]["primary_with_labor_usd"],
+        "measuredBuyers": sales["measured_buyers"],
+        "mutualValue": sales["both_targets_met"],
+        "repeatNeeds": sales["documented_repeat_needs"],
+        "introductions": sales["paid_introductions"],
+        "receipts": period.get("receipts_after_refunds_usd"),
+        "operating": period.get("operating_result_usd"),
+        "afterTax": period.get("after_tax_result_usd"),
+        "extraMinutes": period.get("additional_minutes_needed"),
+        "grossFraction": period.get("gross_margin"),
+        "operatingFraction": period.get("operating_margin"),
+        "netFraction": period.get("after_tax_margin"),
         "leastSaved": folds["least_saved_fraction"]
         if folds["checked"] == folds["planned"]
         else None,

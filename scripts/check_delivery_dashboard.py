@@ -369,6 +369,8 @@ def check_analytics(browser, url, owner, images=None):
     open_file(summary)
     main.get_by_text("Study entries · Verify privately").wait_for()
     assert "2024-03-03" in main.inner_text()
+    assert "What remained in February 2024?" in main.inner_text()
+    assert "Reconcile the last full month" in main.inner_text()
     for data in [dict(summary, memo="private-extra"), dict(summary, renewed=10),
                  dict(summary, purpose="training", comparison="review"), {"tables": ["x" * 3000]}]:
         open_file(data)
@@ -376,6 +378,8 @@ def check_analytics(browser, url, owner, images=None):
         assert "private-extra" not in main.inner_text() and "2024-03-03" not in main.inner_text()
     main.get_by_role("button", name="Try invented numbers").click()
     main.get_by_text("Practice only · Invented results").wait_for()
+    assert "What remained in November 2026?" in main.inner_text()
+    assert "$202.50" in main.inner_text() and "by 40 minutes" in main.inner_text()
     page.evaluate(AXE.read_text() + "\n;void 0;")
     for width in (320, 390, 768, 1440):
         page.set_viewport_size({"width": width, "height": 920})

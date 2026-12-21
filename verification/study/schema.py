@@ -346,6 +346,41 @@ EXTRA = {
 }
 for _name, _extra in EXTRA.items():
     FIELDS[_name].update(_extra)
+
+# Keep a full copy of the last layout. Only known previous layouts can be
+# upgraded. A partial row with a missing cost must never imply zero cost.
+V3_FIELDS = {name: list(fields) for name, fields in FIELDS.items()}
+MEASURES = {
+    "attempts": {
+        "setup_result": "?ready|failed|unsupported|interrupted",
+        "first_issue_minutes": "?number",
+        "operator_hourly_usd": "?money",
+    },
+    "accounts": {
+        "repeat_need_ref": "?code",
+        "referral_ref": "?code",
+    },
+}
+for _name, _columns in MEASURES.items():
+    FIELDS[_name].update(_columns)
+GROUPS["months"] = (
+    "Monthly costs",
+    "Close a finished agency month only after reconciliation. Enter extra costs once. Include unpaid work. Use zero only if confirmed.",
+)
+KEYS["months"] = ("month",)
+FIELDS["months"] = {
+    "month": "month",
+    "close_ref": "code",
+    "all_entries_checked": BOOL,
+    "cash_after_refunds_usd": "money",
+    "founder_other_usd": "money",
+    "sales_other_usd": "money",
+    "insurance_usd": "money",
+    "overhead_usd": "money",
+    "taxes_usd": "money",
+    "staff_hours_available": "number",
+}
+OPTIONAL_TABLES = ("design", "months")
 LIMIT = 8_000_000
 
 
@@ -444,8 +479,8 @@ def parse(book: dict) -> dict:
     natural(book["start"], "date")
     need(book["purpose"] in ("training", "field"), "Unknown dataset classification.")
     tables = book["tables"]
-    if isinstance(tables, dict) and "design" not in tables:
-        tables = {**tables, "design": []}
+    if isinstance(tables, dict):
+        tables = {**{t: [] for t in OPTIONAL_TABLES}, **tables}
     need(
         isinstance(tables, dict) and set(tables) == set(FIELDS),
         "Missing or unexpected study tables.",
@@ -493,7 +528,7 @@ def read(path: Path) -> dict:
         total = 0
         for name, fields in FIELDS.items():
             source = path / (name + ".csv")
-            if name == "design" and not source.exists():
+            if name in OPTIONAL_TABLES and not source.exists():
                 result["tables"][name] = []
                 continue
             total += source.stat().st_size
@@ -502,7 +537,8 @@ def read(path: Path) -> dict:
                 reader = csv.DictReader(f)
                 need(
                     reader.fieldnames == list(fields)
-                    or reader.fieldnames == PREVIOUS_FIELDS[name]
+                    or name in PREVIOUS_FIELDS and reader.fieldnames == PREVIOUS_FIELDS[name]
+                    or name in V3_FIELDS and reader.fieldnames == V3_FIELDS[name]
                     or (name == "channels" and reader.fieldnames == PREVIOUS_CHANNELS),
                     f"Incorrect {name} CSV headers.",
                 )
@@ -513,7 +549,8 @@ def read(path: Path) -> dict:
             path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique
         )
     if isinstance(result, dict) and isinstance(result.get("tables"), dict):
-        result["tables"].setdefault("design", [])
+        for name in OPTIONAL_TABLES:
+            result["tables"].setdefault(name, [])
         for name, columns in EXTRA.items():
             rows = result["tables"].get(name)
             if not isinstance(rows, list):
@@ -525,4 +562,6 @@ def read(path: Path) -> dict:
                     row.update(dict.fromkeys(USAGE, ""))
                 if set(row) == set(PREVIOUS_FIELDS[name]):
                     row.update(dict.fromkeys(columns, ""))
+                if name in MEASURES and set(row) == set(V3_FIELDS[name]):
+                    row.update(dict.fromkeys(MEASURES[name], ""))
     return result

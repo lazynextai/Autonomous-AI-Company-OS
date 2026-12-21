@@ -8,6 +8,7 @@ from statistics import median
 
 from .evaluation import quantiles, ratio
 from .resilience import price_pressure
+from .returns import completed_months, repeat_evidence
 from .schema import need
 
 
@@ -409,7 +410,7 @@ def _entries(rows, as_of):
     return sorted(entries, key=lambda x: x["month"])
 
 
-def commercial(rows, as_of, *, qualified_replays=frozenset()):
+def commercial(rows, as_of, *, qualified_replays=frozenset(), tables=None):
     entries = _entries(rows, as_of)
     latest = month_key(as_of)
     pilots, collected_pilots, renewal, repeat, active, first_paid, signed = (
@@ -609,6 +610,10 @@ def commercial(rows, as_of, *, qualified_replays=frozenset()):
 
     return (
         {
+            **({
+                "sales_evidence": repeat_evidence(tables, entries, accepted),
+                "closed_periods": completed_months(tables, entries, as_of),
+            } if tables is not None else {}),
             "recorded_pilots": len(pilots),
             "priced_signed_pilots": len(signed),
             "qualified_signed_pilots": len(segment),
@@ -1045,6 +1050,7 @@ def analyze_business(tables, as_of):
         [r for r in tables["accounts"] if r["business"] == "agency"],
         as_of,
         qualified_replays=replays,
+        tables=tables,
     )
     owner_rows = [r for r in tables["accounts"] if r["business"] == "owner"]
     owner, _, _ = commercial(owner_rows, as_of)

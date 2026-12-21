@@ -9,6 +9,15 @@ from .transport import Stopped
 
 
 def walkthrough(log=print) -> dict:
+    return _walkthrough(log, False)
+
+
+def through_removal():
+    """The same invented request, from initial failure through cleanup."""
+    return _walkthrough(lambda *_: None, True)
+
+
+def _walkthrough(log, clean):
     from playwright.sync_api import sync_playwright
 
     issue = "WEB-41"
@@ -58,6 +67,11 @@ def walkthrough(log=print) -> dict:
                 raise Stopped("The evidence did not match the simulated review.")
             log("  Four synthetic submissions. Two missing on the first release, two delivered on the second.")
             log("  No live contacts, client work, credentials, payments or production changes.")
+            if clean:
+                from .closeout import _finish_fixture
+
+                closing = _finish_fixture(f, issue, signoff["revision"], 4)
+                return audit, signoff["digest"], closing
             return audit
         finally:
             browser.close()
