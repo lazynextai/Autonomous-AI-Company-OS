@@ -45,16 +45,24 @@ Follow the [sampling, safety and scoring rules](evaluation.md). Use fresh data a
 
 1. **Freeze** the complete register before any labelling or trial. Include exclusions. Keep the first printed reference as `PIN`.
 2. **Seal** after the independent people label the cases, before any runs. The register identifies one case in five for a second label. Resolve conflicting answers with a third person. Keep unknowns. Preserve the second printed reference as `ANSWERS`. A later change to a blind label or its reference invalidates the check.
-3. **Mask** after all attempts and before decisions. Keep the printed matching reference as `KEY`. Keep `Coordinator.json` private. Give a separate reviewer only the observations, blank decisions and corresponding approved evidence stripped of identifying clues. A reviewer who supplied a label or ran a test cannot review those cards. Inspect the evidence for indications of product names or special formatting before distribution. Keep the original sheets.
-4. **Match** the completed sheets to the original study without importing any acceptance. Compare the returned observations, discrepancies and unresolved cases. Record decisions separately. A reviewer’s recommendation can never release work.
+3. **Mask** after all attempts and before decisions. Keep the printed matching reference as `KEY`. Preserve the original folder unchanged. Keep `Coordinator.json`, the register and the answer key private. Inspect the redacted evidence for clues to tool names or previous decisions. A labeler or operator in this comparison cannot review the cards.
+4. **Match** the returned sheet to the original cards. A changed observation, missing card or different anonymous reference set prevents a match. A matching sheet cannot authorize work. Keep every disagreement and unresolved case. Check the evidence independently before recording separate decisions.
 5. **Report** with both original fingerprints after independent review and follow-up. Preserve earlier observations. Replacing the first outcome with a later success would invalidate the study.
+
+### Review privately without a spreadsheet
+
+With permission, give the independent person a copy of `Review.html` and the corresponding redacted evidence for each random card. Check the copy against the SHA-256 fingerprint in `Read first.txt` through a separate trusted route. Keep the matching key private. If a permission is missing or the evidence reveals the method, stop.
+
+Open the page locally. Check the original evidence for each code and choose an outcome. Use a distinct anonymous reference for each review note. Use **Save private draft** to pause. Reopen the original page and choose **Resume a draft**. No draft is saved automatically. Save downloads in approved private storage and handle copies according to the retention agreement. Return only the **finished sheet** (`Reviewed.csv`) through the approved private route. The page cannot send it.
+
+Alternatively use copies of `Observations.csv` and `Decisions.csv`. Keep the three observation columns unchanged. Fill only `judgement` and `reference`. The finished rows can come back in a different order. Use the same returned file path with `--responses` below. Older sheets with three columns still match only with their own older key. Their output flags that no returned observations were checked. Never treat file checks as proof of what a reviewer actually saw or of who reviewed it.
 
 ```sh
 python -m verification.study freeze .delivery/plan.json --out .delivery/register.json --packs .delivery/sheets
 python -m verification.study seal .delivery/labelled.json --head "$PIN" --out .delivery/answers.json
 python -m verification.study mask .delivery/runs.json --head "$PIN" --answers "$ANSWERS" --cards .delivery/cards
 python -m verification.study match .delivery/runs.json --head "$PIN" --answers "$ANSWERS" \
-  --cards .delivery/cards --key-digest "$KEY" --responses .delivery/returned.csv \
+  --cards .delivery/cards --key-digest "$KEY" --responses .delivery/Reviewed.csv \
   --reviewer OutsideReviewer --out .delivery/matched.json
 python -m verification.study report .delivery/observed.json --head "$PIN" --answers "$ANSWERS" \
   --html .delivery/decision.html --dashboard .delivery/Agency-summary.json

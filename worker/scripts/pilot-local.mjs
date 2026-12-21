@@ -1,5 +1,6 @@
 // Private child process for the demo. The parent supplies only temporary,
 // in-memory fixture credentials on stdin. No production settings are read.
+import { replayWithConflict } from "./retry-fixture.mjs";
 import { createInterface } from "node:readline";
 import { inbox, pilot, preview, roles } from "./pilot-runtime.mjs";
 
@@ -27,12 +28,7 @@ try {
           if (req.url !== "https://inbox.invalid/records" || req.method !== "POST")
             throw Error("Unexpected local destination");
           const wire = await req.json();
-          if (challenge === "retry") {
-            const first = await destination.request("writer", "records", wire);
-            const repeat = await destination.request("writer", "records", { ...wire, destination: "wrong-list" });
-            if (first.status !== 200 || repeat.status !== 409) throw Error("Unexpected test result");
-            return first;
-          }
+          if (challenge === "retry") return replayWithConflict(destination, wire);
           if (challenge === "legacy") delete wire.savedAlias;
           else wire.savedAlias = (wire.trace.startsWith("f") ? "a" : "f") + wire.trace.slice(1);
           return destination.request("writer", "records", wire);

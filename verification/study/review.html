@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none'; style-src 'unsafe-inline'; script-src 'sha256-@hash'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Independent review · Private copy</title>
+<style>
+*{box-sizing:border-box}html{font:100%/1.55 system-ui,sans-serif;color:#102e34;background:#f4f7f5}
+body{width:min(50rem,calc(100% - 2rem));margin:1.25rem auto 3rem}body>*+*{margin-top:1rem}
+h1,h2,p,dd,dl{margin:0}h1{font-size:clamp(1.6rem,4vw,2rem);letter-spacing:-.03em}
+h2{font-size:1.2rem}h2:focus{outline:none}p+p{margin-top:.65rem}small,.note{color:#455c60;font-size:.91rem}
+.tag{color:#055744;font-size:.82rem;letter-spacing:.08em;text-transform:uppercase;font-weight:760}
+header,main,footer,details{background:white;border-radius:1rem;padding:clamp(1rem,3vw,1.6rem);border:1px solid #ceded8}
+progress{width:100%;height:.8rem;accent-color:#00634e}
+.row{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem}.between{justify-content:space-between}
+code{font:600 .9rem/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+.observations{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin:1rem 0}
+.observations div{padding:.85rem;background:#edf5f2;border-radius:.75rem}
+dt{color:#37545b;font-size:.91rem}dd{font-weight:700}
+button,select,input{font:inherit;min-height:44px;max-width:100%;border:1px solid #657f83;border-radius:.55rem;color:inherit;background:white;padding:.55rem .8rem}
+input,select{display:block;width:100%;margin:.3rem 0}button,summary{cursor:pointer;font-weight:650}
+button:hover:not(:disabled){background:#dcf1e7;color:#164337}
+button:disabled{cursor:default;color:#51656c;background:#edf2ef}
+button.primary{background:#075544;color:white;border-color:#075544}
+label{display:block;font-weight:660;margin-top:.8rem}
+:focus-visible{outline:3px solid #964500;outline-offset:3px}#notice{min-height:1.6rem;margin:.75rem 0;color:#834012;font-weight:620}
+footer p,details p{margin:.65rem 0}.note{overflow-wrap:anywhere}
+@media(max-width:36rem){.observations{grid-template-columns:1fr}button{font-size:.93rem;padding:.6rem}code{font-size:.85rem}}
+</style>
+</head>
+<body>
+<header><p class="tag">@purpose · Private</p><h1>Review the evidence</h1>
+<p>Compare each card with the separate evidence for that code. Keep the names of the tools and the answer key out of view. No choice here can release work.</p></header>
+<main id="review" hidden>
+<div class="row between"><h2 id="position" tabindex="-1"></h2><span id="count"></span></div>
+<progress id="progress" aria-label="Cards completed"></progress>
+<p>Card <code id="card"></code></p>
+<dl class="observations"><div><dt>Browser</dt><dd id="browser"></dd></div><div><dt>Test list</dt><dd id="destination"></dd></div></dl>
+<label for="judgement">Your independent decision</label>
+<select id="judgement" autocomplete="off">
+<option value="">Choose a decision</option><option value="advance">Move ahead</option>
+<option value="hold">Hold for repair</option><option value="unresolved">Cannot tell yet</option></select>
+<label for="reference">Your review reference</label>
+<input id="reference" type="text" maxlength="32" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="rules">
+<p class="note" id="rules">Use a different anonymous code for each review note. Start with a letter. Use up to 32 letters, digits, hyphens or underscores. Keep personal details out.</p>
+<p id="notice" role="status" aria-atomic="true"></p>
+<div class="row"><button id="back">Previous</button><button id="next">Next</button><button id="gap">First unfinished</button></div>
+</main>
+<noscript>Open this file with JavaScript enabled or use the two supplied spreadsheets.</noscript>
+<footer id="tools" hidden>
+<h2>Keep your work private</h2><p>Nothing is sent. Save a draft in a private folder before closing this page. Check that you can find it. Return only the finished sheet to the coordinator through the agreed private route.</p>
+<div class="row"><button id="save">Save private draft</button><button class="primary" id="finish" disabled>Save finished sheet</button></div>
+<p class="note" role="status" id="saved"></p>
+<details><summary>Resume a draft</summary>
+<p>Open the same review page in a new window first. This protects any choices you made here.</p>
+<label for="draft">Private draft for these cards</label>
+<input type="file" id="draft" accept=".json,application/json">
+<p id="read" role="status" aria-atomic="true"></p>
+</details></footer>
+<script id="packet" type="application/json">@data</script>
+<script>@code</script>
+</body></html>

@@ -7,6 +7,10 @@ import InstallPrompt from "@/components/InstallPrompt";
 import Toaster from "@/components/Toast";
 import Splash from "@/components/Splash";
 
+// These pages are gated by the owner session. A reusable layout does not
+// make the document or a client-side navigation safe for a shared cache.
+export const dynamic = "force-dynamic";
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <>

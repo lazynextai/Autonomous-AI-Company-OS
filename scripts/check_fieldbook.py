@@ -121,6 +121,70 @@ def check_use_permissions(page, root):
     assert read(root / "invented.json")["tables"]["design"] == []
 
 
+def check_independent_review(page, root, audit):
+    """The anonymous review works offline, including interruption and resume."""
+    from verification.study.masking import review_page
+
+    cards = [
+        {"card": f"R{n:024X}", "browser": "pass", "destination": value}
+        for n, value in enumerate(("missing", "unknown", "exact"), 1)
+    ]
+    local = root / "independent.html"
+    local.write_text(review_page(cards, "training"))
+    page.goto(local.as_uri())
+    page.locator("#reference").wait_for()
+    audit("review")
+    assert page.locator("#card").inner_text() == cards[0]["card"]
+    assert page.locator("#finish").is_disabled()
+    page.select_option("#judgement", "hold")
+    page.fill("#reference", "invalid code")
+    assert page.locator("#reference").get_attribute("aria-invalid") == "true"
+    page.fill("#reference", "Note1")
+    page.click("#next")
+    page.select_option("#judgement", "unresolved")
+    page.fill("#reference", "note1")
+    assert "already in use" in page.inner_text("#notice")
+    assert page.inner_text("#count") == "0 of 3 complete"
+    page.fill("#reference", "Note2")
+    assert page.inner_text("#count") == "2 of 3 complete"
+    with page.expect_download() as saved:
+        page.click("#save")
+    draft = saved.value.path().read_bytes()
+    saved.value.delete()
+    assert b"Note2" in draft
+    page.click("summary")
+    payload = {"name": "draft.json", "mimeType": "application/json", "buffer": draft}
+    page.set_input_files("#draft", payload)
+    page.get_by_text("fresh window", exact=False).last.wait_for()
+    assert "fresh window" in page.inner_text("#read")
+    page.reload()
+    page.click("summary")
+    wrong = draft.replace(b"missing", b"unknown", 1)
+    page.set_input_files("#draft", {**payload, "buffer": wrong})
+    page.get_by_text("Choose an unchanged draft", exact=False).wait_for()
+    assert page.inner_text("#count") == "0 of 3 complete"
+    page.set_input_files("#draft", payload)
+    page.get_by_text("Draft restored.").wait_for()
+    assert page.input_value("#reference") == "Note2"
+    page.click("#gap")
+    assert page.locator("#card").inner_text() == cards[2]["card"]
+    page.select_option("#judgement", "advance")
+    page.fill("#reference", "Note3")
+    page.click("#back")
+    assert page.input_value("#judgement") == "unresolved"
+    audit("review-complete")
+    with page.expect_download() as export:
+        page.click("#finish")
+    choices = list(csv.DictReader(export.value.path().read_text().splitlines()))
+    export.value.delete()
+    assert choices == [
+        {**card, "judgement": decision, "reference": f"Note{n}"}
+        for n, (card, decision) in enumerate(zip(cards, ("hold", "unresolved", "advance")), 1)
+    ]
+    assert page.evaluate("!localStorage.length && !sessionStorage.length")
+
+
+
 def check(images: Path | None, candidates: Path | None):
     if images:
         images.mkdir(parents=True, exist_ok=True)
@@ -180,6 +244,7 @@ def check(images: Path | None, candidates: Path | None):
                     page.screenshot(path=images / f"{title}-{width}.png")
                 checks.append((title, width))
 
+            check_independent_review(page, root, audit)
             page.goto(unstarted.as_uri())
             audit("not-started")
             assert page.locator("#save").is_disabled()

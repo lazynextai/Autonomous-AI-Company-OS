@@ -510,6 +510,20 @@ def run(images: Path | None = None):
         context.add_cookies(
             [{"name": "lazynext_session", "value": owner, "url": url, "httpOnly": True}]
         )
+        # Assert the production renderer's headers, including navigation responses.
+        # Public immutable assets and signed-out redirects have separate policies.
+        for surface in ["/", "/workspace", "/analytics", "/delivery"]:
+            for variant in [{}, {"RSC": "1"}]:
+                # The framework redirects navigation requests missing the _rsc marker.
+                target = url + surface + ("?_rsc" if variant else "")
+                view = context.request.get(target, headers=variant, max_redirects=0)
+                expected = "text/x-component" if variant else "text/html"
+                assert view.headers.get("content-type", "").split(";")[0] == expected
+                directives = {token.strip().lower() for token in view.headers.get("cache-control", "").split(",")}
+                assert view.status == 200 and {"private", "no-store"} <= directives, (surface, directives)
+                assert not any(x == "public" or x.startswith("s-maxage") for x in directives)
+                assert "noindex" in view.headers["x-robots-tag"]
+        print("PASS · Owner pages and navigation responses refuse shared caching.")
         for action in ("disable", "setup", "confirm"):
             held = context.request.post(url + "/api/2fa", data={"action": action})
             assert held.status == 403 and "no-store" in held.headers["cache-control"]
