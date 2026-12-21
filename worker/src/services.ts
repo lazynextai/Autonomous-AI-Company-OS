@@ -5,6 +5,7 @@
  */
 import { Env, json, authorize, touchKey, listAll, isRead } from "./gateway";
 import { publishToBus } from "./webhooks";
+import { CHAT_PAUSED, pausedChatTarget, pausedChatUrl, pausedChat, pausedBatch, isHookRoute, eligibleForPosting } from "./chat_pause";
 import { recordLeadEvidence, listLeadEvidence, evidenceSummary, evidenceCorroborations } from "./evidence";
 import { outboundDecision, noteBreakerTrip, recordDispatchAudit, breakerAdmin } from "./breakers";
 import { openDispatchDecision, closeDispatchDecision, decisionGate } from "./decisions";
@@ -505,6 +506,10 @@ export async function handleServices(
     // 'write' key minted for CRM/store work must not get that — admin only.
     if (!(key!.scopes ?? "").split(",").map((s) => s.trim()).includes("admin"))
       return json({ error: "scope 'admin' required — connector dispatch acts as the company" }, 403);
+    if (b.dry_run !== undefined && typeof b.dry_run !== "boolean")
+      return json({ error: "dry_run must be a boolean" }, 400);
+    if (b.dry_run !== true && (pausedChatTarget(id) || (id === "ayrshare" && pausedBatch(b.platforms))))
+      return json({ ok: false, paused: true, error: CHAT_PAUSED }, 423);
     // brevoSend resolves conn:brevo then the BREVO_API_KEY secret — the
     // connector is "connected" whenever either exists.
     const cred = await connCred(env, id);
@@ -520,8 +525,8 @@ export async function handleServices(
     // recorded, in the response and in the audit row.
     // Nothing below this return runs for a dry run: no decision package, no
     // breaker trip, no social_posts row, no provider call.
-    if (b.dry_run !== undefined && typeof b.dry_run !== "boolean")
-      return json({ error: "dry_run must be a boolean" }, 400);
+    if (b.dry_run !== true && isHookRoute(id) && pausedChatTarget(id, cred))
+      return json({ ok: false, paused: true, error: CHAT_PAUSED }, 423);
     if (b.dry_run === true) {
       // Route controls are not provider payload — the preview must render
       // exactly what the real send builds (which strips them too).
@@ -648,7 +653,11 @@ export async function handleServices(
       return json({ error: "scope 'admin' required — scheduled posts publish as the company" }, 403);
     const id = String(b.connector ?? "").toLowerCase();
     if (!CONNECTOR_IDS.includes(id)) return json({ error: `unknown connector '${id}'` }, 400);
+    if (pausedChatTarget(id, isHookRoute(id) ? await connCred(env, id) : null) ||
+        (id === "ayrshare" && pausedBatch(b.platforms)))
+      return json({ ok: false, paused: true, error: CHAT_PAUSED }, 423);
     const payload: Record<string, unknown> = { text: String(b.text ?? "").slice(0, 10000) };
+    if (id === "ayrshare") payload.platforms = b.platforms;
     for (const k of ["image_url", "to", "subject", "title", "body", "visibility", "share_now"])
       if (b[k] !== undefined) payload[k] = b[k];
     if (!payload.text && !b.to) return json({ error: "text (or a to/subject pair) required" }, 400);
@@ -2198,6 +2207,10 @@ async function callConnector(
   env: Env, id: string, cred: string, b: Record<string, unknown>,
   opts: { dryRun?: boolean; capture?: CapturedRequest[] } = {},
 ): Promise<{ ok: boolean; status?: number; body?: unknown; error?: string }> {
+  // Recheck at the last common dispatch point, including delayed work.
+  if (opts.dryRun !== true && (pausedChatTarget(id, cred) ||
+      (id === "ayrshare" && pausedBatch(b.platforms))))
+    return { ok: false, status: 423, error: CHAT_PAUSED };
   // The capability table permits only adapters with a capture path.
   // Non-HTTP dispatches must return before signing or opening sockets.
   if (opts.dryRun) {
@@ -2209,7 +2222,11 @@ async function callConnector(
   // inline fetch, resolves to the recorder during a dry run.
   const dry = opts.dryRun ? makeDryTransport(opts.capture ?? []) : null;
   const fetch: typeof globalThis.fetch = dry ? dry.fetch : globalThis.fetch;
-  const connPost: PostFn = dry ? dry.post : connPostSend;
+  const connPost: PostFn = dry ? dry.post : async (url, init) => {
+    if (pausedChatUrl(url)) return { ok: false, status: 423, error: CHAT_PAUSED };
+    // Replaying a callback on an unreviewed redirect could send it to chat.
+    return connPostSend(url, isHookRoute(id) ? { ...init, redirect: "manual" } : init);
+  };
   const text = String(b.text ?? "").slice(0, 10000);
   switch (id) {
     case "x": {
@@ -3057,6 +3074,11 @@ async function callConnector(
       ).filter((id) => !BROKEN_DTO.has(byId.get(id) ?? ""));
       if (!targets.length)
         return { ok: false, status: 503, error: "conn:postiz resolved zero target integrations" };
+      // Check the entire audience before warm-up or any delivery. Never
+      // trim a selection and publish a partial result behind the user's back.
+      if (!dry && (pausedBatch(targets.map(id => byId.get(id))) ||
+          pausedChat(String((b.settings as Record<string, unknown> | undefined)?.__type ?? ""))))
+        return { ok: false, status: 423, error: CHAT_PAUSED };
       // Self-hosted wordpress channel targets a CF Container that sleeps after
       // 30m idle — Postiz's publish fetch times out against a cold start
       // (~45s) and the post lands in ERROR. Pre-warm the site before dispatch.
@@ -3362,11 +3384,34 @@ const QUEUE_DELAY_MAX = 43_200; // Queues delaySeconds cap (12h)
 
 export type SocialPostOutcome = "posted" | "failed" | "requeued" | "skipped";
 
+// Hold only the affected destinations. Skip credentials entirely for
+// named chats. No attempt or queue state changes are made for held rows.
+async function allowedPostRows(env: Env, postId?: number): Promise<string> {
+  const hooks = "SELECT DISTINCT lower(trim(connector)) AS route FROM social_posts " +
+    "WHERE lower(trim(connector)) IN ('webhook','teams','mattermost','matrix') AND ";
+  const match = postId === undefined
+    ? env.DB.prepare(hooks + "status IN ('queued', 'posting') AND run_at <= ?").bind(Date.now())
+    : env.DB.prepare(hooks + "id = ? AND status = 'queued'").bind(postId);
+  const rows = await match.all<{ route: string }>();
+  const held = new Set<string>();
+  for (const { route } of rows.results ?? []) {
+    if (!isHookRoute(route)) continue;
+    try {
+      if (pausedChatTarget(route, await connCred(env, route))) held.add(route);
+    } catch {
+      // A settings failure on one hook must not stall unrelated routes.
+      held.add(route);
+    }
+  }
+  return eligibleForPosting(held);
+}
+
 // One message = one row. 'skipped' covers cancelled rows and duplicate
 // deliveries that arrive after the row already left 'queued'.
 export async function dispatchSocialPost(env: Env, postId: number): Promise<SocialPostOutcome> {
+  const allowed = await allowedPostRows(env, postId);
   const claim = await env.DB.prepare(
-    "UPDATE social_posts SET status = 'posting', attempts = attempts + 1, run_at = ? WHERE id = ? AND status = 'queued'",
+    "UPDATE social_posts SET status = 'posting', attempts = attempts + 1, run_at = ? WHERE id = ? AND status = 'queued' AND " + allowed,
   ).bind(Date.now() + SOCIAL_STUCK_MS, postId).run();
   if (!claim.meta.changes) return "skipped";
   const row = await env.DB.prepare(
@@ -3520,6 +3565,14 @@ export async function dispatchSocialPost(env: Env, postId: number): Promise<Soci
     await recordDispatchLedger(env, row.connector, {
       ok: false, retries: Math.max(row.attempts - 1, 0), source: "scheduled",
     });
+    if (out.status === 423 && out.error === CHAT_PAUSED) {
+      // The final recipient list is only known after resolving the relay.
+      // Retain the content and a visible reason for explicit review.
+      await env.DB.prepare(
+        "UPDATE social_posts SET status = 'failed', last_error = ? WHERE id = ? AND status = 'posting'",
+      ).bind(CHAT_PAUSED, postId).run();
+      return "failed";
+    }
     return await failOrRequeue(String(out.error ?? out.status ?? "dispatch failed"));
   } catch (e) {
     await recordDispatchAudit(env, row.connector, false, undefined, "scheduled");
@@ -3561,14 +3614,15 @@ export async function dispatchScheduledPosts(env: Env): Promise<{ posted: number
      )`,
   ).run();
   const now = Date.now();
+  const allowed = await allowedPostRows(env);
   // Rescue claims orphaned by a dead consumer — 'posting' + claim deadline
   // (run_at) in the past means nobody owns the row. Rescue runs BEFORE the
   // due-select so a rescued row is enqueued in the same tick.
   await env.DB.prepare(
-    "UPDATE social_posts SET status = 'queued', run_at = ? WHERE status = 'posting' AND run_at <= ?",
+    "UPDATE social_posts SET status = 'queued', run_at = ? WHERE status = 'posting' AND run_at <= ? AND " + allowed,
   ).bind(now, now).run();
   const { results: due } = await env.DB.prepare(
-    "SELECT id FROM social_posts WHERE status = 'queued' AND run_at <= ? ORDER BY run_at LIMIT 20",
+    "SELECT id FROM social_posts WHERE status = 'queued' AND run_at <= ? AND " + allowed + " ORDER BY run_at LIMIT 20",
   ).bind(now).all<{ id: number }>();
 
   let posted = 0, failed = 0;

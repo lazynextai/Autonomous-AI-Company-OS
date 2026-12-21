@@ -3,6 +3,7 @@
  * /bus/publish fans out to registered endpoints. Deliveries are logged.
  */
 import { Env, json, authorize, touchKey, isRead } from "./gateway";
+import { CHAT_PAUSED, pausedChatUrl } from "./chat_pause";
 
 interface WebhookEndpoint {
   id: number;
@@ -25,6 +26,13 @@ async function hmac(secret: string, body: string): Promise<string> {
 }
 
 async function deliver(env: Env, ep: WebhookEndpoint, channel: string, messageId: string, payload: string) {
+  if (pausedChatUrl(ep.url)) {
+    // A local refusal has no HTTP status. Never store the destination URL.
+    await env.DB.prepare(
+      "INSERT INTO webhook_deliveries (endpoint_id, channel, message_id, status_code, error) VALUES (?, ?, ?, ?, ?)",
+    ).bind(ep.id, channel, messageId, null, CHAT_PAUSED).run();
+    return;
+  }
   // Platform-aware formatting: Slack/Discord/Teams/Google Chat accept
   // {content|text}, Telegram needs chat_id+text, everything else gets
   // the raw event.
@@ -57,7 +65,8 @@ async function deliver(env: Env, ep: WebhookEndpoint, channel: string, messageId
   let status: number | null = null;
   let error: string | null = null;
   try {
-    const r = await fetch(ep.url, { method: "POST", headers, body });
+    const r = await fetch(ep.url, { method: "POST", headers, body, redirect: "manual" });
+    if (r.status >= 300 && r.status < 400) error = "Callback redirect held for review.";
     status = r.status;
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
