@@ -32,3 +32,17 @@ def test_retired_promo_links_show_the_current_review():
     assert json.loads((public / "sample.json").read_text())["receiptPolicy"] == "pair/1"
     assert "/replay" in (ROOT / "dashboard/app/signup/page.tsx").read_text()
     assert "/signup" not in (ROOT / "dashboard/app/login/page.tsx").read_text()
+
+
+def test_the_public_guide_keeps_company_setup_and_access_counts_separate():
+    intro = (ROOT / "README.md").read_text()
+    assert "What counts as evidence" in intro
+    assert "saved test address" in intro and "docs/company-operations.md" in intro
+    assert "## System architecture" in intro
+    assert "make worker-deploy" not in intro
+    assert "### Required Environment Variables" not in intro
+    operations = (ROOT / "docs/company-operations.md").read_text()
+    assert "connector-readiness.md" in operations and "ops/history-drive/README.md" in operations
+    for text in (operations, intro):
+        assert "credential-present" not in text
+        assert "optional TOTP" not in text

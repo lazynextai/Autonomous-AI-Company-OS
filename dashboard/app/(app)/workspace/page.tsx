@@ -19,7 +19,7 @@ const steps = [
   },
   {
     title: "Check before handover",
-    text: "Use a separate test list and an independent reviewer. Hold the handover if any result is missing or has changed.",
+    text: "Ask an independent reviewer to match each saved test address with the one typed. Hold the handover if the test list is incomplete or has changed.",
     Icon: SendToBack,
   },
 ];
@@ -114,6 +114,9 @@ export default function WorkspacePage() {
           </p>
         )}
         <p className="text-sm">
+          <a className="text-accentSoft underline" rel="noreferrer" href="https://lazynext.com/handover#address-check">
+            Try an address mix-up
+          </a>{" · "}
           <a className="text-accentSoft underline" href="https://lazynext.com/replay">
             Try eight repair decisions with invented records
           </a>{" · "}

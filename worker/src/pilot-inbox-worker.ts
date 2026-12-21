@@ -55,7 +55,7 @@ export class ReleaseRecords extends WorkerEntrypoint<Env> {
       // for six attempts. Never join several independently successful reads.
       const keys = request.attempts.map(p => p.trace);
       const { results, success } = await db.prepare(
-        "SELECT trace, event_id AS id, release, destination, created_at AS created, expires_at AS expires " +
+        "SELECT trace, event_id AS id, release, destination, created_at AS created, expires_at AS expires, recipient_check AS mapping " +
         "FROM test_records WHERE trace IN (" + keys.map(() => "?").join(",") + ") AND expires_at>? " +
         "ORDER BY trace, event_id LIMIT 7",
       ).bind(...keys, cutoff).all<StoredRecord>();

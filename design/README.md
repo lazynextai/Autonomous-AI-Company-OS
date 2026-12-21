@@ -4,7 +4,7 @@ Use the [handover example](https://lazynext.com/handover) to check how a change 
 
 The public signup check and the private workspace serve one job. The agency needs to know what happened, which release was checked, who reviewed it and what remains unresolved. The examples below come from the working interface with invented records.
 
-[Try the repair](https://lazynext.com/replay) · [Preview a handover](https://lazynext.com/sample) · [Owner sign-in](https://dashboard.lazynext.com/workspace)
+[Try an address mix-up](https://lazynext.com/handover#address-check) · [Try the repair](https://lazynext.com/replay) · [Preview a handover](https://lazynext.com/sample) · [Owner sign-in](https://dashboard.lazynext.com/workspace)
 
 ![The public review shows what people saw and what arrived.](screens/signup-review.png)
 

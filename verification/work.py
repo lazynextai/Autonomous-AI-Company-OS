@@ -6,7 +6,7 @@ changes task status or substitutes for checking the separately held reference.
 
 from __future__ import annotations
 
-from . import RECEIPT_POLICY, RUNNER_VERSION, WIDTHS
+from . import PILOT_RECEIPT_POLICY, RECEIPT_POLICY, RUNNER_VERSION, WIDTHS, receipt_policy
 
 
 def _require(condition):
@@ -110,7 +110,11 @@ def verify_work(events, entries):
                 run["observedAt"] == at and run["observeAfter"] <= at < run["expiresAt"]
             )
             if "receiptPolicy" in prior or "receiptPolicy" in run:
-                _require(run.get("receiptPolicy") == RECEIPT_POLICY)
+                policy = run.get("receiptPolicy")
+                # Older records remain readable. Only a current pilot can
+                # support clearance, and no read can change a run's policy.
+                _require(policy in (RECEIPT_POLICY, receipt_policy(t["spec"]["mode"])))
+                _require(not prior.get("receiptPolicy") or prior["receiptPolicy"] == policy)
                 shared = 0
                 for before, after in zip(prior["probes"], run["probes"], strict=True):
                     r = after["receipt"]
@@ -120,6 +124,11 @@ def verify_work(events, entries):
                         if last_reading.get("available") else last_reading.get("previous")
                     )
                     _require(type(r["available"]) is bool)
+                    if policy == PILOT_RECEIPT_POLICY and r["available"]:
+                        _require(r.get("mapping") in ("matched", "different", "unverified"))
+                        _require(r["mapping"] == "unverified" or r["matches"] + r["other"] > 0)
+                    else:
+                        _require("mapping" not in r)
                     if not r["available"]:
                         _require(r["matches"] == r["other"] == 0 and r["digest"] is None)
                         _require(r.get("previous") == earlier and not r.get("reused"))
@@ -171,11 +180,12 @@ def work_record(entries, *, pinned: bool):
             and not p["receipt"]["other"]
             and not p["receipt"].get("conflict")
             and not p["receipt"].get("reused")
+            and (spec["mode"] != "pilot" or p["receipt"].get("mapping") == "matched")
         )
         for p in run.get("probes", [])
     )
     current = (run.get("tool", {}).get("runner") == RUNNER_VERSION
-               and run.get("receiptPolicy") == RECEIPT_POLICY)
+               and run.get("receiptPolicy") == receipt_policy(spec["mode"]))
     complete = bool(
         t["attempts"]
         and t["attempts"] == costs["recordedRuns"]

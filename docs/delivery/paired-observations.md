@@ -7,7 +7,8 @@ A successful confirmation can hide a lost signup. Two real but incomplete readin
 1. After an authorized test on the same release, the browser reports a stable response at 390 and 1280 px, with display checks at 340, 768 and 1440 px. Only the first two submit anything.
 2. After the observation window, the independent observer looks up the two different references in one read. The supplied test list uses one database statement and one cutoff for expiry. It limits results, checks both references and reports incomplete evidence rather than silently truncating it.
 3. Each reference must have exactly one matching business record for the approved release and destination. Duplicate notifications for that record count once. One record appearing for both attempts blocks the review. The observer compares identifiers in memory. The controller receives counts, digests and a conflict marker, never raw business IDs.
-4. The operator and reviewer still need to check scope, visual quality, cost and permission. The customer decides on handover. An automated result never releases a website.
+4. An agency review requires a match between each entered test address and the one chosen for the final subscriber. The test list compares synthetic aliases locally. A missing comparison holds approval. A mismatch blocks it. Creation and expiry times are part of the evidence, even if a changed time remains inside the window.
+5. The operator and reviewer still need to check scope, visual quality, cost and permission. The customer decides on handover. An automated result never releases a website.
 
 | Observation | Effect |
 | --- | --- |
@@ -21,7 +22,7 @@ A later complete observation may resolve an earlier gap before acceptance. It ca
 
 ## Compatibility
 
-Update the independent inbox, controller, dashboard and private observer together. Keep the old single-trace GET for erasure checks. New decisions use the read-only POST to `/observations`, the observer's `pair/1` marker and the existing `journey/1` history. No schema migration is required. Old handovers remain historical and cannot provide new release clearance. If data cannot be read, stop and reconcile before any new test. Preserve the earlier receipt log and pin its digest outside the control service. A copied export cannot update itself.
+Update the independent inbox, controller, dashboard and private observer together. Keep the old single-trace GET for erasure checks. Agency decisions use the read-only POST to `/observations` with `pair/2` and the existing `journey/1` history. Install [the third migration](../../db/inbox/003_recipient_check.sql) once on the isolated test inbox only, outside open tests. The local fixture and practice path use `pair/1` to teach the count checks. They cannot establish address evidence for an agency. Existing records stay unverified. Do not relabel an earlier reading or mix policies on one run. Old handovers remain historical and cannot provide new release clearance. If data cannot be read, stop and reconcile before any new test. Preserve the earlier receipt log and pin its digest outside the control service. A copied export cannot update itself.
 
 ## Reproduce locally
 

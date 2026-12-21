@@ -5,6 +5,7 @@
  * This is the terminal sandbox inbox itself, never an echo of the browser.
  */
 import { authenticate, body } from "./delivery/http";
+import { recipientCheck } from "./delivery/recipient";
 import { code, Invalid, requireThat } from "./delivery/model";
 
 interface Env {
@@ -51,8 +52,12 @@ async function serve(req: Request, env: Env) {
     requireThat(actor === "writer", "A test producer is required.", 403);
     requireThat(req.method === "POST", "POST required.", 405);
     const b = await body(req);
-    requireThat(Object.keys(b).length === 4 && typeof b.trace === "string" && /^[0-9a-f]{32}$/.test(b.trace),
-      "Provide only id, trace, destination and release.");
+    const supplied = Object.hasOwn(b, "savedAlias");
+    requireThat(Object.keys(b).length === (supplied ? 5 : 4) &&
+      typeof b.trace === "string" && /^[0-9a-f]{32}$/.test(b.trace) &&
+      (!supplied || (typeof b.savedAlias === "string" && /^[0-9a-f]{32}$/.test(b.savedAlias))),
+      "Send only the record reference, trace, release, test list and optional synthetic alias.");
+    const mapped = recipientCheck(b.trace, b.savedAlias);
     const id = code(b.id, "Record");
     const release = code(b.release, "Release");
     const destination = code(b.destination, "Destination");
@@ -62,17 +67,26 @@ async function serve(req: Request, env: Env) {
     // perform catch-up cleanup. Reading a receipt always stays read-only.
     await removeExpired(db, now);
     const row = await db.prepare(
-      `INSERT OR IGNORE INTO test_records(event_id,trace,destination,release,created_at,expires_at)
-       SELECT ?,?,?,?,?,?
+      `INSERT OR IGNORE INTO test_records(event_id,trace,destination,release,created_at,expires_at,recipient_check)
+       SELECT ?,?,?,?,?,?,?
        WHERE NOT EXISTS (SELECT 1 FROM closed_test_traces WHERE trace_digest=? AND expires_at>?)
        RETURNING event_id`,
-    ).bind(id, b.trace, destination, release, now, now + days * 86400000, closed, now).first();
+    ).bind(id, b.trace, destination, release, now, now + days * 86400000, mapped, closed, now).first();
     if (!row) {
       requireThat(!await db.prepare("SELECT 1 FROM closed_test_traces WHERE trace_digest=? AND expires_at>?")
         .bind(closed, now).first(), "This test has been erased. Do not retry.", 410);
+      // A second, contradictory mapping for this same subscriber must never
+      // leave an apparently good first record. Downgrade atomically. A later
+      // replay cannot restore that match or upgrade a record without evidence.
+      const conflict = await db.prepare(
+        "UPDATE test_records SET recipient_check=CASE WHEN ?='different' THEN 'different' ELSE 'unverified' END " +
+        "WHERE event_id=? AND trace=? AND destination=? AND release=? AND expires_at>? " +
+        "AND recipient_check<>? AND recipient_check<>'different' RETURNING 1",
+      ).bind(mapped, id, b.trace, destination, release, now, mapped).first();
+      requireThat(!conflict, "The mapped test subscriber changed. Reconcile this attempt.", 409);
       const replay = await db.prepare(
-        "SELECT 1 FROM test_records WHERE event_id=? AND trace=? AND destination=? AND release=? AND expires_at>?",
-      ).bind(id, b.trace, destination, release, now).first();
+        "SELECT 1 FROM test_records WHERE event_id=? AND trace=? AND destination=? AND release=? AND expires_at>? AND recipient_check=?",
+      ).bind(id, b.trace, destination, release, now, mapped).first();
       requireThat(replay, "Record ID conflict.", 409);
     }
     return { saved: true, replay: !row };
@@ -82,23 +96,30 @@ async function serve(req: Request, env: Env) {
     requireThat(req.method === "POST", "POST required.", 405);
     const input = await body(req);
     const traces = input.traces;
-    requireThat(Object.keys(input).length === 1 && Array.isArray(traces) && traces.length === 2 &&
+    const mapped = input.policy === "pair/2";
+    requireThat(Object.keys(input).length === (mapped ? 2 : 1) && Array.isArray(traces) && traces.length === 2 &&
       traces.every(t => typeof t === "string" && /^[0-9a-f]{32}$/.test(t)) && traces[0] !== traces[1],
       "Provide exactly two distinct test references.");
     // Use one statement and one expiry cutoff for both attempts. A new arrival
     // or erasure between two independent reads must not manufacture a pass.
-    const { results } = await db.prepare(
-      "SELECT trace, event_id AS id, destination, release FROM test_records " +
+    const { results, success } = await db.prepare(
+      "SELECT trace, event_id AS id, destination, release, created_at AS created, " +
+      "expires_at AS expires, recipient_check AS mapping FROM test_records " +
       "WHERE trace IN (?, ?) AND expires_at>? ORDER BY trace, event_id LIMIT 513",
     ).bind(traces[0], traces[1], Date.now())
-      .all<{ trace: string; id: string; destination: string; release: string }>();
+      .all<{ trace: string; id: string; destination: string; release: string;
+        created: number; expires: number; mapping: string }>();
+    const received = Date.now();
     const probes = traces.map(trace => {
-      const events = results.filter(r => r.trace === trace)
-        .map(({ id, destination, release }) => ({ id, destination, release }));
-      const complete = results.length < 513 && events.length <= 256;
+      const selected = results.filter(r => r.trace === trace);
+      const events = selected.map(({ id, destination, release, created, expires, mapping }) => ({
+        id, destination, release, ...(mapped ? { created, expires, mapping } : {}),
+      }));
+      const complete = success === true && results.length < 513 && events.length <= 256 &&
+        selected.every(row => row.created <= received && row.expires > received);
       return { trace, complete, events: complete ? events : [] };
     });
-    return { policy: "pair/1", probes };
+    return { policy: mapped ? "pair/2" : "pair/1", probes };
   }
   const parts = /^\/receipts\/([0-9a-f]{32})$/.exec(url.pathname);
   requireThat(parts, "Unknown receipt.", 404);

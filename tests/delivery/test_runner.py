@@ -36,7 +36,7 @@ def test_local_walkthrough_has_linked_consent_repair_retest_and_independent_revi
     assert work_record(tickets,pinned=False)["observedOutcome"] == "hold"
     assert work_record(tickets[:7],pinned=True)["observedOutcome"] == "hold"
     assert "Synthetic walkthrough" in report
-    assert "0 correct" in report and "1 correct" in report
+    assert "0 on target" in report and "1 on target" in report
     assert "127.0.0.1" not in report and "lazynext.invalid" not in report
     assert all(
         p["trace"] not in report

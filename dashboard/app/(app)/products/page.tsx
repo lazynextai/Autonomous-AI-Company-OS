@@ -4,6 +4,7 @@ import { Card, PageHeader } from "@/components/ui";
 import { offering } from "@/lib/offering";
 
 const examples = [
+  { title: "Try an address mix-up", href: "/handover#address-check", icon: FileCheck2, body: "The totals and record numbers look right. See what happens when two saved addresses are exchanged." },
   { title: "See a repair", href: "/sample", icon: ClipboardCheck, body: "Compare the original and repaired forms. Both show a confirmation, but only one delivers both signups." },
   { title: "Check all six records", href: "/handover", icon: FileCheck2, body: "Try seven examples. Find the missing signup and the duplicate that hides it." },
   { title: "Compare the checks", href: "/benchmark", icon: BookOpenCheck, body: "See where a simpler checklist did just as well and where the evidence ran out." },
@@ -41,7 +42,7 @@ export default function ProductsPage() {
         </div>
       </section>
       <h2 className="mb-3 text-lg font-semibold text-fg">Try the public examples</h2>
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         {examples.map(({title, href, icon: Icon, body}) => (
           <a key={href} href={"https://lazynext.com" + href} rel="noreferrer" target="_blank"
             className="block rounded-[14px] bg-card border border-border p-5 transition hover:border-accent">

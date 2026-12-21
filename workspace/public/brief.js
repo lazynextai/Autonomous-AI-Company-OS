@@ -11,7 +11,7 @@ const needs = {
 };
 const steps = [
   "Prepare a private copy of the email-only form. Mark the exact version and expected confirmation.",
-  "Set aside an empty test list. Disconnect real people, messages, payments and follow-up actions.",
+  "Set aside an empty test list. Disconnect real people, messages, payments and follow-up actions. Confirm it can compare each final saved test address with the one typed.",
   "Get written permission for the exact forms, dates and submission limit. Agree who can stop the work and when test records must be erased.",
   "Choose a reviewer who did not do the work. They must inspect what people see and compare it with the test records.",
 ];
@@ -59,7 +59,7 @@ export function readBrief(input) {
     "Check the keyboard path at 390 and 1280 pixels. Submit once at each size with invented details.",
     "Look at 340, 768 and 1440 pixels without submitting again. Inspect the visible reply.",
     "Keep a separate copy of the original form list. Get separate approval for repeat checks of that list. Agree who can read the records and until when.",
-    "Find one matching record per submission. Recheck the whole set together before handover. A matching total alone can hide mistakes.",
+    "Find one matching record with the right test address per submission. Recheck the whole set together before handover. A matching total alone can hide mistakes.",
     "Opening, refreshing or downloading the job can repeat that check without a new submission. Hold handover if permission ends.",
     "Stop on missing, repeated, changed or uncertain evidence. This reading covers only the agreed test list.",
     "Keep the original finding. A fresh review is required after a change.",

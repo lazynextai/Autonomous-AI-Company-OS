@@ -3,12 +3,13 @@
 > Supervised pilot for an approved email-only signup on a private preview.
 > The proposed $450 fee covers 30 days, two reviews, one isolated test list and up to three email-only signup forms.
 > Each review uses the keyboard at 390 and 1280 px. The reply is observed for 2.5 seconds. Display-only samples at 340, 768 and 1440 px make no submissions.
-> Both attempts must have different matching records in one read. The agency reviewer checks the visible form and reply before accepting. Live emails, sales and accessibility conformance remain untested.
+> Both attempts must have different matching records in one read. Agency checks compare the final test address with the one typed. Unknown or different addresses hold the handover. The agency reviewer checks the visible form and reply before accepting. Live emails, sales and accessibility conformance remain untested.
 > Examples use synthetic data. New customer access is closed. No automatic renewal. Billing demos are test-only.
 
 - [Try eight repair decisions](https://lazynext.com/replay) · Invented observations only. Both attempts need distinct records in the same read. A later contradiction can reopen a decision.
 - [Sample handover](https://lazynext.com/sample)
 - [Try seven handover decisions](https://lazynext.com/handover) · An approved agency setup rechecks the original records for up to three forms together. Repeat checks on opening, refreshing or downloading the job require separate, time-limited permission. Saved copies can be compared on the viewer’s device. Practice data only.
+- [Try an address mix-up](https://lazynext.com/handover#address-check) · Change the saved labels without entering personal data. The rules and a direct comparison both caught 743 rearrangements of invented addresses.
 - [Whole-set experiment](https://lazynext.com/benchmark#whole-set) · A careful original-row comparison matched these invented results. No independent customer benchmark.
 - [Synthetic JSON example](https://lazynext.com/sample.json)
 - [Synthetic comparison and limitations](https://lazynext.com/benchmark)

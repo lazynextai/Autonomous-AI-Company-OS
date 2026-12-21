@@ -69,7 +69,7 @@
       <fieldset>
         <legend>What can you provide?</legend>
         <label><input type="checkbox" value="preview">A private preview with a build ID. The form asks only for an email address.</label>
-        <label><input type="checkbox" value="inbox">An isolated test list with real contacts, messages and other actions switched off.</label>
+        <label><input type="checkbox" value="inbox">A separate list that can compare saved test addresses. No real contacts, messages or follow-up actions.</label>
         <label><input type="checkbox" value="approval">Written client permission for this version, a time limit, a way to stop and a deletion plan.</label>
         <label><input type="checkbox" value="review">An independent reviewer who can see the form and compare the evidence with the current process.</label>
       </fieldset>
@@ -94,23 +94,25 @@
 <section class="section split" aria-labelledby="example">
   <h2 id="example">What would you receive?</h2>
   <div><p>Read a <a href="/sample">sample handover</a> with a missing test record and the result after a repair. See which questions the agency still has to answer.</p>
-  <p>A correct test record tells you what reached a separate list. Live emails and sales follow-up remain untested.</p></div>
+  <p>The form must show which test address it saved. <a href="/handover#address-check">See why a count alone can miss a mix-up.</a> Live emails and sales follow-up remain untested.</p></div>
 </section>
 <section class="section two" aria-labelledby="value">
   <div>
     <p class="eyebrow">Private estimate · USD</p>
     <h2 id="value">Is the review worth $450?</h2>
-    <p>Compare the same two reviews both ways. Count setup, meetings and checking the results in your team’s hours. Include any agreed resale fee or separately avoided cost only once. Leave guessed sales at zero.</p>
+    <p>Compare two reviews with the least expensive method you trust. Include setup, meetings, fixes and checking the results in your hours. Only count existing fees you could stop paying. Use zero for guessed sales. Count each benefit once.</p>
     <p>At $60 per hour, the fee takes 7½ hours of savings to recover. If your own checklist is enough, keep using it.</p>
     <p>Your numbers stay on this page and out of the checklist.</p>
   </div>
   <div class="estimate" id="estimate" hidden>
     <fieldset>
       <legend>Try your own figures</legend>
-      <label>Hours using your current process<input type="number" id="usual" min="0" max="10000" step="0.01" value="10" required></label>
+      <label>Hours with your best alternative<input type="number" id="usual" min="0" max="10000" step="0.01" value="10" required></label>
       <label>Hours with this review<input type="number" id="newhours" min="0" max="10000" step="0.01" value="7" required></label>
       <label>Value of an hour ($)<input type="number" id="rate" min="0" max="100000" step="0.01" value="60" required></label>
-      <label>Other documented benefit ($)<input type="number" id="benefit" min="0" max="10000000" step="0.01" value="0" required></label>
+      <label>Other confirmed benefit, such as a resale fee ($)<input type="number" id="benefit" min="0" max="10000000" step="0.01" value="0" required></label>
+      <label>Existing fees you would save ($)<input type="number" id="avoided" min="0" max="10000000" step="0.01" value="0" required></label>
+      <label>Extra costs besides the $450 fee ($)<input type="number" id="added" min="0" max="10000000" step="0.01" value="0" required></label>
     </fieldset>
     <p id="savings" class="note" role="status" aria-atomic="true"></p>
     <button id="reset-values" type="button">Restore example</button>

@@ -6,7 +6,7 @@ Use `make closeout-demo` for a rehearsal. This creates a new fictional agency on
 
 Keep the approval, permission to erase, deadline, responsible people and independent record of removals in the client’s protected system. Agree on how to handle legal holds, incidents and backups with the client first. A deletion instruction from the website under test cannot authorize anything. Use invented test references only. Never put real exports or receipts in Git, public reports, the study or a public page checker.
 
-The private test list uses the dedicated [base schema](../../db/inbox/001_inbox.sql) followed by [the added table](../../db/inbox/002_closed_traces.sql). Apply the second migration before changing an existing **test** service. Never run these files on the main company database. Run the scheduled sweep and check that it works in the approved environment. Do not upgrade during an open test.
+The private test list uses the dedicated [base schema](../../db/inbox/001_inbox.sql) followed by [the retry block](../../db/inbox/002_closed_traces.sql) and [the address comparison](../../db/inbox/003_recipient_check.sql). Apply each missing migration in order before changing an idle **test** service. Existing records receive an unverified status. Never run these files on the main company database. Run the scheduled sweep and check that it works in the approved environment. Do not upgrade during an open test.
 
 ## When the owner authorizes removal
 

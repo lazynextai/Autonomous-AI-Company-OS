@@ -5,12 +5,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Can you trust six signup records? | Lazynext</title>
-<meta name="description" content="Try seven handover decisions with three forms. Compare each test entry with its original and spot a missing signup even when the total looks right.">
+<meta name="description" content="Compare the address entered with the one saved. Spot a mix-up and try seven handover decisions with invented signups.">
 <link rel="canonical" href="https://lazynext.com/handover">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/favicon.png">
 <meta property="og:title" content="Can you trust six signup records? | Lazynext">
-<meta property="og:description" content="Try seven handover decisions with three forms. Compare each test entry with its original and spot a missing signup even when the total looks right.">
+<meta property="og:description" content="Compare the address entered with the one saved. Spot a mix-up and try seven handover decisions with invented signups.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lazynext.com/handover">
 <meta property="og:image" content="https://lazynext.com/signup-review.png">
@@ -22,7 +22,7 @@
 <meta name="twitter:image" content="https://lazynext.com/signup-review.png">
 <meta name="twitter:image:alt" content="Sample signup report. The first check found no test records. After repair, both arrived and the result is ready for review.">
 <meta name="twitter:title" content="Can you trust six signup records? | Lazynext">
-<meta name="twitter:description" content="Try seven handover decisions with three forms. Compare each test entry with its original and spot a missing signup even when the total looks right.">
+<meta name="twitter:description" content="Compare the address entered with the one saved. Spot a mix-up and try seven handover decisions with invented signups.">
 <link rel="stylesheet" href="/site.css">
 <link rel="stylesheet" href="/handover.css">
 <script type="module" src="/handover.js"></script>
@@ -147,10 +147,51 @@
     </div>
   </section>
 </div>
+<section class="section swap" id="address-check" aria-labelledby="address-title">
+  <div class="swap-head">
+    <p class="eyebrow">Try a mix-up · Invented signups</p>
+    <h2 id="address-title">Right list. Wrong address.</h2>
+    <p>Each letter stands for a different test address. The header saved B for A and A for B. Both entries have the right record number. Can you fix the two letters in <strong>Saved</strong>?</p>
+    <p>Choose <strong>?</strong> to see what happens when the address can’t be checked. Changes stay on this page. No email goes out.</p>
+    <div id="swap-actions" hidden>
+      <button type="button" id="swap-reset">Mix up A and B</button>
+      <button type="button" id="swap-match">Show a match</button>
+      <button type="button" id="swap-save">Save notes</button>
+    </div>
+    <a class="more" href="/benchmark#addresses">See results for 746 arrangements <span aria-hidden="true">→</span></a>
+  </div>
+  <div id="swap-lab" hidden><div class="swap-tools"><label for="form-count">Example size</label>
+    <select id="form-count"><option value="2" data-decisions="AXUXXXUXU">1 form · 2 signups</option><option value="4" data-decisions="AXUXXXUXUXXXXXXXXXUXUXXXUXUXXXXXXXXXXXXXXXXXXXXXXXXXXXUXUXXXUXUXXXXXXXXXUXUXXXUXU">2 forms · 4 signups</option><option value="6" data-decisions="AXUXXXUXUXXXXXXXXXUXUXXXUXUXXXXXXXXXXXXXXXXXXXXXXXXXXXUXUXXXUXUXXXXXXXXXUXUXXXUXUXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXUXUXXXUXUXXXXXXXXXUXUXXXUXUXXXXXXXXXXXXXXXXXXXXXXXXXXXUXUXXXUXUXXXXXXXXXUXUXXXUXUXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXUXUXXXUXUXXXXXXXXXUXUXXXUXUXXXXXXXXXXXXXXXXXXXXXXXXXXXUXUXXXUXUXXXXXXXXXUXUXXXUXUXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXUXUXXXUXUXXXXXXXXXUXUXXXUXUXXXXXXXXXXXXXXXXXXXXXXXXXXXUXUXXXUXUXXXXXXXXXUXUXXXUXU" selected>3 forms · 6 signups</option></select></div>
+    <div class="swap-card">
+      <table><caption>Compare the test addresses</caption>
+      <thead><tr><th scope="col">Form</th><th scope="col">Typed</th><th scope="col">Saved</th><th scope="col">Result</th></tr></thead>
+      <tbody><tr><th scope="row">Header · 390 px<small>Record R1</small></th>
+      <td>A</td>
+      <td><select aria-label="Saved address for Header · 390 px" data-saved><option value="A" data-mark="0">A</option><option value="B" data-mark="1">B</option><option value="C" data-mark="1">C</option><option value="D" data-mark="1">D</option><option value="E" data-mark="1">E</option><option value="F" data-mark="1">F</option><option value="?" data-mark="2">?</option></select></td>
+      <td data-finding></td></tr><tr><th scope="row">Header · 1280 px<small>Record R2</small></th>
+      <td>B</td>
+      <td><select aria-label="Saved address for Header · 1280 px" data-saved><option value="A" data-mark="1">A</option><option value="B" data-mark="0">B</option><option value="C" data-mark="1">C</option><option value="D" data-mark="1">D</option><option value="E" data-mark="1">E</option><option value="F" data-mark="1">F</option><option value="?" data-mark="2">?</option></select></td>
+      <td data-finding></td></tr><tr><th scope="row">Article · 390 px<small>Record R3</small></th>
+      <td>C</td>
+      <td><select aria-label="Saved address for Article · 390 px" data-saved><option value="A" data-mark="1">A</option><option value="B" data-mark="1">B</option><option value="C" data-mark="0">C</option><option value="D" data-mark="1">D</option><option value="E" data-mark="1">E</option><option value="F" data-mark="1">F</option><option value="?" data-mark="2">?</option></select></td>
+      <td data-finding></td></tr><tr><th scope="row">Article · 1280 px<small>Record R4</small></th>
+      <td>D</td>
+      <td><select aria-label="Saved address for Article · 1280 px" data-saved><option value="A" data-mark="1">A</option><option value="B" data-mark="1">B</option><option value="C" data-mark="1">C</option><option value="D" data-mark="0">D</option><option value="E" data-mark="1">E</option><option value="F" data-mark="1">F</option><option value="?" data-mark="2">?</option></select></td>
+      <td data-finding></td></tr><tr><th scope="row">Footer · 390 px<small>Record R5</small></th>
+      <td>E</td>
+      <td><select aria-label="Saved address for Footer · 390 px" data-saved><option value="A" data-mark="1">A</option><option value="B" data-mark="1">B</option><option value="C" data-mark="1">C</option><option value="D" data-mark="1">D</option><option value="E" data-mark="0">E</option><option value="F" data-mark="1">F</option><option value="?" data-mark="2">?</option></select></td>
+      <td data-finding></td></tr><tr><th scope="row">Footer · 1280 px<small>Record R6</small></th>
+      <td>F</td>
+      <td><select aria-label="Saved address for Footer · 1280 px" data-saved><option value="A" data-mark="1">A</option><option value="B" data-mark="1">B</option><option value="C" data-mark="1">C</option><option value="D" data-mark="1">D</option><option value="E" data-mark="1">E</option><option value="F" data-mark="0">F</option><option value="?" data-mark="2">?</option></select></td>
+      <td data-finding></td></tr></tbody></table>
+      <div id="swap-answer" role="status" aria-atomic="true"><strong></strong><p></p></div>
+    </div></div>
+  <noscript><p>In this example all six records exist, yet two addresses are wrong. Hold the handover. Check how the form saves the address. If any address is unknown, ask for more evidence. Matching addresses still need a human review.</p></noscript>
+</section>
 <section class="section split" aria-labelledby="difference">
   <h2 id="difference">What changed after the first check?</h2>
   <div>
-    <p>Saved reports describe the past. In a dedicated agency workspace, the private reader looks up all approved attempts together again. It compares the original entries, destination, version and times. This adds no new signups.</p>
+    <p>Saved reports describe the past. In a dedicated agency workspace, the private reader looks up all approved attempts together again. It compares the original entries, test address checks, list, version and times. This adds no new signups.</p>
     <p>Missing evidence holds the handover. A confirmed mismatch needs investigation. A complete match still needs a person’s decision. A saved file can be compared with the current handover on your device.</p>
     <p>These examples use the same comparison rules with invented entries. They test no real form, customer system, email or live sales record. A later change can still happen.</p>
     <div class="actions"><a href="/pilot" class="button">Plan a private review <span aria-hidden="true">→</span></a><a class="more" href="/benchmark#whole-set">See the test results</a></div>

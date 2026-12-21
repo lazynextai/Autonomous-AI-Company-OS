@@ -4,7 +4,7 @@ Copy this template into a private issue. Replace every placeholder in the fenced
 
 ## Decision to support
 
-After an approved change, can a keyboard user reach the named form, submit a synthetic address and see the confirmation for 2.5 seconds? Does the agreed test list receive one record for each try? Use the changed form and up to two other approved email-only forms on this release. For fewer than three forms, remove the unused regression entries and reduce runSlots to the exact number of forms. Use the same count when agreeing the budget.
+After an approved change, can a keyboard user reach the named form, submit a synthetic address and see the confirmation for 2.5 seconds? Does the agreed test list receive one record with the correct saved test address for each try? Use the changed form and up to two other approved email-only forms on this release. For fewer than three forms, remove the unused regression entries and reduce runSlots to the exact number of forms. Use the same count when agreeing the budget.
 
 ```lazynext-release
 {

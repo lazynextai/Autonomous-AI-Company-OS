@@ -5,7 +5,7 @@ A web agency needs to show what happened after repairing a signup form. The publ
 ## Who decides
 
 - The owner confirms permission, a specific preview version and an isolated test destination.
-- The browser checks the agreed form at two submission widths and three display-only widths. A separate observer reads both synthetic records in one operation.
+- The browser checks the agreed form at two submission widths and three display-only widths. A separate observer reads both synthetic records in one operation. The approved agency path checks the test address selected by the form and binds both recorded times. A count alone cannot settle the review.
 - A reviewer checks the visible form, reply and matching evidence. The owner controls handover. The recipient decides whether to accept or request a correction.
 - AI can suggest a plan, draft or questions when enabled. It cannot approve, invite, send or determine whether the list received a record.
 

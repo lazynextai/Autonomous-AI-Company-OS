@@ -21,7 +21,8 @@ export type Detail = Overview & {
       tool?: { browser: string; runner: string };
       probes: {
         width: number; browser?: { signal: string; elapsedMs: number; stableMs?: number; displayWidths?: number[]; reviewWidth?: number };
-        receipt?: { available: boolean; matches: number; other: number; digest: string | null };
+        receipt?: { available: boolean; matches: number; other: number; digest: string | null;
+          mapping?: "matched" | "different" | "unverified" };
       }[];
     };
     reason: string; costRun?: string;
@@ -34,6 +35,7 @@ export type Detail = Overview & {
 };
 export type Command = (id: string, revision: number, action: string, data: Record<string, unknown>) => Promise<void>;
 const signals: Record<string, string> = {
+  receipt_unknown: "evidence incomplete", recipient_mismatch: "wrong test address",
   layout_review: "review the display", low_contrast: "hard-to-read text",
   confirmation_changed: "conflicting reply", contrast_unknown: "readability uncertain",
   unsupported_form: "outside the email-only test", outside_scope: "outside the approved test",

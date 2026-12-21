@@ -43,10 +43,15 @@ The controller reads the latest approval references again after the response. Th
 
 This is evidence at a point in time. It cannot rule out changes after reading, a problem that disappeared between observations, an event without the agreed reference, misleading evidence from a compromised source, or two identical records recreated with indistinguishable details. It assumes accurate clocks. It does not prove receipt of an email, future performance, accessibility conformance or permission to publish. Stop after any later contradiction and review the evidence again.
 
+## When the record number stays the same
+
+The list compares the synthetic alias from the final subscriber with the expected reference. An agency handover requires all address checks to match. The evidence includes the exact times recorded by the test list. A changed timestamp can therefore hold the decision even if the substitute time seems plausible. An older list with no comparison cannot establish this result. An adapter that repeats the browser input can hide the mistake. Exercise the [negative controls](preview-adapter.md#test-the-connection-offline) with the real mapping and capture functions in isolation.
+
 ## Repeat the checks
 
 ```sh
 node worker/scripts/release-set-matrix.mjs
+node worker/scripts/release-set-matrix.mjs --recipients
 cd worker && node --test test/delivery-release-set.test.mjs test/workspace.test.mjs
 cd .. && make workspace-test
 ```

@@ -5,6 +5,7 @@
  */
 import { checkPreviewRequest, sandboxBuild, syntheticSubmission, saveTestRecord } from "./delivery/preview";
 import type { TestSink } from "./delivery/preview";
+import { newsletter, recordForInbox } from "./delivery/subscriber";
 import { code, Invalid } from "./delivery/model";
 
 interface Env extends TestSink {
@@ -60,7 +61,8 @@ export default {
       const attempt = await syntheticSubmission(request, env, "newsletter");
       // This demo has one logical subscriber record per synthetic address. An
       // existing application should use its actual logical record identifier.
-      await saveTestRecord(env, { ...attempt, id: "subscriber-" + attempt.trace, destination });
+      const subscriber = newsletter(attempt.email, destination);
+      await saveTestRecord(env, recordForInbox({ trace: attempt.trace, release }, subscriber));
       return page(confirmation, release);
     } catch (e) {
       return page(

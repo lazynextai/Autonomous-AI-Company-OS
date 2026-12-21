@@ -47,12 +47,12 @@ async function one(env: DeliveryEnv, project: string, ticket: string, now: numbe
   const status = effective(t, now);
   if (status === "expired" || status === "revoked") return null;
   const checks: { width: number; result: string; form?: number }[] =
-    run?.probes.map((p) => ({ width: p.width, result: verdict(p, run.release) })) ?? [];
+    run?.probes.map((p) => ({ width: p.width, result: verdict(p, run.release, spec.mode === "pilot") })) ?? [];
   const passed = Boolean(
     run &&
       status === "accepted" &&
       review?.accepted &&
-      currentEvidence(run) &&
+      currentEvidence(run, spec.mode) &&
       t.lastAccepted?.release === run.release &&
       run.observedAt &&
       run.reportedAt &&

@@ -459,7 +459,9 @@ const setAdvice = {
   missing: "At least one earlier record is gone. Ask the list owner to reconcile the change.",
   duplicate: "One attempt now has more than one record. Check for repeated processing.",
   misrouted: "A record has the wrong list or release. Review the routing before handover.",
-  changed: "A different record replaced an earlier match. Review both readings.",
+  recipient: "The saved test address differs from the one entered. Check how the form maps the address.",
+  unverified: "The test list could not prove which address was saved. Ask its owner for the original mapping.",
+  changed: "The record, its times or the evidence changed. Review both readings.",
   shared: "One record served more than one attempt. Check the list for merged signups.",
   timing: "The record dates do not match the reviewed test window. Check the original records and clocks.",
   incomplete: "The full set could not be confirmed. Check the window and the list with its owner.",
@@ -472,7 +474,7 @@ function pilot(j, owner) {
       j.checkReady
         ? callout(
             "Matching preview approved",
-            "All " + j.proof.setCheck.attempts + " original records matched in one reading. Each form has its own review.",
+            "All " + j.proof.setCheck.attempts + " original records matched in one reading, including their test addresses and times. Each form has its own review.",
           )
         : j.proof?.setCheck && j.proof.setCheck.state !== "aligned"
           ? callout("Handover on hold", (setAdvice[j.proof.setCheck.state] || setAdvice.unavailable) + " Do not resubmit the form.", "warn")

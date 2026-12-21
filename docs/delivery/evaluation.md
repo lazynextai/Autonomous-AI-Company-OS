@@ -53,6 +53,14 @@ Run `node worker/scripts/release-set-matrix.mjs` with Node 24. Each of two, four
 
 The joint check held all altered examples. A direct comparison with the original rows also held every altered example. There is **no measured lead** over that comparator here. All 746 orderings of valid rows cleared. The other tests held 22 cases of shared identifiers and three incomplete reads. Read the [conditions and limits](release-set.md). The [interactive example](https://lazynext.com/handover) uses a small selection of decisions from this rule.
 
+## Address and time comparisons
+
+Run `node worker/scripts/release-set-matrix.mjs --recipients` for the [address results](../../marketing/public/recipient-results.json). These trials hold the record number, test list, version and trace constant. For two, four and six distinct synthetic addresses there are 2! + 4! + 6! = 746 ways to assign them. Only three keep each address in place. An identity-only check missed all 743 wrong assignments. Both a direct comparison and the approval rule identified every mix-up. All 12 absent comparisons and 24 one-millisecond time edits stopped the handover.
+
+The [interactive example](https://lazynext.com/handover#address-check) has a different denominator. It enumerates 3² + 3⁴ + 3⁶ = 819 combinations of match, mismatch and missing evidence. These combinations overlap the permutation exercise. Do not add them as independent customer tests. The mixed case reports the mismatch even if another address is unknown.
+
+The input, mapping and test inbox are separate trust boundaries. Run `make mapping-check` using only local functions. Then run `python -m pytest tests/delivery/test_address_journey.py` for a disposable browser, preview and list with the agency policy. Require a truthful match, a blocked wrong address and an unresolved legacy record behind identical successful confirmations. Neither experiment establishes what a production system would save.
+
 ## Field experiment before making an advantage claim
 
 ### Register first

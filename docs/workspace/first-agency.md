@@ -13,6 +13,10 @@ An owner must check these records outside the app. A planning reference, ticked 
 
 Use a clean checkout with the dependencies described in the [workspace guide](README.md#local-checks). Run `make workspace-test PY=.venv/bin/python` with no company environment file. The local fixture creates fresh databases, uses simulated role credentials and refuses external calls. It exercises three forms, withholds a required result, checks the complete offline review, records an invented acceptance and withdraws approval for the third form. It then verifies that the handover can no longer be downloaded. These examples cannot establish customer demand, identity or delivery to a real inbox.
 
+## Verify what will be compared
+
+Use [the offline mapping exercise](../delivery/preview-adapter.md) with invented addresses and trusted local functions. It must catch an address swap even when the list and record numbers are correct. Have an independent person check that the approved preview uses that same mapping and replaces the final send. If the final address cannot be checked, keep the decision open. A successful example grants no permission.
+
 ## Set up only after approval
 
 Keep the existing preparation service unchanged. Give the new agency its own private databases, named services and non-identifying hostname. Do not reuse the operating system, practice controller, customer records, browser cookies, invitations or provider credentials. Keep public preview aliases off. Deny access during setup.

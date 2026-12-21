@@ -76,7 +76,9 @@ function observation(row: EventRow, t: Ticket, role: Actor, now: number) {
   requireThat(observeAfter != null, "No available observation.", 409);
   return { ...common, destination: t.spec.destination, reportedAt: run.reportedAt, observeAfter,
     ...(run.reportedAt == null ? { interrupted: true } : {}),
-    probes: run.probes.map(({ width, trace }) => ({ width, trace })) };
+    probes: run.probes.map(({ width, trace, armedAt }) => ({
+      width, trace, ...(t.spec.mode === "pilot" && armedAt ? { armedAt } : {}),
+    })) };
 }
 
 function reviewDetails(t: Ticket, row: EventRow, now: number) {

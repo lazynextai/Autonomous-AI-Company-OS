@@ -71,7 +71,7 @@ Provision only after the owner approves the specific infrastructure, location an
 | Component | Setup and authority |
 | --- | --- |
 | Control service | Copy [worker/wrangler.delivery.toml.example](../../worker/wrangler.delivery.toml.example) to a private config. Use [db/delivery/001_pilot.sql](../../db/delivery/001_pilot.sql) on a new dedicated D1 database bound only as `DELIVERY_DB`. Use `src/delivery-worker.ts`. |
-| Client test inbox | Use [worker/wrangler.inbox.toml.example](../../worker/wrangler.inbox.toml.example) with [001_inbox.sql](../../db/inbox/001_inbox.sql) then [002_closed_traces.sql](../../db/inbox/002_closed_traces.sql) on a second dedicated database, `INBOX_DB`. Use `src/inbox-worker.ts`. |
+| Client test inbox | Use [worker/wrangler.inbox.toml.example](../../worker/wrangler.inbox.toml.example) with [001_inbox.sql](../../db/inbox/001_inbox.sql) then [002_closed_traces.sql](../../db/inbox/002_closed_traces.sql) and [003_recipient_check.sql](../../db/inbox/003_recipient_check.sql) on a second dedicated database, `INBOX_DB`. Use `src/inbox-worker.ts`. |
 | Owner dashboard | Use an isolated deployment with existing owner authentication. Add a `DELIVERY_API` service binding to this control service. Set `DELIVERY_MODE=pilot` and its operator secret. Owner APIs never require reviewer, inbox or browser secrets. |
 | Browser | Run under client control in a disposable, nonprivileged environment. Restrict egress to the approved origin and control service. Deny access to internal networks, metadata services, real systems and other clients. Use an empty browser profile and no ambient credentials. |
 | Destination observer | Use a separate process and isolated credentials that can read the named test destination and report counts. Keep the production CRM and mailbox unavailable. |
@@ -112,30 +112,30 @@ After Tab moves focus, the runner checks the effective opacity of the field, its
 
 The runner accepts a single email value of the form `<trace>@lazynext.invalid`, encoded as a native URL-encoded POST. Return a 200 HTML document with a new visible `<p role="status">Subscribed</p>` after the handler finishes. No live forms, cookies, trackers, redirects, personal data, attachments or payment forms are supported. Keep scripts, styles and images inline or in up to 12 marked assets under `/_lazynext/assets/`. See [the exact allowlist](../../verification/browser.py) for file types and MIME values. The maximum response size is 512 KiB per resource. This narrow adapter intentionally limits what can be tested.
 
-The preview's terminal operation writes a real **test** record into the client-owned inbox. Send `POST /records` with the writer secret via server-side bearer auth. The body accepts exactly four identifiers. The record ID identifies the logical destination record. Reuse that ID for retries of the same record. A genuinely second record must have a different ID.
+The preview's terminal operation writes a real **test** record into the client-owned inbox. Send `POST /records` with the writer secret via server-side bearer auth. Supply four identifiers and the alias from the **final** mapped test address. The inbox derives a comparison result and discards the extra alias. A legacy four-field write has no address evidence and cannot pass an agency review. The record ID identifies the logical destination record. Reuse that ID for retries of the same record. A genuinely second record must have a different ID.
 
 ```json
-{"id":"record-42","trace":"0123456789abcdef0123456789abcdef","release":"build-101","destination":"qa-list"}
+{"id":"record-42","trace":"0123456789abcdef0123456789abcdef","release":"build-101","destination":"qa-list","savedAlias":"0123456789abcdef0123456789abcdef"}
 ```
 
 The observer uses a read-only `POST /observations` with exactly two test references. The supplied inbox reads both in one database statement. An independent adapter must return the matching observation policy, both references in order and all attributable test records, including incorrect destinations within this sandbox. Use `complete=false` for any incomplete lookup. Never translate a timeout into zero matches or combine readings across different snapshots. The original single-reference GET remains available for cleanup. See [paired observations](paired-observations.md).
 
 ```json
-{"traces":["0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210"]}
+{"policy":"pair/2","traces":["0123456789abcdef0123456789abcdef","fedcba9876543210fedcba9876543210"]}
 ```
 
 A response showing one missing record would look like this.
 
 ```json
-{"policy":"pair/1","probes":[
-  {"trace":"0123456789abcdef0123456789abcdef","complete":true,"events":[{"id":"record-42","destination":"qa-list","release":"build-101"}]},
+{"policy":"pair/2","probes":[
+  {"trace":"0123456789abcdef0123456789abcdef","complete":true,"events":[{"id":"record-42","destination":"qa-list","release":"build-101","created":1800000000000,"expires":1800086400000,"mapping":"matched"}]},
   {"trace":"fedcba9876543210fedcba9876543210","complete":true,"events":[]}
 ]}
 ```
 
 An isolated destination cannot prove where copies outside its boundary went. Enforce network isolation separately. A source with limited or ambiguous record identity cannot qualify for a pass.
 
-The observer deduplicates identical record notifications and hashes the sorted IDs, destinations and releases with the trace. A second logical ID counts twice. The control store retains the digest and counts, without supplied customer text, screenshots or raw destination record IDs. The isolated test inbox holds the original opaque IDs for reconciliation. Keep production analytics and browser session capture disabled.
+The observer deduplicates identical record notifications and binds the sorted IDs, destinations, releases, exact creation and expiry times and the address check to the trace and policy. The isolated list compares the final alias with the reference for that attempt. It returns only `matched`, `different` or `unverified` for the address check. Only a match can support an approval. Times are in milliseconds since the Unix epoch. A second logical ID counts twice. The control store retains the digest and counts, without supplied customer text, screenshots or raw destination record IDs. The isolated test inbox holds the original opaque IDs for reconciliation. Keep production analytics and browser session capture disabled.
 
 ## 5. Operate a single ticket
 

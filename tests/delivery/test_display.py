@@ -6,7 +6,7 @@ import json
 import pytest
 from playwright.sync_api import sync_playwright
 
-from verification import DISPLAY_WIDTHS, RUNNER_VERSION, STABLE_MS
+from verification import DISPLAY_WIDTHS, PILOT_RECEIPT_POLICY, RUNNER_VERSION, STABLE_MS
 from verification.browser import launch, run_browser, visibility_issue
 from verification.fixtures import fixture, page_html
 from verification.frontend import inspect_copy
@@ -117,6 +117,17 @@ def test_visual_confirmation_is_bound_to_the_release_and_private_review(chrome, 
 
     # No pilot endpoint. Test the private form and reviewer client in memory.
     current["scope"] = current["scope"] | {"mode": "pilot", "origin": "https://test.invalid"}
+    # Retagging a practice report as a pilot must fail. The reviewer also
+    # needs an explicit match for each width on the current reading.
+    with pytest.raises(Stopped, match="current observation"):
+        options(current)
+    current["receiptPolicy"] = PILOT_RECEIPT_POLICY
+    for p in current["probes"]:
+        for missing in (None, "different", "unverified"):
+            p["receipt"]["mapping"] = missing
+            with pytest.raises(Stopped, match="observations"):
+                options(current)
+        p["receipt"]["mapping"] = "matched"
     page_file = tmp_path / "review.html"
     page_file.write_text(sheet(current))
     page = chrome.new_page(viewport={"width": 360, "height": 820})

@@ -203,12 +203,16 @@ export async function workspace({
     // Reconfiguration replaces service and database handles. Acquire the
     // current one even when the in-memory storage intentionally survives.
     const records = () => mf.getD1Database("INBOX_DB", "inbox");
-    if (pilotCompany) await schema(await records(), "inbox/001_inbox.sql");
+    if (pilotCompany) {
+      await schema(await records(), "inbox/001_inbox.sql");
+      await schema(await records(), "inbox/002_closed_traces.sql");
+      await schema(await records(), "inbox/003_recipient_check.sql");
+    }
     const addRecord = async (trace, release, event = "sample-" + trace) => {
       const at = Date.now();
-      await (await records()).prepare("INSERT INTO test_records VALUES (?,?,?,?,?,?)")
+      await (await records()).prepare("INSERT INTO test_records VALUES (?,?,?,?,?,?,'matched')")
         .bind(event, trace, "test-list", release, at, at + 86400000).run();
-      return event;
+      return { id: event, created: at, expires: at + 86400000, mapping: "matched" };
     };
     await schema(db, "workspace/001_workspace.sql");
     await schema(receipts, "delivery/001_pilot.sql");

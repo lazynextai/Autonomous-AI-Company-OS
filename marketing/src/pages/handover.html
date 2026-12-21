@@ -27,10 +27,26 @@
     </div>
   </section>
 </div>
+<section class="section swap" id="address-check" aria-labelledby="address-title">
+  <div class="swap-head">
+    <p class="eyebrow">Try a mix-up · Invented signups</p>
+    <h2 id="address-title">Right list. Wrong address.</h2>
+    <p>Each letter stands for a different test address. The header saved B for A and A for B. Both entries have the right record number. Can you fix the two letters in <strong>Saved</strong>?</p>
+    <p>Choose <strong>?</strong> to see what happens when the address can’t be checked. Changes stay on this page. No email goes out.</p>
+    <div id="swap-actions" hidden>
+      <button type="button" id="swap-reset">Mix up A and B</button>
+      <button type="button" id="swap-match">Show a match</button>
+      <button type="button" id="swap-save">Save notes</button>
+    </div>
+    <a class="more" href="/benchmark#addresses">See results for 746 arrangements <span aria-hidden="true">→</span></a>
+  </div>
+  <div id="swap-lab" hidden>{{addresses}}</div>
+  <noscript><p>In this example all six records exist, yet two addresses are wrong. Hold the handover. Check how the form saves the address. If any address is unknown, ask for more evidence. Matching addresses still need a human review.</p></noscript>
+</section>
 <section class="section split" aria-labelledby="difference">
   <h2 id="difference">What changed after the first check?</h2>
   <div>
-    <p>Saved reports describe the past. In a dedicated agency workspace, the private reader looks up all approved attempts together again. It compares the original entries, destination, version and times. This adds no new signups.</p>
+    <p>Saved reports describe the past. In a dedicated agency workspace, the private reader looks up all approved attempts together again. It compares the original entries, test address checks, list, version and times. This adds no new signups.</p>
     <p>Missing evidence holds the handover. A confirmed mismatch needs investigation. A complete match still needs a person’s decision. A saved file can be compared with the current handover on your device.</p>
     <p>These examples use the same comparison rules with invented entries. They test no real form, customer system, email or live sales record. A later change can still happen.</p>
     <div class="actions"><a href="/pilot" class="button">Plan a private review <span aria-hidden="true">→</span></a><a class="more" href="/benchmark#whole-set">See the test results</a></div>

@@ -4,7 +4,7 @@ A client reports that a signup looks successful but no record appears. The agenc
 
 **Current offer.** One approved copy, a separate test list, up to three email-only forms and two reviews in 30 days. A retest uses one review. The proposed price is $450 once. There is no live registration, order form or charge.
 
-**What to show.** Start with [six records](https://lazynext.com/handover). Try replacing a record while keeping the total the same. Follow the [request and correction](https://lazynext.com/sample), compare the [alternatives](https://lazynext.com/benchmark) and check [the conditions](https://lazynext.com/pilot). Use invented details. A person decides whether to accept the result.
+**What to show.** Try an [address mix-up](https://lazynext.com/handover#address-check) where every record number is right. Ask the reviewer how their current method catches it. Compare [six records](https://lazynext.com/handover). Try replacing a record while keeping the total the same. Follow the [request and correction](https://lazynext.com/sample), compare the [alternatives](https://lazynext.com/benchmark) and check [the conditions](https://lazynext.com/pilot). Use invented details. A person decides whether to accept the result.
 
 **What to find out.** Ask who last paid for a return visit, how much time it took and how an existing script or monitoring service handled it. Ask what would make the evidence usable in the agency's own handover. Record disagreement and refusals. Require the [independent comparison](../delivery/evaluation.md) before attributing savings to Lazynext.
 

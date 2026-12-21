@@ -1,6 +1,6 @@
 # What changed in Lazynext
 
-**20 December 2026 · Current product.** One request connects the work, review and handover. Start with the [six-record example](https://lazynext.com/handover) and [joint record check](release-set.md). The shared workspace is for owner preparation. A real review requires a separate installation and written permission. The [current decisions](founder-decisions.md) distinguish test results, buyer evidence and open questions. The earlier assessment below records the origin of the work. Use the current procedures and dependencies linked from the [project guide](../../README.md).
+**21 December 2026 · Current product.** One request connects the work, review and handover. [Try an address mix-up](https://lazynext.com/handover#address-check) where every record number is correct. Compare the [six-record example](https://lazynext.com/handover) and [joint record check](release-set.md). The shared workspace is for owner preparation. A real review requires a separate installation and written permission. The [current decisions](founder-decisions.md) distinguish test results, buyer evidence and open questions. The earlier assessment below records the origin of the work. Use the current procedures and dependencies linked from the [project guide](../../README.md).
 
 For current signup evidence and compatibility, see [paired observations](paired-observations.md). For the offline founder kit and buyer decisions, see the [founder guide](founder-decisions.md). The dated inventory below describes the earlier release.
 

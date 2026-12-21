@@ -9,7 +9,7 @@ import re
 import secrets
 from pathlib import Path
 
-from . import DISPLAY_WIDTHS, RECEIPT_POLICY, RUNNER_VERSION, STABLE_MS, WIDTHS
+from . import DISPLAY_WIDTHS, RUNNER_VERSION, STABLE_MS, WIDTHS, receipt_policy
 from .intake import compile_issue, digest, from_markdown, now_ms, read_json
 from .report import STYLE, esc, human, private_file, stamp, verify
 from .transport import Client, Stopped, token
@@ -190,7 +190,7 @@ def assess(
         if run.get("tool", {}).get("runner") != RUNNER_VERSION:
             row.update(reason="current_display_review_required")
             continue
-        if run.get("receiptPolicy") != RECEIPT_POLICY:
+        if run.get("receiptPolicy") != receipt_policy(plan["scope"]["mode"]):
             row.update(reason="fresh_pair_required")
             continue
         ref = last["review"]["reference"]
@@ -218,6 +218,7 @@ def assess(
                 "missing_receipt": "No matching test record arrived. Reconcile the destination before another submission.",
                 "duplicate": "Multiple test records arrived. Check for repeated processing.",
                 "misrouted": "A record reached a different destination or release. Reconcile the routing.",
+                "recipient_mismatch": "The mapped test address changed. Inspect the final subscriber field before any further test.",
                 "receipt_changed": "A previously observed record changed. Investigate both readings.",
                 "record_reused": "One record appeared under both attempts. Check each record with the test list owner.",
                 "fresh_pair_required": "A new check must see both screen sizes in one observation round.",

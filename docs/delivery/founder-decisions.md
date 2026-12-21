@@ -1,6 +1,6 @@
 # What the December founder review changes
 
-Start with one question for a web agency. Before handing a repaired signup back to a client, can someone use the keyboard and can a second check find exactly one matching entry in the right test list for each attempt?
+Start with one question for a web agency. Before handing a repaired signup back to a client, can someone use the keyboard and can a second check find exactly one entry with the correct saved address in the right test list for each attempt?
 
 Run `make founder-kit` using the [local setup](../../README.md#start-with-a-disposable-agency). Open the new `Start.html` in the folder printed at the end. It works offline. The worked example and owner exercise use invented data. The fieldbook starts empty unless given an approved public shortlist. A shortlist supplies candidates only. It cannot start recruitment, imply consent or count a sale. Keep the folder and all saved copies private.
 
@@ -22,6 +22,8 @@ Open **Alternatives.html** to compare the buyer’s current process, an existing
 | 25 · Limits | [Evidence protocol](evaluation.md), [work records](../../verification/work.py) and [verification instructions](README.md). Keep report sources and personal evidence outside the public repository. | Record missing outcomes explicitly. Permission, a signature, payment, acceptance, repeat purchase and business value are different observations. |
 
 ## What changed in verification
+
+[Try swapping two addresses](https://lazynext.com/handover#address-check) or open **Handover.html** in the offline kit. All six record numbers can look correct while two signups are wrong. A direct address comparison catches the same swaps. Compare total review time and disputes with an agency's own script. Ask who checked that the final field really came from the form's saved subscriber. A copied input can give false confidence. [Exercise this boundary offline](preview-adapter.md) before approving any private check.
 
 The observer must see the expected release, destination, time window and one distinct matching record per authorized submission in [one reading](paired-observations.md). The [interactive examples](https://lazynext.com/replay) include incomplete readings and a decision that must reopen. Only 390 and 1280 pixel widths can submit. Checks at 340, 768 and 1440 pixels inspect the loaded page without extra submissions. The visible acknowledgment must persist for 2.5 seconds. This window cannot exclude later failures. Recheck delayed evidence, leaks or duplicates, and reopen a conflicting outcome. A changed version needs new authority.
 

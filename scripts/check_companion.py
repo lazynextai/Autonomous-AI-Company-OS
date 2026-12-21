@@ -137,7 +137,14 @@ def check(root: Path, images: Path | None):
             assert "Automated observation" in page.locator("main").inner_text()
             assert page.get_by_role("link",name="CSV with evidence type").count()==1
             assert "Conformance remains undetermined" in page.locator("main").inner_text()
-            assert page.get_by_role("link", name="Discuss a redacted ticket").count() == 1
+            fit = page.locator('a[href="https://lazynext.com/pilot"]')
+            assert fit.count() == 1 and fit.get_attribute("rel") == "noreferrer"
+            assert fit.inner_text().strip()
+            if "handover#address-check" in (root / "index.html").read_text():
+                assert fit.inner_text().strip() == "Check fit privately"
+                exercise = page.get_by_role("link", name="Try an address mix-up")
+                assert exercise.get_attribute("href") == "https://lazynext.com/handover#address-check"
+                assert exercise.get_attribute("rel") == "noreferrer"
             if images and width in (390, 1280):
                 page.screenshot(path=images / f"report-{width}.png", full_page=True)
             audit()
