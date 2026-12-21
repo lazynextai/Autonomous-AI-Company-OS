@@ -1385,3 +1385,85 @@ def test_receipt_without_finished_work_cannot_establish_profit():
     assert not r["agency"]["closed_periods"]["latest"]["complete"]
     assert not r["economics"]["gross_target_met"]
     assert not r["manual_review"]["recurring_offer_review"]
+
+
+def test_masked_review_checks_the_handout_and_returned_observations(tmp_path):
+    import csv
+    import json
+    import re
+    from verification.study.masking import REVIEW, csv_text, mask, match
+
+    book, head = simulated(2, exercise=True)
+    answers = answer_pin(book, head)
+    book["tables"]["decisions"] = []
+    study = book, parse(book), AS_OF, head, answers
+    folder = tmp_path / "packet"
+    key = mask(folder, *study)
+    original = folder / "Observations.csv"
+    page = folder / "Review.html"
+    template = folder / "Decisions.csv"
+    returned = tmp_path / "returned.csv"
+    html = page.read_text()
+    data = json.loads(re.search(r'id="packet" type="application/json">(.*?)</script>', html)[1])
+    cards = list(csv.DictReader(original.read_text().splitlines()))
+    assert data == {"cards": cards, "columns": list(REVIEW)}
+    assert all(set(row) == {"card", "browser", "destination"} for row in cards)
+    assert all(x not in html.lower() for x in ("lazynext", "oprimary", "eprimary", "t1,", head, answers, key))
+    assert "Practice only" in html and "connect-src 'none'" in html and "sha256-" in html
+    replies = list(csv.DictReader(template.read_text().splitlines()))
+    for n, r in enumerate(replies):
+        r.update(reference=f"Choice{n}", judgement="unresolved")
+
+    def check(rows):
+        returned.write_text(csv_text(REVIEW, rows))
+        return match(folder, key, returned, *study, "Outside")
+
+    result = check(replies[::-1])
+    assert result["returned_observations_checked"] and not result["can_approve"]
+    assert result["unresolved"] == 16
+    for k in ("browser", "destination"):
+        with pytest.raises(Invalid, match="returned observation"):
+            check([{**replies[0], k: "unknown"}, *replies[1:]])
+    for file, message in [(original, "observation sheet"), (page, "private review page")]:
+        saved = file.read_bytes()
+        file.write_bytes(saved.replace(b"exact", b"missing", 1))
+        assert file.read_bytes() != saved
+        with pytest.raises(Invalid, match=message):
+            check(replies)
+        file.unlink()
+        with pytest.raises(Invalid, match=message):
+            check(replies)
+        file.write_bytes(saved)
+    assert check(replies) == result
+
+
+def test_earlier_review_sheets_remain_readable_without_claiming_a_new_check(tmp_path):
+    import json
+    from verification.study.masking import (
+        LEGACY_FORMAT, LEGACY_REVIEW, PUBLIC, csv_text, mask, match,
+    )
+    from verification.study.schema import canonical
+
+    book, head = simulated(1)
+    answers = answer_pin(book, head)
+    book["tables"]["decisions"] = []
+    study = book, parse(book), AS_OF, head, answers
+    directory = tmp_path / "current"
+    key = mask(directory, *study)
+    cards = json.loads((directory / "Coordinator.json").read_text())["cards"]
+    responses = tmp_path / "review.csv"
+    responses.write_text(csv_text(LEGACY_REVIEW, [
+        dict(card=row["card"], judgement="hold", reference=f"Judged{i}") for i, row in enumerate(cards)
+    ]))
+    with pytest.raises(Invalid, match="headings"):
+        match(directory, key, responses, *study, "Outside")
+    earlier = tmp_path / "earlier"
+    earlier.mkdir()
+    rows = sorted(book["tables"]["attempts"], key=lambda r: (r["ticket"].upper(), r["method"], r["repeat"]))
+    source = canonical([LEGACY_FORMAT, head, answers, rows])
+    packet = {"format": LEGACY_FORMAT, "source": source, "cards": cards}
+    (earlier / "Coordinator.json").write_text(json.dumps(packet))
+    (earlier / "Observations.csv").write_bytes(csv_text(PUBLIC, cards).encode())
+    result = match(earlier, canonical(packet), responses, *study, "Outside")
+    assert result["judgements"] == 8
+    assert not result["can_approve"] and not result["returned_observations_checked"]

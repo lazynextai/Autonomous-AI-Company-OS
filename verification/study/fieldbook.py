@@ -331,8 +331,11 @@ def fieldbook(book, path=None, *, unstarted=False):
   <details><summary>How to use the local files</summary>
     <p>Choose Download records. Save the JSON in private storage. Reopen that file with Open records next time. This document never syncs to the cloud. Other copies of it cannot see your edits.</p>
     <p>Keep two independent checks. First lock the case list. After reviewers agree, lock their answers before testing. Give both 64-character references to someone independent. Without both original references the report stays incomplete. A matching file cannot prove who collected the evidence or when.</p>
+    <p>After all observations and before recording decisions, prepare the anonymous review. Keep the original folder and the matching reference private. With permission, give an independent reviewer only a copy of Review.html and the matching redacted evidence. Check the page fingerprint separately. Compare the finished sheet and preserve every disagreement. No decision is imported.</p>
     <pre tabindex="0" role="region" aria-label="Study commands">python -m verification.study freeze .delivery/before.json --out .delivery/register.json --packs .delivery/sheets
 python -m verification.study seal .delivery/labelled.json --head "$PIN" --out .delivery/answers.json
+python -m verification.study mask .delivery/runs.json --head "$PIN" --answers "$ANSWERS" --cards .delivery/cards
+python -m verification.study match .delivery/runs.json --head "$PIN" --answers "$ANSWERS" --cards .delivery/cards --key-digest "$KEY" --responses .delivery/Reviewed.csv --reviewer OutsideReviewer --out .delivery/matched.json
 python -m verification.study report .delivery/after.json --head "$PIN" --answers "$ANSWERS" --html .delivery/decision.html --dashboard .delivery/Agency-summary.json</pre>
     <p>Only the small Agency-summary.json file is meant for the owner’s Analytics page. Check it privately. It contains counts and estimates and leaves out individual records and permission details.</p>
   </details>
