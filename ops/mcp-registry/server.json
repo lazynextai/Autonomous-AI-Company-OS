@@ -2,12 +2,12 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.lazynext/accessibility-checker",
   "title": "Lazynext Accessibility Checker",
-  "description": "Scan URLs or HTML for WCAG 2.2 violations. 75-rule manifest, weighted score, shareable reports.",
+  "description": "Check authorized public pages or HTML for accessibility issues. Test signup delivery separately.",
   "repository": {
-    "url": "https://github.com/Lazynext-AI/accessibility-checker",
+    "url": "https://github.com/lazynextai/accessibility-checker",
     "source": "github"
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "websiteUrl": "https://checker.lazynext.com",
   "remotes": [
     {

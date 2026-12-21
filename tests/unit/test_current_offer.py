@@ -46,3 +46,15 @@ def test_the_public_guide_keeps_company_setup_and_access_counts_separate():
     for text in (operations, intro):
         assert "credential-present" not in text
         assert "optional TOTP" not in text
+
+
+def test_project_locations_for_the_checker_listing_and_company_go_client():
+    listing = json.loads((ROOT / "ops/mcp-registry/server.json").read_text())
+    assert listing["repository"]["url"] == "https://github.com/lazynextai/accessibility-checker"
+    assert listing["name"] == "com.lazynext/accessibility-checker"
+    assert listing["remotes"] == [{"type": "streamable-http", "url": "https://api.lazynext.com/mcp"}]
+    assert "authorized public pages" in listing["description"]
+    assert len(listing["description"]) <= 100
+    module = "github.com/lazynextai/Autonomous-AI-Company-OS/sdk/go"
+    assert (ROOT / "sdk/go/go.mod").read_text().splitlines()[0] == f"module {module}"
+    assert f'"{module}"' in (ROOT / "sdk/go/README.md").read_text()
