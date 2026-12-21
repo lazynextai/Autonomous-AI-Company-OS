@@ -228,7 +228,8 @@ def handover_practice():
     sections = re.findall(r'<main class="wrap" id="main" tabindex="-1">.*?</main>', source, re.S)
     if len(sections) != 1 or sections[0].count('id="address-check"') != 1:
         raise Stopped("Regenerate the public practice examples before building the kit.")
-    main = (sections[0].replace('href="/pilot"', 'href="Scope.html"')
+    main = (sections[0].replace('href="/retry"', 'href="Retry.html"')
+            .replace('href="/pilot"', 'href="Scope.html"')
             .replace('href="/benchmark#whole-set"', 'href="Checks.html"')
             .replace('href="/benchmark#addresses"', 'href="Checks.html#addresses"'))
     if re.search(r'\b(?:src|action)=|href="(?:/|https?:)|<(?:iframe|script|form)\b', main, re.I):
@@ -246,6 +247,39 @@ def handover_practice():
 <a href="#address-check">Try a mix-up</a></header>
 {main}
 <script>{script}</script></body></html>"""
+
+
+def retry_practice():
+    """Assemble the same lab with no external scripts or network capability."""
+    directory = ROOT / "marketing/public"
+    source = (directory / "retry.html").read_text()
+    sections = re.findall(r'<main class="wrap" id="main" tabindex="-1">.*?</main>', source, re.S)
+    if len(sections) != 1 or sections[0].count('id="retry-lab"') != 1:
+        raise Stopped("Regenerate the retry example before building the kit.")
+    main = (sections[0].replace('href="/handover"', 'href="Handover.html"')
+            .replace('href="/benchmark#retry-evidence"', 'href="Checks.html#retry-evidence"')
+            .replace('href="https://github.com/lazynextai/Autonomous-AI-Company-OS/blob/main/docs/delivery/order-check.md"',
+                     'href="Checks.html#retry-guide"'))
+    if re.search(r'\b(?:src|action)=|href="(?:/|https?:)|<(?:iframe|script|form)\b', main, re.I):
+        raise Stopped("The signup order example must work offline.")
+    css = "\n".join((directory / name).read_text() for name in ("site.css", "retry.css"))
+    parts = []
+    for name in ("order-engine.js", "order-examples.js", "retry.js"):
+        part = (directory / name).read_text()
+        part = re.sub(r"^import \{[^{}]+\} from '\./order-(?:engine|examples)\.js';$", "", part, flags=re.M)
+        parts.append(re.sub("^export ", "", part, flags=re.M))
+    script = "\n".join(parts)
+    if re.search(r"</script|\b(?:import|export|fetch|XMLHttpRequest|localStorage|sessionStorage|sendBeacon)\b", script, re.I):
+        raise Stopped("Check the signup order scripts before packaging.")
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Retry a signup | Lazynext</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>{css}</style></head><body><a class="skip" href="#main">Skip to practice</a>
+<header class="wrap top"><a href="Start.html">Founder guide</a>
+<a href="#retry-lab">Try the repair</a></header>
+{main}
+<script type="module">{script}</script></body></html>"""
 
 
 def regression():
@@ -302,11 +336,131 @@ def regression():
 <tbody>{"".join(rows)}</tbody></table></div>
 <p>The combined checklist also passed no known broken examples. Compare against a separately written check on unfamiliar, permitted sites before claiming an advantage.</p>
 <p>Physical phones, assistive technology, later failures, real email and sales remain separate questions. The reviewer makes the final decision.</p></section>
+<section class="panel" id="retry-evidence"><h2>When a retry is refused</h2>
+<p>The <a href="Retry.html">signup lab</a> tests the order of two, four or six invented signups with up to one retry. With six signups, 10,800 of 15,840 orders in the first example try the wrong list. The final records still match in all of them. The partial fix causes 4,320 different orders to fail. These are examples we designed. An independent check of every attempt could catch them too.</p>
+<p id="retry-guide"><strong>For developers.</strong> Save an order on your device. In a trusted copy of the project use <code>node worker/scripts/order-check.mjs order.json</code> to replay it against the sample. Read <code>docs/delivery/order-check.md</code> before replacing the sample with your own offline function. The test file contains no site, email address or real record. It cannot approve a handover.</p></section>
 <section class="panel" id="addresses"><h2>When the counts look right</h2>
 <p>We rearranged the addresses across two, four or six invented entries in all 746 possible ways. Just three kept every address in place. A direct comparison and the Lazynext check both held all 743 mix-ups. A count or record number alone missed them all.</p>
 <p>Each agency needs to check the final saved test address. If its connection just repeats the input, it can hide the mistake. Ask the owner to show that a deliberate change reaches the check before relying on it.</p>
 <p><a href="Handover.html#address-check">Compare the letters</a> or <a href="Handover.html">try the seven review decisions</a>. No real signup, approval or message.</p></section>
 """,
+    )
+
+
+def price_sheet():
+    """Work out where buyer value, realistic service capacity and costs overlap."""
+    def inputs(group):
+        return "".join(
+            f'<label>{title}<input id="{key}" type="number" min="{low}" max="{high}" '
+            f'step="{step}" required autocomplete="off"></label>'
+            for key, title, low, high, step in group
+        )
+
+    def terms(group):
+        return "<dl>" + "".join(
+            f'<div><dt>{title}</dt><dd id="out-{key}"></dd></div>' for key, title in group
+        ) + "</dl>"
+
+    def bar(key, label, color):
+        return f"""<div class="price-bar">
+        <div class="row"><span>{label}</span><b id="num-{key}"></b></div>
+        <div class="scale" aria-hidden="true"><div id="bar-{key}" style="background:{color}"></div></div></div>"""
+
+    buyer = inputs([
+        ("fee", "Fee for both reviews ($)", .01, 1000000, .01),
+        ("rate", "Agency cost per hour ($)", 0, 100000, .01),
+        ("saved", "Total agency minutes saved after setup", 0, 60000, 1),
+        ("benefit", "Other proven savings ($)", 0, 1000000, .01),
+        ("share", "Share the agency keeps (%)", 0, 100, .01),
+    ])
+    company = inputs([
+        ("effort", "Our minutes per package, including follow-up", 1, 60000, 1),
+        ("cost", "Our full cost per hour ($)", 0, 100000, .01),
+        ("other", "Other direct cost per package ($)", 0, 1000000, .01),
+        ("card", "Fee for processing payments (%)", 0, 100, .01),
+        ("refund", "Share of sales refunded (%)", 0, 100, .01),
+        ("gross", "Gross margin target (%)", 0, 100, .01),
+    ])
+    month = inputs([
+        ("sales", "Packages ordered this month", 0, 100000, 1),
+        ("available", "Delivery hours available this month", 0, 10000000, 1),
+        ("win", "Cost to win one sale ($)", 0, 1000000, .01),
+        ("overhead", "Monthly overhead ($)", 0, 100000000, .01),
+        ("operating", "Operating margin target (%)", 0, 100, .01),
+    ])
+    prices = terms([
+        ("value", "Agency savings before paying"),
+        ("buyerLeft", "Agency savings after paying"),
+        ("extra", "More value needed to leave the agency its share"),
+        ("ceiling", "Maximum price for the agency"),
+        ("grossFloor", "Minimum for gross margin"),
+        ("operatingFloor", "Minimum for operating margin"),
+        ("floor", "Minimum for both goals"),
+    ])
+    operations = terms([
+        ("direct", "Direct cost before payment fees"),
+        ("minutes", "Maximum time at the gross margin target"),
+        ("capacity", "Packages the team could deliver"),
+        ("volume", "Packages delivered out of orders"),
+        ("grossMargin", "Gross margin after delivery costs"),
+        ("operatingMargin", "Operating margin after sales and overhead"),
+        ("monthly", "Operating profit or loss for the month"),
+        ("breakeven", "Packages to cover all monthly costs"),
+    ])
+    directory = ROOT / "verification/study"
+    script = (directory / "price-window.js").read_text().replace("export function ", "function ")
+    script += "\n" + (directory / "price-sheet.js").read_text()
+    return guide(
+        "Can this price work for both sides?",
+        "Try a month of one-off review packages. These are made-up examples. Nothing here records a sale, changes a price or predicts profit.",
+        f"""
+<div class="row price-options" role="group" aria-label="Example assumptions">
+  <button data-preset="sample">Proposed $450 fee</button>
+  <button data-preset="faster">Less work, bigger saving</button>
+  <button data-preset="difficult">Extra work and refunds</button>
+  <button data-preset="quiet">Zero orders</button>
+</div>
+<p id="problem" hidden role="alert">Check the figures below. Use whole minutes, whole packages and whole available hours. Enter no more than two decimal places for money and percentages.</p>
+<noscript><p>Turn on JavaScript to compare the limits on this device.</p></noscript>
+<div id="answers" hidden>
+  <section class="panel" aria-labelledby="out-answer">
+    <p class="kicker">Price for both reviews</p>
+    <h2 id="out-answer" aria-live="polite" aria-atomic="true"></h2>
+    <div class="pair price-range">
+      <div>
+        <p>Range that would meet both targets</p>
+        <strong id="out-range"></strong>
+        <p>One end protects the agency’s saving. The other pays for delivery, finding buyers and running the business. If they do not meet, check the buyer’s problem and your costs before offering a lower fee.</p>
+      </div>
+      <div>
+        {bar("minimum", "Company needs at least", "#a44712")}
+        {bar("ask", "Proposed fee", "#1244ad")}
+        {bar("maximum", "Agency can spend up to", "#006351")}
+      </div>
+    </div>
+  </section>
+  <div class="pair">
+    <section class="panel"><h2>Price limits per sale</h2>{prices}</section>
+    <section class="panel"><h2>Can the team deliver?</h2>{operations}</section>
+  </div>
+</div>
+<section class="panel" id="assumptions"><h2>Change any assumption</h2>
+<p>Use US dollars. Count only savings compared with the best alternative for the same work. Leave extra savings at zero unless you can show what was avoided. Count each cost once.</p>
+<div class="pair">
+<div><h3>The agency</h3>{buyer}<h3>One month</h3>{month}</div>
+<div><h3>Lazynext’s work</h3>{company}
+<p>Count preparation, all checks, repeat attempts, review, support and removal. Include paid time for the founder. Count sales time even on lost deals. Count engineering, downtime and fixed costs under overhead if excluded elsewhere.</p>
+<p>The gross margin goal starts at 81%. <a rel="noreferrer" href="https://www.benchmarkit.ai/2026-saas-ai-native-metrics">Benchmarkit’s 2026 study</a> reports 80% for the median software business. Human review changes the comparison. The operating target is an example.</p>
+</div></div></section>
+<details><summary>How to read the result</summary>
+<p>The agency’s limit is its time saved times staff cost, plus other proven savings, less the share it should keep. Its budget may be lower. No refund is assumed for that decision.</p>
+<p>Only completed packages bring in sales. We deduct refunds, payment fees on the original price, delivery time and other direct costs. That gives gross profit. We subtract the cost of winning completed sales and monthly overhead for operating profit. Both margins use sales after refunds. This is before tax, interest and exceptional costs.</p>
+<p>The model assumes qualifying orders arrive steadily and work can be divided into whole packages. It excludes revenue and sales costs for excess demand. The price floor applies to delivered volume. Do not promise more packages than the team can handle. Zero orders give no measured margin.</p>
+<p>Price limits round conservatively to cents. Time limits round down to complete minutes. They do not justify skipping checks. Reopening this sheet resets all examples.</p>
+</details>
+<p><a href="Calculator.html">Explore repeat sales separately</a> · <a href="Alternatives.html">Compare alternatives</a> · <a href="Start.html">Founder guide</a></p>
+<button id="print" type="button">Print a private copy</button>""",
+        "<script>" + script + "</script>",
     )
 
 
@@ -384,6 +538,7 @@ def index(count):
 <div class="pair"><section class="panel">
 <h2>1. See the evidence</h2>
 <p><a href="Handover.html#address-check">Try the address mix-up offline</a></p>
+<p><a href="Retry.html">Find a repair that breaks another signup</a></p>
 <p><a href="Example.html">Compare the original and repaired versions</a></p>
 <p><a href="Checks.html">See what was blocked and what needs a person</a></p>
 <p><a href="Removal.html">Check a sample removal record</a></p>
@@ -391,7 +546,8 @@ def index(count):
 <h2>2. Decide whether to proceed</h2>
 <p><a href="Safety.html">Review privacy, permissions and prior payments</a></p>
 <p><a href="Alternatives.html">Compare four ways to do the job</a></p>
-<p><a href="Calculator.html">Test the price and set your limits</a></p>
+<p><a href="Price.html">Find a price that works for both sides</a></p>
+<p><a href="Calculator.html">Test repeat sales and capacity</a></p>
 <p><a href="Scope.html">Read the blank scope worksheet</a></p>
 </section></div>
 <div class="pair"><section class="panel">
@@ -435,6 +591,7 @@ def build(out, candidate_source=None):
         raise Stopped("Expected a disposable exercise only.")
     put("Example.html", handover(example))
     put("Handover.html", handover_practice())
+    put("Retry.html", retry_practice())
     put("Owner-practice.html", owner_trial(entries))
     put("Practice-work.json", json.dumps(work_record(entries, pinned=False), indent=2))
     removal = check(*rehearsal(), {})
@@ -447,6 +604,7 @@ def build(out, candidate_source=None):
     ):
         raise Stopped("The practice removal check is incomplete.")
     put("Removal.html", report(removal))
+    put("Price.html", price_sheet())
     put("Calculator.html", (ROOT / "verification/study/economics.html").read_text())
     put("Scope.html", worksheet())
     put(

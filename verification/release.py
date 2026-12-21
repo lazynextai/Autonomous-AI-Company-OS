@@ -220,6 +220,7 @@ def assess(
                 "misrouted": "A record reached a different destination or release. Reconcile the routing.",
                 "recipient_mismatch": "The mapped test address changed. Inspect the final subscriber field before any further test.",
                 "receipt_changed": "A previously observed record changed. Investigate both readings.",
+                "retry_conflict": "A retry reused a record number with different details. Hold handover and inspect both attempts.",
                 "record_reused": "One record appeared under both attempts. Check each record with the test list owner.",
                 "fresh_pair_required": "A new check must see both screen sizes in one observation round.",
                 "receipt_unknown": "The list could not be read for both attempts. Check existing records before any further submission.",

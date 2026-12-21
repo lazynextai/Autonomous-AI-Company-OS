@@ -7,6 +7,7 @@
 > Examples use synthetic data. New customer access is closed. No automatic renewal. Billing demos are test-only.
 
 - [Try eight repair decisions](https://lazynext.com/replay) · Invented observations only. Both attempts need distinct records in the same read. A later contradiction can reopen a decision.
+- [Signup retry lab](https://lazynext.com/retry) · Reproduce a failed retry, compare a repair and save an invented test order locally. With three forms the model checks 15,840 orders, each with zero or one retry.
 - [Sample handover](https://lazynext.com/sample)
 - [Try seven handover decisions](https://lazynext.com/handover) · An approved agency setup rechecks the original records for up to three forms together. Repeat checks on opening, refreshing or downloading the job require separate, time-limited permission. Saved copies can be compared on the viewer’s device. Practice data only.
 - [Try an address mix-up](https://lazynext.com/handover#address-check) · Change the saved labels without entering personal data. The rules and a direct comparison both caught 743 rearrangements of invented addresses.

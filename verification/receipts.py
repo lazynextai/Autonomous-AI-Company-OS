@@ -102,6 +102,14 @@ def observe(client: Client, issue: str, inbox: str, inbox_key: str, destination:
         batch = [{} for _ in WIDTHS]
     for pair, payload in zip(job["probes"], batch, strict=True):
         trace = pair["trace"]
+        # The terminal list can attest to a conflict even when the attempted
+        # record was rejected. Never turn this into a count of saved entries.
+        if (payload.get("retryConflict") is True and payload.get("complete") is False
+                and payload.get("trace") == trace and payload.get("events") == []
+                and set(payload) == {"retryConflict", "complete", "trace", "events"}):
+            observations.append({"width": pair["width"], "trace": trace, "available": False,
+                                 "matches": 0, "other": 0, "digest": None, "retryConflict": True})
+            continue
         try:
             result = inspect_events(payload, trace, destination, job["release"], mode=client.mode)
             if client.mode == "pilot" and payload["events"]:
@@ -127,5 +135,5 @@ def observe(client: Client, issue: str, inbox: str, inbox_key: str, destination:
             **({"interrupted": True, "next": "Missing browser report. Reconcile with the owner before another run."}
                if job.get("interrupted") is True else {}),
             **({"recordReused": True} if shared else {}),
-            "receipts": [{k: p[k] for k in ("width", "available", "matches", "other", "mapping") if k in p}
+            "receipts": [{k: p[k] for k in ("width", "available", "matches", "other", "mapping", "retryConflict") if k in p}
                          for p in observations]}

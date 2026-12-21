@@ -61,6 +61,7 @@ export async function workspace({
     }
   };
   const tokens = { operator: secret(), browser: secret(), reviewer: secret(), receiver: secret() };
+  const listWriter = secret();
   let external = 0;
   const base = {
     modules: true,
@@ -169,6 +170,8 @@ export async function workspace({
             script: await bundle("pilot-inbox"),
             d1Databases: { INBOX_DB: "isolated-inbox" },
             bindings: {
+              TEST_INBOX_WRITE_TOKEN: listWriter, TEST_INBOX_READ_TOKEN: secret(),
+              TEST_INBOX_ERASE_TOKEN: secret(), TEST_INBOX_DAYS: "1",
               RELEASE_PLAN: JSON.stringify(plan ?? null),
               RELEASE_WINDOW: JSON.stringify({
                 company: reader === "wrong-company" ? "LN-" + "a".repeat(32) : pilotCompany,
@@ -207,6 +210,7 @@ export async function workspace({
       await schema(await records(), "inbox/001_inbox.sql");
       await schema(await records(), "inbox/002_closed_traces.sql");
       await schema(await records(), "inbox/003_recipient_check.sql");
+      await schema(await records(), "inbox/004_retry_conflicts.sql");
     }
     const addRecord = async (trace, release, event = "sample-" + trace) => {
       const at = Date.now();
@@ -271,6 +275,14 @@ export async function workspace({
       db,
       records,
       addRecord,
+      async retryRecord(event) {
+        const list = await mf.getWorker("inbox");
+        const res = await list.fetch("https://inbox.invalid/records", {
+          method: "POST", body: JSON.stringify(event),
+          headers: { authorization: "Bearer " + listWriter, "content-type": "application/json" },
+        });
+        return res.status;
+      },
       configure,
       evidence,
       receipts,

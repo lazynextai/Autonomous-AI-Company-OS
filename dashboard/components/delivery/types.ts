@@ -35,6 +35,7 @@ export type Detail = Overview & {
 };
 export type Command = (id: string, revision: number, action: string, data: Record<string, unknown>) => Promise<void>;
 const signals: Record<string, string> = {
+  retry_conflict: "record number reused with different details",
   receipt_unknown: "evidence incomplete", recipient_mismatch: "wrong test address",
   layout_review: "review the display", low_contrast: "hard-to-read text",
   confirmation_changed: "conflicting reply", contrast_unknown: "readability uncertain",

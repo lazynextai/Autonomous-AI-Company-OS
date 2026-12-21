@@ -127,3 +127,15 @@ td { white-space: nowrap }
   th, td { white-space: normal; padding: .32rem }
   nav, button, #message, #searchbar, dialog, .skip { display: none !important }
 }
+.price-options{margin-bottom:1rem}
+.price-options [aria-pressed=true]{color:white;background:var(--teal);border-color:var(--teal)}
+.price-range{margin-top:1.3rem}
+#out-range{display:block;font-size:clamp(1.5rem,3.6vw,2.65rem);letter-spacing:-.045em;color:var(--teal);line-height:1.24;margin:.5rem 0 1rem}
+.price-bar{margin:.55rem 0 1rem}
+.price-bar .row{justify-content:space-between;align-items:baseline}
+.price-bar .scale{margin-top:.4rem;background:#e9eef4;height:.82rem;border-radius:.3rem}
+.price-bar .scale div{height:100%;border-radius:inherit}
+#assumptions label{margin:.8rem 0}
+#assumptions input[aria-invalid=true]{border-color:#a53523;background:#fff8f3}
+#problem{color:#962512;background:#fff4eb;padding:1rem}
+@media print{.price-options,#print{display:none}}

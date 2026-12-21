@@ -91,6 +91,7 @@ def verify_positive(t: dict) -> None:
             and r["available"] is True
             and not r.get("conflict")
             and not r.get("reused")
+            and not r.get("retryConflict")
             and (run.get("receiptPolicy") != PILOT_RECEIPT_POLICY or r.get("mapping") == "matched")
             and "previous" not in r
             and type(r["matches"]) is int and type(r["other"]) is int
@@ -315,6 +316,8 @@ def handover(document: dict, trusted_head: str | None = None) -> str:
                 if r.get("available")
                 else "Unknown"
             )
+            if r.get("retryConflict"):
+                count = "Hold · A retry reused a record number with different details"
             if r.get("conflict"):
                 count += " · Evidence changed"
             if r.get("reused"):

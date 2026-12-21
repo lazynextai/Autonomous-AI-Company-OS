@@ -65,7 +65,7 @@ export default function Evidence({ item, command, busy, practiceBuild }: {
           const device = p.width === 390 ? <Smartphone size={17} /> : <Laptop size={18} />;
           const result = item.checks[i]?.result ?? "unobserved";
           const pending = ["running", "awaiting"].includes(item.status);
-          const unknown = pending || !p.receipt?.available || ["unobserved", "unavailable", "outside_scope",
+          const unknown = pending || (!p.receipt?.available && result !== "retry_conflict") || ["unobserved", "unavailable", "outside_scope",
             "receipt_unknown", "version_mismatch", "visibility_unknown", "contrast_unknown", "layout_review", "unsupported_form"].includes(result);
           const Icon = result === "pass" ? CheckCircle2 : unknown ? CircleHelp : AlertTriangle;
           return <div className="p-3.5 rounded-xl border border-border flex flex-col gap-3" key={p.width}>
@@ -77,7 +77,7 @@ export default function Evidence({ item, command, busy, practiceBuild }: {
                 <p>Reply stayed visible for {p.browser.stableMs / 1000} s</p>
                 <p>Display only · {p.browser.displayWidths.join(", ")} px</p>
               </>}
-              <p>Inbox · {p.receipt?.available ? p.receipt.matches + " matched, " + p.receipt.other + " other" :
+              <p>Inbox · {result === "retry_conflict" ? "Conflicting retry" : p.receipt?.available ? p.receipt.matches + " matched, " + p.receipt.other + " other" :
                 p.receipt ? "Unknown" : "Pending"}</p>
               {spec.mode === "pilot" && <p>Test address · {!p.receipt ? "Pending" :
                 p.receipt.mapping === "matched" ? "Matched" :

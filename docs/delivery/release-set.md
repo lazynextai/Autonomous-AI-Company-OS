@@ -4,6 +4,8 @@ A correct total can hide a failure. Imagine six attempts across three forms. One
 
 In an authorized review, each of the two keyboard attempts per form must have one distinct, matching record. Before relying on an approval, read all required records together. A second person still checks the work and the agency decides whether to release it.
 
+A record number can be reused in a rejected write that leaves the visible rows unchanged. Read both the current records and [retry warnings](paired-observations.md#when-a-retry-disagrees) in the same snapshot. A warning produces `retry_conflict`. Hold even a previously accepted handover, investigate and require a fresh authorized check. An unavailable reader cannot clear it.
+
 ## Where this applies
 
 The [owner preparation workspace](../workspace/README.md) stays closed to customers. Its practice controller uses invented examples. The stronger test-list check is for an isolated, separately authorized [agency installation](../workspace/first-agency.md). A downloaded demonstration or a green offline review grants no access.

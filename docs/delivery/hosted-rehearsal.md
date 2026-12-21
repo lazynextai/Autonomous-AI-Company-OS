@@ -2,6 +2,8 @@
 
 Open **Release checks** in the owner dashboard. Verify that the board says **Synthetic workspace** and shows `lazynext-rehearsal`. Use invented task IDs and public form labels. Never enter personal information. A recorded decision here is a practice result. It grants no access to a client and cannot authorize a real deployment.
 
+Deploy the synthetic preview with the same address mapping as the local test handler. Assign a fresh build reference for code changes and pin it in the observer and practice workspace. Apply the four inbox migrations in order and preserve the current expiry limit. A compact practice reading now withholds a result when the chosen address is missing or wrong. Disputed retries also block the decision. See the [paired reading rules](paired-observations.md).
+
 ## What runs where
 
 - The dashboard uses its existing owner session. Only the control operator credential and the `DELIVERY_API` service binding are added to it. The proxy compares the requested mode with the service mode before a read or write. A separate reviewer must record a decision.

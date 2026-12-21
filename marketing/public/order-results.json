@@ -1,0 +1,498 @@
+{
+  "scope": "Invented examples. All serial orders, with zero or one retry per order.",
+  "quick": "A minimum cover of the detectable examples only. New failures can escape these checks.",
+  "results": [
+    {
+      "forms": 1,
+      "orders": 8,
+      "actions": 22,
+      "quick": [
+        "AAB",
+        "ABB",
+        "BAB"
+      ],
+      "sample": {
+        "status": "clear",
+        "total": 8,
+        "actions": 22,
+        "held": 0,
+        "unknown": 0,
+        "missed": 0,
+        "shortest": null
+      },
+      "partialRepair": {
+        "forms": 1,
+        "total": 8,
+        "matched": 2,
+        "cleared": 2,
+        "newHolds": 4,
+        "remaining": 0,
+        "unknown": 0,
+        "examples": {
+          "newHolds": "AAB",
+          "cleared": "ABA"
+        },
+        "unstable": false,
+        "status": "hold"
+      },
+      "outsideScope": [
+        "late",
+        "crossing",
+        "delay"
+      ],
+      "faults": [
+        {
+          "name": "list",
+          "held": 2,
+          "unknown": 0,
+          "missed": 2,
+          "shortest": "ABA",
+          "detectedBy": [
+            "BAB"
+          ]
+        },
+        {
+          "name": "address",
+          "held": 2,
+          "unknown": 0,
+          "missed": 2,
+          "shortest": "ABA",
+          "detectedBy": [
+            "BAB"
+          ]
+        },
+        {
+          "name": "double",
+          "held": 4,
+          "unknown": 0,
+          "missed": 0,
+          "shortest": "AA",
+          "detectedBy": [
+            "AAB",
+            "ABB"
+          ]
+        },
+        {
+          "name": "shifted",
+          "held": 2,
+          "unknown": 0,
+          "missed": 2,
+          "shortest": "AA",
+          "detectedBy": [
+            "AAB"
+          ]
+        },
+        {
+          "name": "missing",
+          "held": 8,
+          "unknown": 0,
+          "missed": 0,
+          "shortest": "A",
+          "detectedBy": [
+            "AAB",
+            "ABB",
+            "BAB"
+          ]
+        },
+        {
+          "name": "shared",
+          "held": 5,
+          "unknown": 0,
+          "missed": 1,
+          "shortest": "AB",
+          "detectedBy": [
+            "AAB",
+            "ABB",
+            "BAB"
+          ]
+        },
+        {
+          "name": "version",
+          "held": 2,
+          "unknown": 0,
+          "missed": 2,
+          "shortest": "BB",
+          "detectedBy": [
+            "ABB"
+          ]
+        },
+        {
+          "name": "incomplete",
+          "held": 1,
+          "unknown": 1,
+          "missed": 0,
+          "shortest": "BAB",
+          "detectedBy": [
+            "BAB"
+          ]
+        },
+        {
+          "name": "reversed",
+          "held": 4,
+          "unknown": 0,
+          "missed": 1,
+          "shortest": "BA",
+          "detectedBy": [
+            "BAB"
+          ]
+        },
+        {
+          "name": "late",
+          "held": 0,
+          "unknown": 0,
+          "missed": 0,
+          "shortest": null,
+          "detectedBy": []
+        },
+        {
+          "name": "crossing",
+          "held": 0,
+          "unknown": 0,
+          "missed": 0,
+          "shortest": null,
+          "detectedBy": []
+        },
+        {
+          "name": "delay",
+          "held": 0,
+          "unknown": 0,
+          "missed": 0,
+          "shortest": null,
+          "detectedBy": []
+        }
+      ]
+    },
+    {
+      "forms": 2,
+      "orders": 264,
+      "actions": 1296,
+      "quick": [
+        "AABCD",
+        "ABBCD",
+        "BACDB"
+      ],
+      "sample": {
+        "status": "clear",
+        "total": 264,
+        "actions": 1296,
+        "held": 0,
+        "unknown": 0,
+        "missed": 0,
+        "shortest": null
+      },
+      "partialRepair": {
+        "forms": 2,
+        "total": 264,
+        "matched": 24,
+        "cleared": 144,
+        "newHolds": 96,
+        "remaining": 0,
+        "unknown": 0,
+        "examples": {
+          "newHolds": "AABCD",
+          "cleared": "ABACD"
+        },
+        "unstable": false,
+        "status": "hold"
+      },
+      "outsideScope": [],
+      "faults": [
+        {
+          "name": "list",
+          "held": 144,
+          "unknown": 0,
+          "missed": 144,
+          "shortest": "ABA",
+          "detectedBy": [
+            "BACDB"
+          ]
+        },
+        {
+          "name": "address",
+          "held": 144,
+          "unknown": 0,
+          "missed": 144,
+          "shortest": "ABA",
+          "detectedBy": [
+            "BACDB"
+          ]
+        },
+        {
+          "name": "double",
+          "held": 96,
+          "unknown": 0,
+          "missed": 0,
+          "shortest": "AA",
+          "detectedBy": [
+            "AABCD",
+            "ABBCD"
+          ]
+        },
+        {
+          "name": "shifted",
+          "held": 48,
+          "unknown": 0,
+          "missed": 48,
+          "shortest": "AA",
+          "detectedBy": [
+            "AABCD"
+          ]
+        },
+        {
+          "name": "missing",
+          "held": 264,
+          "unknown": 0,
+          "missed": 0,
+          "shortest": "A",
+          "detectedBy": [
+            "AABCD",
+            "ABBCD",
+            "BACDB"
+          ]
+        },
+        {
+          "name": "shared",
+          "held": 236,
+          "unknown": 0,
+          "missed": 24,
+          "shortest": "AB",
+          "detectedBy": [
+            "AABCD",
+            "ABBCD",
+            "BACDB"
+          ]
+        },
+        {
+          "name": "version",
+          "held": 48,
+          "unknown": 0,
+          "missed": 48,
+          "shortest": "BB",
+          "detectedBy": [
+            "ABBCD"
+          ]
+        },
+        {
+          "name": "incomplete",
+          "held": 72,
+          "unknown": 72,
+          "missed": 36,
+          "shortest": "BAB",
+          "detectedBy": [
+            "BACDB"
+          ]
+        },
+        {
+          "name": "reversed",
+          "held": 212,
+          "unknown": 0,
+          "missed": 24,
+          "shortest": "BA",
+          "detectedBy": [
+            "AABCD",
+            "ABBCD",
+            "BACDB"
+          ]
+        },
+        {
+          "name": "late",
+          "held": 236,
+          "unknown": 0,
+          "missed": 24,
+          "shortest": "AC",
+          "detectedBy": [
+            "AABCD",
+            "ABBCD",
+            "BACDB"
+          ]
+        },
+        {
+          "name": "crossing",
+          "held": 200,
+          "unknown": 0,
+          "missed": 24,
+          "shortest": "AC",
+          "detectedBy": [
+            "BACDB"
+          ]
+        },
+        {
+          "name": "delay",
+          "held": 24,
+          "unknown": 0,
+          "missed": 0,
+          "shortest": "ABCDA",
+          "detectedBy": [
+            "BACDB"
+          ]
+        }
+      ]
+    },
+    {
+      "forms": 3,
+      "orders": 15840,
+      "actions": 110160,
+      "quick": [
+        "AABCDEF",
+        "ABBCDEF",
+        "ABCDEBF"
+      ],
+      "sample": {
+        "status": "clear",
+        "total": 15840,
+        "actions": 110160,
+        "held": 0,
+        "unknown": 0,
+        "missed": 0,
+        "shortest": null
+      },
+      "partialRepair": {
+        "forms": 3,
+        "total": 15840,
+        "matched": 720,
+        "cleared": 10800,
+        "newHolds": 4320,
+        "remaining": 0,
+        "unknown": 0,
+        "examples": {
+          "newHolds": "AABCDEF",
+          "cleared": "ABACDEF"
+        },
+        "unstable": false,
+        "status": "hold"
+      },
+      "outsideScope": [],
+      "faults": [
+        {
+          "name": "list",
+          "held": 10800,
+          "unknown": 0,
+          "missed": 10800,
+          "shortest": "ABA",
+          "detectedBy": [
+            "ABCDEBF"
+          ]
+        },
+        {
+          "name": "address",
+          "held": 10800,
+          "unknown": 0,
+          "missed": 10800,
+          "shortest": "ABA",
+          "detectedBy": [
+            "ABCDEBF"
+          ]
+        },
+        {
+          "name": "double",
+          "held": 4320,
+          "unknown": 0,
+          "missed": 0,
+          "shortest": "AA",
+          "detectedBy": [
+            "AABCDEF",
+            "ABBCDEF"
+          ]
+        },
+        {
+          "name": "shifted",
+          "held": 2160,
+          "unknown": 0,
+          "missed": 2160,
+          "shortest": "AA",
+          "detectedBy": [
+            "AABCDEF"
+          ]
+        },
+        {
+          "name": "missing",
+          "held": 15840,
+          "unknown": 0,
+          "missed": 0,
+          "shortest": "A",
+          "detectedBy": [
+            "AABCDEF",
+            "ABBCDEF",
+            "ABCDEBF"
+          ]
+        },
+        {
+          "name": "shared",
+          "held": 15372,
+          "unknown": 0,
+          "missed": 648,
+          "shortest": "AB",
+          "detectedBy": [
+            "AABCDEF",
+            "ABBCDEF",
+            "ABCDEBF"
+          ]
+        },
+        {
+          "name": "version",
+          "held": 2160,
+          "unknown": 0,
+          "missed": 2160,
+          "shortest": "BB",
+          "detectedBy": [
+            "ABBCDEF"
+          ]
+        },
+        {
+          "name": "incomplete",
+          "held": 5400,
+          "unknown": 5400,
+          "missed": 3600,
+          "shortest": "BAB",
+          "detectedBy": [
+            "ABCDEBF"
+          ]
+        },
+        {
+          "name": "reversed",
+          "held": 14724,
+          "unknown": 0,
+          "missed": 648,
+          "shortest": "BA",
+          "detectedBy": [
+            "AABCDEF",
+            "ABBCDEF",
+            "ABCDEBF"
+          ]
+        },
+        {
+          "name": "late",
+          "held": 15760,
+          "unknown": 0,
+          "missed": 240,
+          "shortest": "AC",
+          "detectedBy": [
+            "AABCDEF",
+            "ABBCDEF",
+            "ABCDEBF"
+          ]
+        },
+        {
+          "name": "crossing",
+          "held": 14904,
+          "unknown": 0,
+          "missed": 576,
+          "shortest": "AC",
+          "detectedBy": [
+            "ABCDEBF"
+          ]
+        },
+        {
+          "name": "delay",
+          "held": 4320,
+          "unknown": 0,
+          "missed": 0,
+          "shortest": "ABCDA",
+          "detectedBy": [
+            "ABCDEBF"
+          ]
+        }
+      ]
+    }
+  ]
+}

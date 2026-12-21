@@ -81,7 +81,7 @@ test("the observer gets exactly two scoped traces from one read, in the requeste
     traces.map(trace => ({trace, complete: true, events: []})));
   for (const [i, trace] of [...traces, "c".repeat(32)].entries()) {
     const written = await sink.request("writer", "records",
-      {trace, destination: i === 1 ? "wrong" : "test", id: "r" + i, release: "v1"});
+      {trace, savedAlias:trace, destination: i === 1 ? "wrong" : "test", id: "r" + i, release: "v1"});
     assert.equal(written.status, 200);
   }
   const response = await read();

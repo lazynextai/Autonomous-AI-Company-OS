@@ -1,8 +1,9 @@
 // For an explicitly authorized, dedicated agency inbox only. Existing practice
 // installations continue to use inbox-worker.ts without this private binding.
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { reconcile, validRequest } from "./delivery/release-set";
-import type { ReleaseRequest, StoredRecord } from "./delivery/release-set";
+import { readTestList } from "./delivery/test-list";
+import { reviewSnapshot, validRequest } from "./delivery/release-set";
+import type { ReleaseRequest } from "./delivery/release-set";
 import { validWindow } from "./workspace/policy";
 import type { AgencyWindow } from "./workspace/policy";
 export { default } from "./inbox-worker";
@@ -54,13 +55,9 @@ export class ReleaseRecords extends WorkerEntrypoint<Env> {
       // Fetch only the approved references. Seven rows are already too many
       // for six attempts. Never join several independently successful reads.
       const keys = request.attempts.map(p => p.trace);
-      const { results, success } = await db.prepare(
-        "SELECT trace, event_id AS id, release, destination, created_at AS created, expires_at AS expires, recipient_check AS mapping " +
-        "FROM test_records WHERE trace IN (" + keys.map(() => "?").join(",") + ") AND expires_at>? " +
-        "ORDER BY trace, event_id LIMIT 7",
-      ).bind(...keys, cutoff).all<StoredRecord>();
-      const state = await reconcile(request, results, success && results.length < 7, cutoff);
-      const until = Math.min(request.validUntil, ...results.map(r => r.expires));
+      const snapshot = await readTestList(db, keys, cutoff, 7);
+      const state = await reviewSnapshot(request, snapshot, cutoff);
+      const until = Math.min(request.validUntil, ...snapshot.records.map(r => r.expires));
       if (Date.now() >= until) return null;
       return { nonce, state, cutoff, until };
     } catch {

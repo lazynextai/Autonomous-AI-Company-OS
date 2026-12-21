@@ -11,6 +11,7 @@ from verification.fixtures import PROPOSAL, worker
     ("matched", "verified", "matched"),
     ("different", "blocked", "different"),
     ("legacy", "unknown", "unverified"),
+    ("retry", "blocked", None),
 ])
 def test_same_confirmation_and_totals_require_final_address_evidence(monkeypatch, challenge, state, mapping):
     keys = {role: secrets.token_hex(32) for role in ("operator", "browser", "receiver", "reviewer")}
@@ -43,13 +44,22 @@ def test_same_confirmation_and_totals_require_final_address_evidence(monkeypatch
         screen = browser.run_browser(people["browser"], ticket, "https://preview.invalid")
         assert screen["browser"] == ["confirmed", "confirmed"]
         result = receipts.observe(people["receiver"],ticket, "https://reader.invalid", sink["reader"],"qa-list")
-        assert [(row["matches"],row["other"],row["mapping"]) for row in result["receipts"]] == [(1,0,mapping)] * 2
+        if challenge == "retry":
+            assert result["receipts"] == [
+                dict(width=width, matches=0, other=0, available=False, retryConflict=True)
+                for width in (390, 1280)
+            ]
+        else:
+            assert [(row["matches"],row["other"],row["mapping"]) for row in result["receipts"]] == [(1,0,mapping)] * 2
         view = people["reviewer"].get("review", ticket)
         assert view["receiptPolicy"] == "pair/2" and view["status"] == state
         export = operator.get("export", ticket)
         assert report.verify(export, export["head"])[-1]["status"] == state
         html = report.handover(export, export["head"])
-        assert report.mapping_text({"mapping":mapping}) in html
+        if challenge == "retry":
+            assert "A retry reused a record number" in html
+        else:
+            assert report.mapping_text({"mapping":mapping}) in html
         assert "@lazynext.invalid" not in html and "subscriber-" not in html
         if state == "verified":
             assert "accept" in dict(reviewer.options(view))

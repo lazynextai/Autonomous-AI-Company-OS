@@ -14,6 +14,9 @@ Follow the [local setup](../../README.md#start-with-a-disposable-agency) and run
 
 | Command | What it exercises |
 | --- | --- |
+| `make order-check` | Replay every order with up to one retry on the [local sample mapping](order-check.md) |
+| `make order-study` | Compare repairs, saved fields and rejected attempts on invented examples |
+| `make order-audit` | Check both observer formats and the actual local test inbox on three forms |
 | `make company-demo` | Fresh in-memory OS schema, integrity, profile activation, rollback and empty outbound state |
 | `make owner-demo` | [Owner-only install](owner-setup.md), isolated settings and a profile switch using disposable D1 and KV |
 | `make company-recovery` | Interrupted local upgrade, retry, digest comparison and disconnected restore |
@@ -71,7 +74,7 @@ Provision only after the owner approves the specific infrastructure, location an
 | Component | Setup and authority |
 | --- | --- |
 | Control service | Copy [worker/wrangler.delivery.toml.example](../../worker/wrangler.delivery.toml.example) to a private config. Use [db/delivery/001_pilot.sql](../../db/delivery/001_pilot.sql) on a new dedicated D1 database bound only as `DELIVERY_DB`. Use `src/delivery-worker.ts`. |
-| Client test inbox | Use [worker/wrangler.inbox.toml.example](../../worker/wrangler.inbox.toml.example) with [001_inbox.sql](../../db/inbox/001_inbox.sql) then [002_closed_traces.sql](../../db/inbox/002_closed_traces.sql) and [003_recipient_check.sql](../../db/inbox/003_recipient_check.sql) on a second dedicated database, `INBOX_DB`. Use `src/inbox-worker.ts`. |
+| Client test inbox | Use [worker/wrangler.inbox.toml.example](../../worker/wrangler.inbox.toml.example) with [001_inbox.sql](../../db/inbox/001_inbox.sql) then [002_closed_traces.sql](../../db/inbox/002_closed_traces.sql) then [003_recipient_check.sql](../../db/inbox/003_recipient_check.sql) and [004_retry_conflicts.sql](../../db/inbox/004_retry_conflicts.sql) on a second dedicated database, `INBOX_DB`. Use `src/inbox-worker.ts`. |
 | Owner dashboard | Use an isolated deployment with existing owner authentication. Add a `DELIVERY_API` service binding to this control service. Set `DELIVERY_MODE=pilot` and its operator secret. Owner APIs never require reviewer, inbox or browser secrets. |
 | Browser | Run under client control in a disposable, nonprivileged environment. Restrict egress to the approved origin and control service. Deny access to internal networks, metadata services, real systems and other clients. Use an empty browser profile and no ambient credentials. |
 | Destination observer | Use a separate process and isolated credentials that can read the named test destination and report counts. Keep the production CRM and mailbox unavailable. |

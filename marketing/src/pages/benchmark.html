@@ -3,6 +3,14 @@
   <h1>When does a check <em>miss a broken form?</em></h1>
   <p class="lead">We broke {{count-broken}} forms on purpose. In {{count-confirmationMisses}} cases, the keyboard still worked and the page said the form went through. A check of the test inbox caught those misses.</p>
 </div>
+<section class="section split" aria-labelledby="retry-evidence">
+  <h2 id="retry-evidence">Can a final list miss a bad retry?</h2>
+  <div><p>Yes. In one example, A signs up, B signs up, then A tries another list with the same number. That attempt gets refused. A final check of all saved fields still finds two correct records.</p>
+    <p>We tried every order of six invented signups with either no retry or one retry. In this example the retry switches lists whenever another signup comes between the two attempts. That happens in 10,800 of 15,840 orders. Comparing each attempt flagged all 10,800. A check of the final list alone missed them all. The repaired example triggered no holds.</p>
+    <p>We also tried an incomplete fix. All 10,800 of those orders now worked, but 4,320 others saved an extra row after a double tap. The remaining 720 had no retry and worked both times.</p>
+    <p>We chose this fault to explain the difference. These counts describe the example alone. They say nothing about how often this happens or which product works best on real sites. A separate check that records rejected attempts could also catch it.</p>
+    <a class="more" href="/retry">Change the example or try your own order →</a></div>
+</section>
 <section class="section" aria-labelledby="table">
   <h2 id="table">Six rules on the same examples</h2>
   <p class="measure">We built {{count-cases}} test cases. Of these, {{count-working}} worked and {{count-broken}} failed. We could not tell in {{count-unresolved}} cases. Another {{count-excluded}} fell outside the test scope. We ran each test three times. The counts stayed the same. This table shows one run.</p>

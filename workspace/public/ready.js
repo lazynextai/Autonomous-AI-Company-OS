@@ -79,6 +79,7 @@ export function preparation(state) {
         <section class="panel stack">
           <h2>What a customer would see</h2>
           <p>The customer sees their own request, scope, progress and reviewed handover. Internal notes, costs and drafts stay with the team.</p>
+          <a href="https://lazynext.com/retry" rel="noopener noreferrer" target="_blank">Find a retry that breaks the repair</a>
           <a href="https://lazynext.com/replay" rel="noopener noreferrer" target="_blank">Try eight repair decisions</a>
           <a href="https://lazynext.com/handover" rel="noopener noreferrer" target="_blank">Would you hand over all three forms?</a>
           <a href="https://lazynext.com/sample" rel="noopener noreferrer" target="_blank">Read the sample handover</a>
