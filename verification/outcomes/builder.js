@@ -78,6 +78,11 @@ function makePlan() {
 }
 function describePlans() {
   el("permission").hidden = !prepared.size;
+  const agentCount = [...prepared.values()].filter((p) => p.kind === "agent").length;
+  el("agent-ceiling").hidden = agentCount < 2;
+  // A change in membership invalidates the old shared allowance.
+  el("agent-budget").value = "";
+  el("agent-budget").removeAttribute("aria-invalid");
   el("plan-total").textContent = prepared.size + " of 200 plans prepared. No action has run.";
   el("pending-list").replaceChildren();
   for (const [id, p] of prepared) {
@@ -141,7 +146,12 @@ el("save-plan").onclick = () => {
       throw Error("Check the saved plans and keep the age within the time allowed.");
     const plans = [...prepared.values()].map((p) => ({ ...p, from, until, maxAge }));
     if (!plans.every(validPlan)) throw Error("Check the required steps and independent roles.");
-    saveJson("Agreed-plan", { format: "ln-outcomes/1", scope: "private-test", plans });
+    const set = { format: "ln-outcomes/1", scope: "private-test", plans };
+    if (plans.filter((p) => p.kind === "agent").length >= 2) {
+      set.format = "ln-outcomes/2";
+      set.agentBudget = numeric("agent-budget", 200000000000, 0);
+    }
+    saveJson("Agreed-plan", set);
     el("plan-total").textContent =
       plans.length +
       " plan(s) prepared for download. Permission ends by " +

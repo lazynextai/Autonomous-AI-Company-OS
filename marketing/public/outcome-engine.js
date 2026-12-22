@@ -213,13 +213,13 @@ export const notices = {
   ],
 };
 
-const exact = (v, keys) =>
+export const exact = (v, keys) =>
   v &&
   typeof v === "object" &&
   !Array.isArray(v) &&
   Object.keys(v).length === keys.length &&
   keys.every((k) => Object.hasOwn(v, k));
-const whole = (v, low, high) => Number.isSafeInteger(v) && v >= low && v <= high;
+export const whole = (v, low, high) => Number.isSafeInteger(v) && v >= low && v <= high;
 const stamp = (n) => whole(n, 1, 253402300799);
 const ref = (v) => typeof v === "string" && /^[A-Z]{1,10}-[0-9]{1,8}$/.test(v);
 const point = (s, kind) =>

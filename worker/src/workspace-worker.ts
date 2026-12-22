@@ -54,6 +54,7 @@ const files = new Set([
   "/decisions.js",
   "/toolhash.js",
   "/brief.js",
+  "/goals.js",
   "/ready.js",
   "/style.css",
   "/mark.png",

@@ -56,10 +56,47 @@ export function priorities(jobs, space, seen = new Map(), day = today(), now = D
   );
 }
 
+// A deferral changes only the next suggestion in this open owner tab. Never
+// defer a deadline, a required evidence check or work with an active hold.
+const deferable = (item) => item.priority > 3 && !later.has(item.j.stage);
+export function ownerQueue(state, now = Date.now(), day = new Date(now).toISOString().slice(0, 10)) {
+  const all = priorities(state.data.jobs, state.space, state.observations, day, now);
+  const laterItems = [], list = [], updates = [];
+  for (const item of all) {
+    const id = key(item.j);
+    const until = state.deferred?.get(id);
+    const proof = state.observations?.get(id);
+    if (proof?.expires > now) updates.push(proof.expires);
+    if (until > now && deferable(item)) {
+      laterItems.push(item);
+      updates.push(until);
+    } else list.push(item);
+  }
+  const midnight = (Math.floor(now / 86400000) + 1) * 86400000;
+  return { list, laterItems, next: Math.min(midnight, ...updates) };
+}
+export function setAside(state, id, now = Date.now()) {
+  if (state.page !== "board" || state.filter !== "all" || state.data.account.archived ||
+      state.data.account.role !== "owner") return false;
+  const entry = ownerQueue(state, now).list.find((e) => e.j.id === id);
+  if (!entry || !deferable(entry)) return false;
+  state.deferred.set(key(entry.j), now + 15 * 60 * 1000);
+  return true;
+}
+export function bringBack(state) {
+  const items = ownerQueue(state).laterItems;
+  for (const item of items) state.deferred.delete(key(item.j));
+}
 export function suggestion(state) {
   if (state.filter !== "all" || state.data.account.archived) return null;
-  const list = priorities(state.data.jobs, state.space, state.observations);
-  if (!list.length) return null;
+  const { list, laterItems } = ownerQueue(state);
+  const restore = laterItems.length > 0 && h`<div class="actions">
+    <small>${laterItems.length} set aside in this tab</small>
+    ${button("restore-jobs", "Bring back now", "back", "secondary")}
+  </div>`;
+  if (!list.length) return restore ? h`<section class="next-card">
+    <div><h2 id="next-job" tabindex="-1">No other suggestions</h2><p>All jobs are still in the list below.</p></div>${restore}
+  </section>` : null;
   const index = Math.max(
     0,
     list.findIndex((e) => e.j.id === state.focusJob),
@@ -68,11 +105,14 @@ export function suggestion(state) {
   return h`<section class="next-card" aria-labelledby="next-job">
     <div><div class="eyebrow">Next decision · ${index + 1} of ${list.length}</div>
       <h2 id="next-job" tabindex="-1">${j.title}</h2><p>${reason}</p>
+      ${index > 0 && list[0].priority < 4 && h`<p><strong>There are urgent checks earlier in the list.</strong> ${button("another-job", "Return to first", "back", "quiet", list[0].j.id)}</p>`}
       <small>${stages[j.stage]} · ${date(j.due)} · ${j.minutes} min · ${amount(j.cents)}</small>
     </div>
     <div class="actions">${button("job", action, "arrow", "primary", j.id)}
       ${list.length > 1 && button("another-job", "Show another", "refresh", "secondary", list[(index + 1) % list.length].j.id)}
+      ${deferable(list[index]) && button("later-job", "Set aside for 15 min", "clock", "quiet", j.id)}
     </div>
+    ${restore}
     <details><summary>Why this job?</summary><p>First we show evidence issues seen in this session, then deadlines, unchecked handovers and open work. Opening a job checks the latest details. Changing the order makes no changes to the job.</p></details>
   </section>`;
 }

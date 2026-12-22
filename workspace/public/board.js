@@ -211,7 +211,13 @@ export const intake = (
         ? h`<section class="panel stack">
     <span class="token">${icon("tray")}</span><h2>Try a practice brief</h2>
     <p>Start with an invented agency and a signup form repair. Nothing is saved until you choose Save request.</p>
-    ${button("sample-request", "Fill in example", "sheet", "secondary")}</section>`
+    ${button("sample-request", "Fill in example", "sheet", "secondary")}
+    ${!state.data.account.dedicated && h`<div class="stack">
+      <h3>Continue a practice review</h3>
+      <p>Use the topic code from <a href="https://lazynext.com/practice" target="_blank" rel="noreferrer">the practice desk</a>. Only the topics carry over. We never import evidence or decisions.</p>
+      <label>Practice code<input type="text" maxlength="80" autocomplete="off" id="practice-reference" placeholder="LAB-SU-PY"></label>
+      ${button("practice-request", "Draft from topics", "sheet", "secondary")}
+    </div>`}</section>`
         : h`<section class="panel stack"><span class="token">${icon("tray")}</span><h2>Ask the customer</h2>
       <p>Open a blank job and create a private customer code. You decide how to give it to them. Lazynext sends nothing.</p>
       ${button("blank", "Open a blank job", "plus", "secondary")}</section>`

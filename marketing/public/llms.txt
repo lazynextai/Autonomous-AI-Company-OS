@@ -1,5 +1,6 @@
 # Lazynext release checks for web agencies
 
+- [Group practice](https://lazynext.com/practice) turns topics into an editable set of invented checks. A practice handover carries no permissions.
 - [Practice desk](https://lazynext.com/outcomes) compares invented plans with separate test readings in twelve workflows. No live transactions, delivery claims or automated approvals.
 
 > Supervised pilot for an approved email-only signup on a private preview.

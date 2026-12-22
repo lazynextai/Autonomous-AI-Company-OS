@@ -30,6 +30,10 @@
       <label>Time allowed in minutes, up to 44,640<input inputmode="numeric" id="duration" autocomplete="off"></label>
       <label>Minutes before a reading becomes stale, up to 1,440<input inputmode="numeric" id="fresh" autocomplete="off"></label>
     </div>
+    <div id="agent-ceiling" hidden>
+      <label>Total agent budget in US cents<input id="agent-budget" inputmode="numeric" autocomplete="off" aria-describedby="budget-guide"></label>
+      <p id="budget-guide" class="meta">Agree on one limit for all agent tasks in this file. Enter 800 for $8.00. Each task keeps its own limit as well. A missing cost keeps the group open. This checks recorded costs and cannot stop a charge.</p>
+    </div>
     <div class="row">
       <button id="save-plan" class="primary">Save agreed plans</button>
       <button id="clear-plan">Clear prepared plans</button>
@@ -42,6 +46,8 @@
     <label>1. Agreed plan set<input type="file" accept=".json" id="plan"></label>
     <label>2. Independent readings<input type="file" accept=".json" id="log"></label>
   </div>
+  <label>Check against a separate original (optional)<input type="file" accept=".json" id="baseline" aria-describedby="baseline-guide"></label>
+  <p id="baseline-guide" class="meta">Use a trusted plan kept before work began, or a report saved by this checker. A missing task or a changed limit stops the comparison. A report also checks earlier readings. Keep your original safe. A match cannot prove who created either file.</p>
   <div class="row"><button id="compare" class="primary" disabled>Compare files</button><button id="clear">Clear files and results</button></div>
   <div id="watch-panel" hidden>
     <h3>Watch one file while this page is open</h3>
@@ -54,10 +60,22 @@
 <p role="alert" id="problem"></p>
 <div id="result" hidden>
   <p id="counts" class="prompt" role="status"></p>
+  <section class="panel" aria-labelledby="overall">
+    <h2 id="overall"></h2>
+    <p id="group-advice"></p>
+    <p id="basis"></p>
+    <p id="spend" hidden></p>
+    <div class="row"><button id="show-blockers">Only unresolved tasks</button><button id="export-brief">Save group handover</button></div>
+    <p class="meta">The text handover includes every task and its limits, even if you filter this list. It leaves out names, original references and amounts. No decision is sent or approved.</p>
+  </section>
   <section class="panel" aria-labelledby="topic">
     <div class="row"><label>Next decision<select id="jump"></select></label><button id="next-item">Show another</button></div>
     <h2 id="topic" tabindex="-1"></h2><p id="summary"></p>
     <p class="prompt" id="reason"></p>
+    <details id="proof"><summary>Compare the records on this device</summary>
+      <p class="meta">The entered codes below are private. They stay out of the handover. For a conflict we show the first reading that failed.</p>
+      <ol id="differences"></ol>
+    </details>
     <details><summary>What the comparison covers</summary>
       <p id="steps"></p>
       <p>The result is limited to the supplied observations. A later contradiction can reopen a match. A match cannot authorize delivery, confirm a live system, prove identity or replace a signup review.</p>

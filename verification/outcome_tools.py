@@ -22,6 +22,7 @@ TOOLS = {
             "examples.mjs",
             "input.mjs",
             "pack.mjs",
+            "summary.mjs",
             "desk.js",
             "references.js",
             "builder.js",

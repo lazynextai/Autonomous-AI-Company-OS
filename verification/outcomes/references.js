@@ -16,7 +16,7 @@ const prefix = { address: "ADDRESS", action: "ACTION", outcome: "RESULT", messag
 function numeric(id, max = 999999, min = 1) {
   const input = el(id),
     value = input.value.trim();
-  if (!/^(0|[1-9]\d{0,9})$/.test(value) || Number(value) > max || Number(value) < min) {
+  if (!/^(0|[1-9]\d{0,11})$/.test(value) || Number(value) > max || Number(value) < min) {
     input.setAttribute("aria-invalid", "true");
     input.focus();
     throw Error("Check the highlighted number. Use whole numbers from " + min + " to " + max + ".");

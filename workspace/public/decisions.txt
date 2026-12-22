@@ -262,6 +262,12 @@ label input[type="file"] {
     display: none;
   }
 }
+#differences li {
+  margin: .7rem 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
 </style></head>
 <body>
 <a href="#main" class="skip">Skip to main content</a>
@@ -303,6 +309,10 @@ label input[type="file"] {
       <label>Time allowed in minutes, up to 44,640<input inputmode="numeric" id="duration" autocomplete="off"></label>
       <label>Minutes before a reading becomes stale, up to 1,440<input inputmode="numeric" id="fresh" autocomplete="off"></label>
     </div>
+    <div id="agent-ceiling" hidden>
+      <label>Total agent budget in US cents<input id="agent-budget" inputmode="numeric" autocomplete="off" aria-describedby="budget-guide"></label>
+      <p id="budget-guide" class="meta">Agree on one limit for all agent tasks in this file. Enter 800 for $8.00. Each task keeps its own limit as well. A missing cost keeps the group open. This checks recorded costs and cannot stop a charge.</p>
+    </div>
     <div class="row">
       <button id="save-plan" class="primary">Save agreed plans</button>
       <button id="clear-plan">Clear prepared plans</button>
@@ -315,6 +325,8 @@ label input[type="file"] {
     <label>1. Agreed plan set<input type="file" accept=".json" id="plan"></label>
     <label>2. Independent readings<input type="file" accept=".json" id="log"></label>
   </div>
+  <label>Check against a separate original (optional)<input type="file" accept=".json" id="baseline" aria-describedby="baseline-guide"></label>
+  <p id="baseline-guide" class="meta">Use a trusted plan kept before work began, or a report saved by this checker. A missing task or a changed limit stops the comparison. A report also checks earlier readings. Keep your original safe. A match cannot prove who created either file.</p>
   <div class="row"><button id="compare" class="primary" disabled>Compare files</button><button id="clear">Clear files and results</button></div>
   <div id="watch-panel" hidden>
     <h3>Watch one file while this page is open</h3>
@@ -327,10 +339,22 @@ label input[type="file"] {
 <p role="alert" id="problem"></p>
 <div id="result" hidden>
   <p id="counts" class="prompt" role="status"></p>
+  <section class="panel" aria-labelledby="overall">
+    <h2 id="overall"></h2>
+    <p id="group-advice"></p>
+    <p id="basis"></p>
+    <p id="spend" hidden></p>
+    <div class="row"><button id="show-blockers">Only unresolved tasks</button><button id="export-brief">Save group handover</button></div>
+    <p class="meta">The text handover includes every task and its limits, even if you filter this list. It leaves out names, original references and amounts. No decision is sent or approved.</p>
+  </section>
   <section class="panel" aria-labelledby="topic">
     <div class="row"><label>Next decision<select id="jump"></select></label><button id="next-item">Show another</button></div>
     <h2 id="topic" tabindex="-1"></h2><p id="summary"></p>
     <p class="prompt" id="reason"></p>
+    <details id="proof"><summary>Compare the records on this device</summary>
+      <p class="meta">The entered codes below are private. They stay out of the handover. For a conflict we show the first reading that failed.</p>
+      <ol id="differences"></ol>
+    </details>
     <details><summary>What the comparison covers</summary>
       <p id="steps"></p>
       <p>The result is limited to the supplied observations. A later contradiction can reopen a match. A match cannot authorize delivery, confirm a live system, prove identity or replace a signup review.</p>
@@ -980,21 +1004,78 @@ function makeExamples(mode, now) {
     log: { format: "ln-observations/1", scope: "example", readings: cases.flatMap((c) => c.readings) },
   };
 }
-function inspect(plan, log, now) {
-  requireData(Number.isSafeInteger(now) && now > 0 && now <= 253402300799);
+// New plans may bind all agent tasks to one shared limit. The original
+// three-field exchange remains readable and cannot silently carry a limit.
+function checkSet(plan) {
   requireData(
-    plan &&
-      plan.format === "ln-outcomes/1" &&
-      Object.keys(plan).length === 3 &&
-      Array.isArray(plan.plans) &&
-      plan.plans.length &&
-      plan.plans.length <= 200 &&
-      ["example", "private-test"].includes(plan.scope),
+    (exact(plan, ["format", "scope", "plans"]) && plan.format === "ln-outcomes/1") ||
+      (exact(plan, ["format", "scope", "plans", "agentBudget"]) &&
+        plan.format === "ln-outcomes/2" &&
+        whole(plan.agentBudget, 0, 200000000000)),
   );
   requireData(
-    log &&
+    Array.isArray(plan.plans) &&
+      plan.plans.length &&
+      plan.plans.length <= 200 &&
+      ["example", "private-test"].includes(plan.scope) &&
+      plan.plans.every((p) => validPlan(p) && p.scope === plan.scope) &&
+      new Set(plan.plans.map((p) => p.id)).size === plan.plans.length &&
+      (plan.format === "ln-outcomes/1" || plan.plans.some((p) => p.kind === "agent")),
+  );
+}
+
+// Changing only job and receipt numbers cannot make duplicate work independent.
+function holdRelated(rows, plans, grouped, budget) {
+  const key = (p) => [p.kind, p.subject, p.build].join("/");
+  const counts = new Map();
+  for (const p of plans) counts.set(key(p), (counts.get(key(p)) || 0) + 1);
+  const agents = [];
+  let confirmed = 0;
+  for (const [i, p] of plans.entries()) {
+    const row = rows[i];
+    if (counts.get(key(p)) > 1 && row.status === "review") {
+      Object.assign(row, {
+        status: "stop",
+        code: "overlap",
+        title: "One task appears in more than one plan",
+        next: "Reconcile the item and version. Use distinct item numbers for distinct actions. Keep repeat readings with the original plan.",
+      });
+    }
+    if (p.kind !== "agent") continue;
+    agents.push(row);
+    // Only the final, fully checked, cumulative reading counts. A repeated
+    // observation of the same transaction cannot increase recorded spend.
+    if (row.status === "review") confirmed += grouped.get(p.id).at(-1).events.at(-1).value;
+  }
+  if (budget === undefined) return;
+  const excess = confirmed > budget;
+  if (!excess && agents.every((row) => row.status === "review")) return;
+  for (const row of agents) {
+    if (row.status !== "review") continue;
+    Object.assign(
+      row,
+      excess
+        ? {
+            status: "stop",
+            code: "budget",
+            title: "Shared spending limit exceeded",
+            next: "Stop further spending. Compare the combined costs with the agreed limit before any new work.",
+          }
+        : {
+            status: "unknown",
+            code: "unsettled",
+            title: "Shared spending is unresolved",
+            next: "Resolve the other agent records before relying on this check. No further spending is authorized.",
+          },
+    );
+  }
+}
+function inspect(plan, log, now) {
+  requireData(Number.isSafeInteger(now) && now > 0 && now <= 253402300799);
+  checkSet(plan);
+  requireData(
+    exact(log, ["format", "scope", "readings"]) &&
       log.format === "ln-observations/1" &&
-      Object.keys(log).length === 3 &&
       Array.isArray(log.readings) &&
       log.readings.length <= 5000 &&
       log.scope === plan.scope,
@@ -1002,7 +1083,6 @@ function inspect(plan, log, now) {
   const grouped = new Map(),
     ids = new Map();
   for (const p of plan.plans) {
-    requireData(validPlan(p) && p.scope === plan.scope && !grouped.has(p.id));
     grouped.set(p.id, []);
   }
   for (const r of log.readings) {
@@ -1028,6 +1108,7 @@ function inspect(plan, log, now) {
       ...result,
     };
   });
+  holdRelated(rows, plan.plans, grouped, plan.agentBudget);
   const tally = { review: 0, unknown: 0, stop: 0, reopened: 0 };
   for (const r of rows) {
     tally[r.status]++;
@@ -1068,13 +1149,8 @@ function nextDeadline(plan, report, now) {
   );
 }
 function allowed(plan, now) {
-  requireData(
-    plan?.format === "ln-outcomes/1" &&
-      Array.isArray(plan.plans) &&
-      plan.plans.length > 0 &&
-      plan.plans.length <= 200 &&
-      plan.plans.every((p) => validPlan(p) && p.from <= now && now < p.until),
-  );
+  checkSet(plan);
+  requireData(Number.isSafeInteger(now) && plan.plans.every((p) => p.from <= now && now < p.until));
 }
 
 // Fingerprints bind a saved summary to the selected input pair and to the
@@ -1104,9 +1180,202 @@ async function compareSummary(plan, log, saved, now) {
   return JSON.stringify(current.rows) === JSON.stringify(atTime.rows) ? "matches" : "changed";
 }
 
+// A handover can be rechecked against a longer cumulative log. Only compare
+// progress after reproducing the saved receipt for that exact earlier prefix.
+// If the first failure stopped an old check early, its true length can be
+// ambiguous. Decline to infer progress in that case.
+async function compareProgress(plan, log, saved, now) {
+  const state = await compareSummary(plan, log, saved, now);
+  if (state !== "different" || !Array.isArray(saved.rows) || saved.rows.length !== plan.plans.length)
+    return { state };
+  let prefix = 0;
+  for (const row of saved.rows) {
+    if (!whole(row?.observations, 0, 744)) return { state };
+    prefix += row.observations;
+  }
+  if (prefix >= log.readings.length) return { state };
+  const before = { ...log, readings: log.readings.slice(0, prefix) };
+  const prior = await snapshot(plan, before, saved.checkedAt);
+  if (JSON.stringify(prior) !== JSON.stringify(saved)) return { state };
+  const older = new Map(prior.rows.map((r) => [r.position, r]));
+  const change = { state: "extended", added: log.readings.length - prefix, lost: [], gained: [] };
+  for (const row of inspect(plan, log, now).rows) {
+    const earlier = older.get(row.position);
+    if (earlier.status === "review" && row.status !== "review") change.lost.push(row.position);
+    if (earlier.status !== "review" && row.status === "review") change.gained.push(row.position);
+  }
+  return change;
+}
+
+// A copy held by the reviewer before the work began can reveal a missing
+// task, a new budget or a rewritten step even if both current files agree.
+// Object key order is unimportant. Task order and every expected value matter.
+function requireOriginalPlan(plan, original) {
+  checkSet(plan);
+  checkSet(original);
+  const ordered = (_, value) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((k) => [k, value[k]]),
+        )
+      : value;
+  requireData(JSON.stringify(plan, ordered) === JSON.stringify(original, ordered));
+}
+
+async function checkBaseline(plan, log, saved, now) {
+  if (saved?.format === "ln-outcome-review/1") {
+    const { state } = await compareProgress(plan, log, saved, now);
+    requireData(["matches", "extended", "changed"].includes(state));
+    return "history";
+  }
+  requireOriginalPlan(plan, saved);
+  return "plan";
+}
+
+
+
+// The plain text summary is intentionally independent of anything displayed
+// in the interface, including local file names, filters and detailed amounts.
+function groupAdvice(report) {
+  if (report.tally.stop)
+    return [
+      "Hold the group",
+      "Resolve every conflict before handover. A matching task cannot clear a different one.",
+    ];
+  if (report.tally.unknown)
+    return [
+      "Leave the group open",
+      "Get complete, current evidence. Keep the existing tasks on hold until then.",
+    ];
+  return [
+    "Ready for independent review",
+    "A person still needs to check the sources, limits and versions. No action has been approved.",
+  ];
+}
+
+function baselineNote(basis) {
+  if (basis === "history")
+    return "The plan and earlier readings match the selected report. Use the current result.";
+  if (basis === "plan")
+    return "The whole plan matches the selected original. Check the separate evidence history.";
+  return "No original copy was compared. Confirm that every required task and earlier reading is present.";
+}
+
+function handoverText(report, basis) {
+  const [decision, next] = groupAdvice(report);
+  const counts = report.tally;
+  const firstExpiry = Math.min(...report.rows.filter((r) => r.expires).map((r) => r.expires));
+  const until = Number.isFinite(firstExpiry)
+    ? "Recheck before " + new Date(firstExpiry * 1000).toISOString() + " or whenever a record changes."
+    : "There is no complete set of current matches.";
+  return [
+    report.scope === "example" ? "Practice handover · Invented examples" : "Private test · Group handover",
+    "Checked " + new Date(report.checkedAt * 1000).toISOString(),
+    decision,
+    next,
+    counts.stop +
+      " stopped · " +
+      counts.unknown +
+      " unclear · " +
+      counts.review +
+      " for review · " +
+      counts.reopened +
+      " reopened",
+    until,
+    report.notice,
+    baselineNote(basis),
+    ...report.rows.map((r) =>
+      [
+        "",
+        "Plan " + r.position + " · " + r.task + (r.reopened ? " · Reopened" : ""),
+        r.title,
+        r.checkpoint ? "Check " + r.checkpoint + "." : "",
+        r.next,
+      ]
+        .filter((s, i) => i === 0 || s)
+        .join("\n"),
+    ),
+  ].join("\n");
+}
+
+const dollars = (cents) => "$" + (cents / 100).toFixed(2);
+function spendNote(plan, log, report) {
+  const agents = report.rows.filter((r) => r.kind === "agent");
+  if (!agents.length) return "";
+  if (plan.format !== "ln-outcomes/2")
+    return "Only individual agent limits were checked. This plan has no shared budget.";
+  const trusted = new Set(
+    agents
+      .filter((r) => r.status === "review" || ["budget", "unsettled"].includes(r.code))
+      .map((r) => plan.plans[r.position - 1].id),
+  );
+  const latest = new Map();
+  for (const r of log.readings) if (trusted.has(r.id)) latest.set(r.id, r.events.at(-1).value);
+  const sum = [...latest.values()].reduce((a, b) => a + b, 0);
+  const total = "Verified subtotal " + dollars(sum) + " · Shared limit " + dollars(plan.agentBudget) + ". ";
+  const over = sum > plan.agentBudget ? dollars(sum - plan.agentBudget) + " above the limit. " : "";
+  const missing = agents.length - trusted.size;
+  return (
+    total +
+    over +
+    (missing
+      ? "Excluded " + missing + " unresolved task(s). Total cost unknown."
+      : "Counted each task once. This check cannot freeze a payment.")
+  );
+}
+
+function detailsFor(plan, log, row) {
+  // Do not show unvalidated data from a failed input or from another source.
+  if (["input", "source", "time", "closed", "plan", "missing"].includes(row.code))
+    return [notices[row.code][1]];
+  const task = plan.plans[row.position - 1];
+  const readings = log.readings.filter((r) => r.id === task.id);
+  const reading = readings[row.observations - 1];
+  if (!reading || !Array.isArray(reading.events)) return ["Observation unavailable."];
+  const def = workflows[task.kind];
+  const line = (s) => {
+    if (!s) return "absent";
+    const spec = def.steps.find(([step]) => step === s.step);
+    const value =
+      ["limit", "cents"].includes(spec?.[2]) && Number.isSafeInteger(s.value)
+        ? dollars(s.value)
+        : String(s.value);
+    return [
+      spec?.[1] || "Unexpected action",
+      s.by,
+      s.to,
+      s.subject || task.subject,
+      value,
+      s.record,
+      s.result,
+      s.at && new Date(s.at * 1000).toISOString(),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  };
+  const previous = readings[row.observations - 2];
+  const count = Math.max(task.steps.length, reading.events.length);
+  return Array.from({ length: count }, (_, i) => {
+    // The checker returns at the first fault. Later event text may be arbitrary.
+    if (row.step !== null && i > row.step) return "Unchecked after the first conflict.";
+    const before = previous?.events[i];
+    return [
+      "Expected " + line(task.steps[i]),
+      before && row.code === "changed" && i === row.step ? "Earlier " + line(before) : "",
+      "Observed " + line(reading.events[i]),
+    ]
+      .filter(Boolean)
+      .join("\n");
+  });
+}
+
 const el = (id) => document.getElementById(id);
 let data = null,
   assessment = null,
+  shownRows = [],
+  unresolved = false,
   index = 0,
   generation = 0,
   timer;
@@ -1126,18 +1395,33 @@ function clearAll(inputs) {
   endWatch();
   clearTimeout(timer);
   data = assessment = null;
+  unresolved = false;
+  shownRows = [];
   el("sample-files").hidden = el("result").hidden = true;
   resetReceipt();
   el("jump").replaceChildren();
-  for (const id of ["summary", "counts", "topic", "reason", "steps", "problem"]) el(id).textContent = "";
-  if (inputs) el("plan").value = el("log").value = "";
+  for (const id of [
+    "summary",
+    "counts",
+    "topic",
+    "reason",
+    "steps",
+    "problem",
+    "spend",
+    "differences",
+    "overall",
+    "group-advice",
+    "basis",
+  ])
+    el(id).textContent = "";
+  if (inputs) el("plan").value = el("log").value = el("baseline").value = "";
   el("compare").disabled = !el("plan").files.length || !el("log").files.length;
   el("watch").disabled = !el("plan").files.length;
 }
 function rowAt(i) {
   index = i;
   el("jump").selectedIndex = i;
-  const row = assessment.rows[i],
+  const row = shownRows[i],
     def = workflows[row.kind];
   el("topic").textContent = row.task + " · " + row.title;
   el("summary").textContent =
@@ -1145,18 +1429,39 @@ function rowAt(i) {
     (row.checkpoint ? "Check “" + row.checkpoint + "”. " : "") +
     def.question;
   el("reason").textContent = row.next;
+  el("proof").open = false;
+  el("differences").replaceChildren(
+    ...detailsFor(data.plan, data.log, row).map((text) => {
+      const li = document.createElement("li");
+      li.textContent = text;
+      return li;
+    }),
+  );
   el("steps").textContent =
     def.steps.map((s) => s[1]).join(" → ") +
     ". Readings examined · " +
     row.observations +
     (row.expires ? ". Recheck before " + new Date(row.expires * 1000).toLocaleString() : "");
 }
+function updateList() {
+  const { rows, tally } = assessment;
+  const hasHolds = tally.stop + tally.unknown > 0;
+  if (!hasHolds) unresolved = false;
+  el("show-blockers").hidden = !hasHolds || !tally.review;
+  el("show-blockers").textContent = unresolved ? "Show all tasks" : "Only unresolved tasks";
+  shownRows = rows.filter((r) => !unresolved || r.status !== "review");
+  el("jump").replaceChildren(
+    ...shownRows.map((r) => new Option("Plan " + r.position + " · " + r.task, r.position)),
+  );
+  el("next-item").hidden = shownRows.length < 2;
+  rowAt(0);
+}
 function renderReport() {
   resetReceipt();
   clearTimeout(timer);
   const now = clock();
   assessment = inspect(data.plan, data.log, now);
-  const { tally, scope, rows } = assessment;
+  const { tally, scope } = assessment;
   el("counts").textContent =
     (scope === "example" ? "Invented examples" : "Private tests") +
     " · " +
@@ -1168,19 +1473,16 @@ function renderReport() {
     " ready for human review · " +
     tally.reopened +
     " reopened";
-  el("jump").replaceChildren(
-    ...rows.map((r) => new Option("Plan " + r.position + " · " + r.task, r.position)),
-  );
-  el("next-item").hidden = rows.length < 2;
+  [el("overall").textContent, el("group-advice").textContent] = groupAdvice(assessment);
+  el("basis").textContent = baselineNote(data.basis);
+  el("spend").textContent = spendNote(data.plan, data.log, assessment);
+  el("spend").hidden = !el("spend").textContent;
   el("sample-files").hidden = scope !== "example";
   el("result").hidden = false;
-  rowAt(0);
+  updateList();
   const deadline = nextDeadline(data.plan, assessment, now);
   if (Number.isFinite(deadline))
-    timer = setTimeout(
-      renderReport,
-      Math.min(2147483647, Math.max(1, deadline * 1000 - Date.now() + 10)),
-    );
+    timer = setTimeout(renderReport, Math.min(2147483647, Math.max(1, deadline * 1000 - Date.now() + 10)));
 }
 function current() {
   if (!assessment || !data) return false;
@@ -1206,18 +1508,34 @@ el("example-log").onclick = () => {
 };
 el("next-item").onclick = () => {
   if (current()) {
-    rowAt((index + 1) % assessment.rows.length);
+    rowAt((index + 1) % shownRows.length);
     el("topic").focus();
   }
 };
 el("jump").onchange = () => {
   if (current()) rowAt(el("jump").selectedIndex);
 };
+el("show-blockers").onclick = () => {
+  if (!current()) return;
+  unresolved = !unresolved;
+  updateList();
+  el("topic").focus();
+};
+el("export-brief").onclick = () => {
+  if (current())
+    saveFile("Group-handover.txt", handoverText(assessment, data.basis), "text/plain;charset=utf-8");
+};
 el("clear").onclick = () => clearAll(true);
-for (const id of ["plan", "log"]) el(id).onchange = () => clearAll(false);
+for (const id of ["plan", "log", "baseline"]) el(id).onchange = () => clearAll(false);
+const mismatch =
+  "Hold. The original copy could not be matched. Check for a missing task, a changed limit or a different history. Keep the original files.";
+async function basisFor(plan, log, original) {
+  return original ? checkBaseline(plan, log, await readInput(original), clock()) : null;
+}
 el("compare").onclick = async () => {
   clearAll(false);
   const turn = generation;
+  const original = el("baseline").files[0];
   el("compare").disabled = true;
   try {
     const [plan, log] = await Promise.all(
@@ -1226,13 +1544,16 @@ el("compare").onclick = async () => {
       }),
     );
     if (turn !== generation) return;
-    data = { plan, log };
+    const basis = await basisFor(plan, log, original);
+    if (turn !== generation) return;
+    data = { plan, log, basis };
     renderReport();
   } catch {
     if (turn !== generation) return;
     clearAll(false);
-    el("problem").textContent =
-      "Hold. Check both file formats, the time window, unique record numbers and file sizes.";
+    el("problem").textContent = original
+      ? mismatch
+      : "Hold. Check both file formats, the time window, unique record numbers and file sizes.";
   } finally {
     if (turn === generation) el("compare").disabled = false;
   }
@@ -1262,21 +1583,32 @@ el("receipt").onchange = async () => {
     selected = data;
   let result;
   try {
-    result = await compareSummary(selected.plan, selected.log, await readInput(file), clock());
+    result = await compareProgress(selected.plan, selected.log, await readInput(file), clock());
   } catch {
-    result = "invalid";
+    result = { state: "invalid" };
   }
   if (token !== receiptVersion || !current()) return;
+  if (result.state === "extended") {
+    el("receipt-check").textContent =
+      "Earlier records match. Added readings · " +
+      result.added +
+      ". No longer ready · " +
+      (result.lost.join(", ") || "none") +
+      ". Newly ready for review · " +
+      (result.gained.join(", ") || "none") +
+      ". Use the current group result.";
+    return;
+  }
   el("receipt-check").textContent = {
     invalid: "This file is unreadable or has an invalid date.",
     different: "The summary or the inputs differ. Keep both copies and review the difference.",
     matches: "Matches these inputs now. Confirm the source before relying on it.",
     changed: "The report matched at the time. Its result has since changed or expired.",
-  }[result];
+  }[result.state];
 };
 el("export-note").onclick = () => {
   if (!current()) return;
-  const r = assessment.rows[index];
+  const r = shownRows[index];
   saveFile(
     "Next-step.txt",
     [
@@ -1320,7 +1652,7 @@ async function readInput(file) {
   if (!file || file.size > sizeLimit) throw Error();
   return parseFile(await file.text());
 }
-async function watch(handle, plan, turn, prior) {
+async function watch(handle, plan, turn, prior, original) {
   if (turn !== generation) return;
   try {
     allowed(plan, clock());
@@ -1333,7 +1665,11 @@ async function watch(handle, plan, turn, prior) {
     allowed(plan, now);
     requireExtension(prior, log);
     if (!data || prior.length !== log.readings.length) {
-      data = { plan, log };
+      // The plan is fixed and requireExtension already checked the prior prefix.
+      const basis = data ? data.basis : await basisFor(plan, log, original);
+      if (turn !== generation) return;
+      allowed(plan, clock());
+      data = { plan, log, basis };
       renderReport();
     } else current();
     el("watch-note").textContent =
@@ -1343,13 +1679,15 @@ async function watch(handle, plan, turn, prior) {
       new Date().toLocaleTimeString();
     const end = Math.min(...plan.plans.map((p) => p.until)) * 1000;
     nextRead = setTimeout(
-      () => watch(handle, plan, turn, log.readings),
+      () => watch(handle, plan, turn, log.readings, original),
       Math.max(1, Math.min(15000, end - Date.now() + 10)),
     );
   } catch {
     if (turn === generation)
       halt(
-        "Monitoring stopped. Check permission times, file access and the entire history. Do not rely on the earlier result.",
+        original && !data
+          ? mismatch
+          : "Monitoring stopped. Check permission times, file access and the entire history. Do not rely on the earlier result.",
       );
   }
 }
@@ -1374,7 +1712,7 @@ el("watch").onclick = async () => {
     monitoring = true;
     el("watch-state").hidden = false;
     el("log").disabled = true;
-    await watch(handle, plan, turn, []);
+    await watch(handle, plan, turn, [], el("baseline").files[0]);
   } catch {
     if (turn === generation)
       halt("No file is being watched. Choose the agreed plan and its authorized readings to start.");
@@ -1402,7 +1740,7 @@ const prefix = { address: "ADDRESS", action: "ACTION", outcome: "RESULT", messag
 function numeric(id, max = 999999, min = 1) {
   const input = el(id),
     value = input.value.trim();
-  if (!/^(0|[1-9]\d{0,9})$/.test(value) || Number(value) > max || Number(value) < min) {
+  if (!/^(0|[1-9]\d{0,11})$/.test(value) || Number(value) > max || Number(value) < min) {
     input.setAttribute("aria-invalid", "true");
     input.focus();
     throw Error("Check the highlighted number. Use whole numbers from " + min + " to " + max + ".");
@@ -1491,6 +1829,11 @@ function makePlan() {
 }
 function describePlans() {
   el("permission").hidden = !prepared.size;
+  const agentCount = [...prepared.values()].filter((p) => p.kind === "agent").length;
+  el("agent-ceiling").hidden = agentCount < 2;
+  // A change in membership invalidates the old shared allowance.
+  el("agent-budget").value = "";
+  el("agent-budget").removeAttribute("aria-invalid");
   el("plan-total").textContent = prepared.size + " of 200 plans prepared. No action has run.";
   el("pending-list").replaceChildren();
   for (const [id, p] of prepared) {
@@ -1554,7 +1897,12 @@ el("save-plan").onclick = () => {
       throw Error("Check the saved plans and keep the age within the time allowed.");
     const plans = [...prepared.values()].map((p) => ({ ...p, from, until, maxAge }));
     if (!plans.every(validPlan)) throw Error("Check the required steps and independent roles.");
-    saveJson("Agreed-plan", { format: "ln-outcomes/1", scope: "private-test", plans });
+    const set = { format: "ln-outcomes/1", scope: "private-test", plans };
+    if (plans.filter((p) => p.kind === "agent").length >= 2) {
+      set.format = "ln-outcomes/2";
+      set.agentBudget = numeric("agent-budget", 200000000000, 0);
+    }
+    saveJson("Agreed-plan", set);
     el("plan-total").textContent =
       plans.length +
       " plan(s) prepared for download. Permission ends by " +

@@ -1,0 +1,93 @@
+<div class="lab">
+  <header class="lab-head">
+    <div><p class="eyebrow"><span class="dot"></span> Practice desk · On this device</p>
+      <h1 id="lab-heading" tabindex="-1">What needs checking?</h1>
+    </div>
+    <button id="restart" hidden>New exercise</button>
+  </header>
+  <noscript><p>Turn on JavaScript for the practice desk or <a href="/sample">read the sample handover</a>.</p></noscript>
+  <div id="setup" class="lab-grid" hidden>
+    <section aria-labelledby="lab-goal" class="lab-entry">
+      <p class="lead">Describe a problem or try the sample below. See what needs fixing before you hand work back.</p>
+      <label for="goal" id="lab-goal">What happened?</label>
+      <textarea id="goal" rows="3" maxlength="320" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="goal-hint" placeholder="A signup vanished, a card was charged twice and an agent overspent"></textarea>
+      <p class="lab-meta" id="goal-hint">Use invented details only. Words suggest topics on this device. Your wording stays out of saved files.</p>
+      <p id="goal-message" role="status"></p>
+      <div class="lab-actions"><button class="lab-primary" id="quick-run">Try sample</button>
+        <button id="view-plan">Check the plan ↓</button></div>
+      <p class="lab-meta" id="picks"></p>
+      <div class="lab-actions" id="presets" role="group" aria-label="Example goals">
+        <button data-example="agency">Agency</button><button data-example="shop">Online store</button>
+        <button data-example="team">Team release</button><button data-example="all">All 12</button>
+      </div>
+      <details id="adjust"><summary>Choose checks yourself</summary>
+        <fieldset><legend class="lab-meta">Select one or more topics</legend><div id="topics"></div></fieldset>
+      </details>
+      <details id="resume"><summary>Open a saved exercise</summary>
+        <p>Use only a practice file from this page. The exercise replays the steps and checks each result again. Nothing is uploaded.</p>
+        <label for="resume-file">Practice file (.json)</label>
+        <input type="file" id="resume-file" accept=".json,application/json">
+      </details>
+    </section>
+    <section class="lab-plan" aria-labelledby="plan-heading">
+      <header><span class="mono">INVENTED RECORDS</span><span class="lab-count" id="plan-count" role="status"></span></header>
+      <h2 id="plan-heading" tabindex="-1">Your practice plan</h2>
+      <ol id="checks"></ol>
+      <label id="signup-field" hidden>Signup example<select id="signup-result">
+        <option value="missing">Missing from the test list</option>
+        <option value="different">Wrong address saved</option>
+      </select></label>
+      <div id="money-fields" hidden>
+        <div class="lab-pair">
+          <label>Limit in USD<input id="limit" inputmode="decimal" maxlength="20" autocomplete="off"></label>
+          <label>Spent in USD<input id="spent" inputmode="decimal" maxlength="20" autocomplete="off"></label>
+        </div>
+        <p class="lab-meta" id="money-hint"></p>
+      </div>
+      <p class="lab-meta">Nothing is sent, published or charged.</p>
+      <button class="lab-primary" type="button" id="run-checks">Run practice checks <span aria-hidden="true">→</span></button>
+    </section>
+  </div>
+  <p id="lab-warning" role="alert"></p>
+  <div id="run" hidden>
+    <div class="lab-summary">
+      <div><div class="mono" id="verdict"></div><p id="total"></p></div>
+      <button id="open-note">View handover <span aria-hidden="true">→</span></button>
+    </div>
+    <div class="lab-grid lab-work" id="work">
+      <section aria-labelledby="queue-heading" class="lab-queue">
+        <h2 id="queue-heading">Checks</h2><div id="queue"></div>
+        <label id="jump-label">Go to check<select id="jump-check"></select></label>
+      </section>
+      <article aria-labelledby="topic-title" class="lab-ticket">
+        <header><span class="mono" id="version"></span><span class="lab-flag" id="flag"></span></header>
+        <h2 id="topic-title" tabindex="-1"></h2><p id="reason"></p>
+        <div id="evidence"></div>
+        <div id="lab-next"><h3 id="responsible"></h3><p id="advice"></p></div>
+        <div class="lab-actions" id="buttons"></div>
+        <details id="log"><summary>What changed?</summary><ol id="history"></ol></details>
+      </article>
+    </div>
+    <section id="note" aria-labelledby="note-title" hidden>
+      <h2 id="note-title" tabindex="-1">Practice handover</h2>
+      <p>This is an exercise. It cannot prove a real repair or grant approval. Save a reading copy or a file that lets you resume.</p>
+      <div class="lab-actions"><button id="save-text" class="lab-primary">Save handover</button>
+        <button id="save-run">Save to resume</button><button id="back-work">Return to checks</button></div>
+      <div class="lab-bridge">
+        <h3>Start an internal request</h3>
+        <p>Enter <strong class="mono" id="topic-code"></strong> under <strong>New request</strong> in your <a href="https://dashboard.lazynext.com/workspace" target="_blank" rel="noreferrer">owner workspace</a>. Only the topics carry over. This code gives no access.</p>
+      </div>
+      <pre tabindex="0" aria-label="Practice handover text" id="note-body"></pre>
+    </section>
+    <div class="lab-actions lab-foot"><p id="run-message" role="status" aria-atomic="true"></p>
+      <button id="quick-save">Save to resume</button>
+    </div>
+    <p class="lab-meta">Practice files include the selected topics, example amounts and choices. A new exercise or closing this page clears the current run.</p>
+  </div>
+  <details id="lab-method"><summary>How the exercise works</summary>
+    <p>Choose from twelve topics. Your words help pick examples. Review those choices yourself. The checker works on the invented records shown here. It does not read a real account or use an AI model.</p>
+    <p>The original run, each new version and every review stay in the exercise history. Later problems withdraw a practice review. Saving a file does not certify its source. A person must check actual evidence before a real handover.</p>
+    <p>Customer access is closed. The proposed agency service covers supervised signup reviews only.</p>
+    <a class="more" href="/outcomes">Explore a single example</a> <a class="more" href="/docs#outcome-tools">Read about private checks</a>
+  </details>
+</div>
