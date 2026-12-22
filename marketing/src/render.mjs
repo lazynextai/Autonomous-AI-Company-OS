@@ -3,6 +3,7 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 
+import { practiceAssets } from './practice.mjs';
 import { replayMarkup } from './replay.mjs';
 import { addressMarkup } from './addresses.mjs';
 import { scenarioMarkup, scenarioOptions } from './handover.mjs';
@@ -139,6 +140,13 @@ const pages = {
 function link(href, text, current) {
   return `<a href="${href}"${href === current ? ' aria-current="page"' : ''}>${text}</a>`;
 }
+function pageAssets(name) {
+  if (name === 'practice') return practiceAssets();
+  return `<link rel="stylesheet" href="/site.css">${name === 'outcomes' ? '\n<link rel="stylesheet" href="/outcomes.css">\n<script type="module" src="/outcomes.js"></script>' : ''}
+${name === 'retry' ? '<link rel="stylesheet" href="/retry.css">\n<script type="module" src="/retry.js"></script>\n' : ''}${name === 'handover' ? '<link rel="stylesheet" href="/handover.css">\n<script type="module" src="/handover.js"></script>' : ''}
+<script defer src="/site.js"></script>${name === 'replay' ? '\n<script type="module" src="/replay.js"></script>' : ''}${name === 'pilot' ? '\n<script type="module" src="/planner.js"></script>' : ''}`;
+}
+
 export function render(name) {
   const [subject, description] = pages[name];
   const canonical = ['terms','privacy'].includes(name) ? 'legal' : name;
@@ -185,9 +193,7 @@ export function render(name) {
 <meta name="twitter:image:alt" content="${alt}">
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
-<link rel="stylesheet" href="/site.css">${name === 'outcomes' ? '\n<link rel="stylesheet" href="/outcomes.css">\n<script type="module" src="/outcomes.js"></script>' : ''}
-${name === 'practice' ? '<link rel="stylesheet" href="/practice.css">\n<script type="module" src="/practice.js"></script>\n' : ''}${name === 'retry' ? '<link rel="stylesheet" href="/retry.css">\n<script type="module" src="/retry.js"></script>\n' : ''}${name === 'handover' ? '<link rel="stylesheet" href="/handover.css">\n<script type="module" src="/handover.js"></script>' : ''}
-<script defer src="/site.js"></script>${name === 'replay' ? '\n<script type="module" src="/replay.js"></script>' : ''}${name === 'pilot' ? '\n<script type="module" src="/planner.js"></script>' : ''}
+${pageAssets(name)}
 ${name === 'index' ? '<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Lazynext","url":"https://lazynext.com/","logo":"https://lazynext.com/favicon.png"},{"@type":"WebSite","name":"Lazynext","url":"https://lazynext.com/","publisher":{"@type":"Organization","name":"Lazynext"}}]}</script>' : ''}
 </head>
 <body>

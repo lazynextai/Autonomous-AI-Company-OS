@@ -396,3 +396,4 @@ window.addEventListener("pageshow", (e) => {
   if (e.persisted) clear();
 });
 clear();
+el("startup").hidden = true;
