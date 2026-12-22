@@ -20,6 +20,12 @@ Use `make order-check` with Node 24 to check the sample mapping on all 15,840 se
 
 [The private kit](docs/delivery/study-tools.md) includes shuffled practice reviews with a separate answer sheet, an evidence history and actual cost tracking. Freeze the case list and independent answers separately before comparing tools. Stop on **any** incorrect approval, including a repeat or a lower-priority failure.
 
+## One decision at a time
+
+[Try twelve business examples](https://lazynext.com/outcomes) using invented records. Check a repair, then see what a late duplicate changes. The [owner workspace](https://dashboard.lazynext.com/workspace) recommends a next step from current job information. Every approval stays with a person.
+
+The [offline tools](docs/delivery/outcomes.md) let an owner prepare plans, a separate observer record actions, and a reviewer compare both files. They also support watching an authorized local file, reviewing a batch of results and comparing operating costs and repeat work. The examples do not establish customer use or authorize live checks.
+
 ## Prepare for a first agency
 
 The [public planner](https://lazynext.com/pilot) runs on the visitor’s device. Customer access is closed. Use **Prepare for first agency** in the [owner dashboard](https://dashboard.lazynext.com/workspace) to check the scope and save a private worksheet. Choose **Open workspace** for internal examples and earlier handovers. Keep customer details out of the practice installation.

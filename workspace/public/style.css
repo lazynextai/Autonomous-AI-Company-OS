@@ -1523,3 +1523,25 @@ dialog [role="alert"] {
 .review-steps li {border-top:3px solid #407ac6; padding-top:15px;}
 .review-steps p {color:var(--muted);font-size:.95rem;margin-top:6px;}
 @media print{.closed-strip {display:none}}
+
+.next-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .7rem 1.5rem;
+  align-items: center;
+  background: var(--pale);
+  border-inline-start: 4px solid var(--blue);
+  border-radius: 14px;
+  padding: clamp(16px, 2.4vw, 26px);
+  margin-block: 0 20px;
+  overflow-wrap: anywhere;
+}
+.next-card.needs-check { border-color: var(--amber); background: #fff8e9; }
+.next-card h2 { margin: .25rem 0; }
+.next-card p { color: var(--ink); margin: 0; max-width: 62ch; }
+.next-card details { grid-column: 1/-1; font-size: .88rem; }
+.next-card summary { width: fit-content; padding-block: .35rem; cursor: pointer; }
+.next-card .actions { margin: 0; }
+[data-review-panel], [data-check-panel], #main form { scroll-margin-top: 5rem; }
+@media(max-width:1180px) { .next-card { grid-template-columns: minmax(0, 1fr); } }
+@media print { .next-card {display: none;} }

@@ -1,0 +1,78 @@
+<div class="row price-options">
+  <button data-view="plan" aria-pressed="true">Test an idea</button>
+  <button data-view="review" aria-pressed="false">Review two months</button>
+</div>
+<section id="plan-view" aria-label="Monthly workload planner">
+  <div class="pair">
+    <div class="panel" id="assumptions">
+      <h2>What would the work involve?</h2>
+      <p>Change the invented assumptions below. Choosing a service replaces only its workload and direct expenses. All amounts are in US dollars.</p>
+      <label>Service<select id="service"></select></label>
+      <p class="prompt" id="description"></p>
+      <div id="inputs" class="pair"></div>
+      <button id="reset-assumptions">Reset example</button>
+    </div>
+    <div class="panel">
+      <div class="kicker">Estimate only · per month</div>
+      <h2>Can we deliver it?</h2>
+      <p role="status" id="decision" class="prompt"></p>
+      <dl id="forecast"></dl>
+      <p>Only accounts that fit the available time count toward receipts. The fee target covers delivery costs and margin. It excludes overhead, taxes and acquisition costs.</p>
+      <button id="save-forecast" class="primary">Save planning note</button>
+    </div>
+  </div>
+</section>
+<section id="review-view" aria-label="Monthly results" hidden>
+  <section class="panel">
+    <h2>What actually happened?</h2>
+    <p>Use coded accounts such as A-1. Never enter names, addresses or login details. Keep the same number for each account across months. A returning buyer paid and accepted work in both months after refunds. Include unsuccessful attempts and accounts that left.</p>
+    <div class="row">
+      <button id="try-results" class="primary">Try invented results</button>
+      <button id="start-blank">Start a blank review</button>
+      <label>Open a saved review<input type="file" id="review-file" accept=".json"></label>
+    </div>
+    <p id="review-error" role="alert"></p>
+    <div id="book" hidden>
+      <p id="scope" class="prompt"></p>
+      <div class="pair">
+        <label>Completed month in UTC<input type="month" id="period" placeholder="YYYY-MM" autocomplete="off" required></label>
+        <label>Overhead this month ($)<input type="text" id="overhead" inputmode="decimal" autocomplete="off" required></label>
+      </div>
+      <p id="periods"></p>
+      <div class="row">
+        <button id="add-previous">Add previous account</button>
+        <button id="add-current">Add current account</button>
+        <button id="save-book">Save input file</button>
+        <button id="clear-book">Clear review</button>
+      </div>
+      <p class="meta">Keep the saved file in protected storage. Any edits require a fresh confirmation.</p>
+      <div class="pair" id="account-list"></div>
+      <section class="panel" id="edit-account" hidden>
+        <h3 tabindex="-1" id="edit-title"></h3>
+        <p>Compare the same cases with the previous method. Count each case once. Only count an avoided error when both approaches were tested against the same independent answer. Include repair time within total time.</p>
+        <div class="pair" id="edit-fields"></div>
+        <p id="edit-alert" role="alert"></p>
+        <div class="row"><button id="keep-row" class="primary">Save account</button><button id="cancel-row">Cancel</button></div>
+      </section>
+      <div id="finish-review">
+        <label><span><input type="checkbox" id="complete"> I included both complete months, matched each case and checked the source records.</span></label>
+        <p class="meta">A practice run stays labelled as practice. Actual figures require independent records and permission. This tool cannot establish that a payment took place.</p>
+        <button id="run-report" class="primary" disabled>Review the results</button>
+      </div>
+    </div>
+  </section>
+  <section class="panel" id="monthly-result" hidden>
+    <header><div class="kicker" id="result-scope"></div><h2 tabindex="-1" id="month-title">Monthly review</h2></header>
+    <p class="prompt" id="finding" role="status"></p>
+    <div class="pair">
+      <section><h3>Work and quality</h3><dl id="quality"></dl></section>
+      <section><h3>Money and repeat work</h3><dl id="returns"></dl></section>
+    </div>
+    <p>Fewer complaints alone cannot prove a complaint was prevented. Review the underlying work. Check any new mistake even when total mistakes fell. Time spent on repairs already counts toward total time.</p>
+    <h3>Result per account after delivery costs</h3>
+    <dl id="account-results"></dl>
+    <p>These amounts exclude common overhead. The total above subtracts overhead once for the month. Taxes and unrecorded expenses can change the final result.</p>
+    <button id="save-results">Save private summary</button>
+  </section>
+</section>
+<p><a href="Decisions.html">Check a set of readings</a> · <a href="Start.html">Founder guide</a></p>

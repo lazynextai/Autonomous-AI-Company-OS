@@ -90,7 +90,13 @@ workspace-test:
 	PYTHONPATH=. $(PY) -m pytest -q tests/delivery/test_workspace_practice.py tests/delivery/test_workspace_agency.py
 	PYTHONPATH=. $(PY) scripts/check_workspace.py --audit
 
-site-test:
+.PHONY: outcome-test
+outcome-test:
+	PYTHONPATH=. $(PY) -m verification.outcome_tools --check
+	node --test worker/test/outcomes.test.mjs worker/test/workspace-advice.test.mjs
+	PYTHONPATH=. $(PY) scripts/check_outcome_tools.py
+
+site-test: outcome-test
 	cd marketing && node --test
 	node scripts/slop_gate.mjs
 	PYTHONPATH=. $(PY) scripts/check_delivery_site.py

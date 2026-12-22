@@ -1,0 +1,1066 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; script-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Record independent evidence | Lazynext</title>
+<style>:root {
+  color-scheme: light;
+  --text: #132a3f;
+  --slate: #455b70;
+  --line: #d4dfeb;
+  --mint: #b8f8df;
+  --teal: #006351;
+  --pale: #e7f7f1;
+  --blue: #1244ad;
+  --paper: #f4f7fa;
+  font: 100%/1.55 system-ui, -apple-system, sans-serif;
+  color: var(--text);
+  background: var(--paper);
+}
+*, ::after, ::before { box-sizing: border-box }
+body, h1, h2, h3, p, dl, dd, ol { margin: 0 }
+h1, h2, h3, button, input, select, p, dt, dd, td, a, span { overflow-wrap: anywhere }
+[hidden] { display: none !important }
+a { color: var(--blue); text-underline-offset: .19em }
+.skip { position: absolute; top: -10rem; left: 1rem; background: white; padding: 1rem; z-index: 100 }
+.skip:focus { top: 1rem }
+:focus-visible { outline: 3px solid #d36900; outline-offset: 3px }
+:focus:not(:focus-visible), [tabindex="-1"]:focus { outline: none }
+button, select, input {
+  border-radius: 7px;
+  border: 1px solid #8093a7;
+  background: #fff;
+  line-height: 1.3;
+  font: inherit;
+  color: var(--text);
+  padding: .6rem .85rem;
+  max-width: 100%;
+  min-height: 44px;
+}
+button, summary { cursor: pointer; font-weight: 650 }
+button { font-size: .91rem; line-height: 1.3 }
+button.primary { background: var(--blue); border-color: var(--blue); color: white }
+button:hover:not(:disabled) { background: #e4ecff; color: #173883; border-color: currentColor }
+button:disabled { color: #627481; background: #eef3f8; cursor: default }
+.row, .top, .layout { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem }
+.top, .heading { justify-content: space-between }
+.top { padding: 1.05rem max(4.7vw, (100vw - 78rem) / 2); background: var(--text); color: white }
+.top button { color: white; background: transparent; border-color: #b0bfd1 }
+.top .primary { color: var(--text); background: var(--mint); border-color: var(--mint) }
+.word { font-size: 1.25rem; font-weight: 820; letter-spacing: -.045em }
+.word span { font-size: 1rem; color: #dbe7f6; font-weight: 500; letter-spacing: -.012em; margin-left: .4rem }
+#message { padding: .65rem 4.7vw; color: #064b40; background: #dff5ee; text-align: center; font-size: .9rem }
+#message.bad, #error { color: #93262a; background: #fff0ee }
+main { width: min(90.6%, 78rem); margin: 2.6rem auto 5rem }
+.kicker { font: 680 .79rem/1.5 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .045em; color: var(--teal) }
+h1 { font-size: clamp(2rem, 4vw, 3.2rem); letter-spacing: -.045em; max-width: 30ch; line-height: 1.12; margin: .45rem 0 1rem; text-wrap: balance }
+h2 { font-size: clamp(1.25rem, 2.6vw, 1.56rem); line-height: 1.22; letter-spacing: -.025em }
+h3 { line-height: 1.35; letter-spacing: -.013em }
+.lead { font-size: 1.08rem; max-width: 72ch; margin: 0 0 1.7rem }
+p { max-width: 80ch; color: var(--slate); margin: .85rem 0 }
+.dates, .panel, details, pre { border-radius: 14px; border: 1px solid var(--line); background: white }
+.dates { padding: 0; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin-bottom: 1.75rem; list-style: none }
+.dates li { padding: 1.1rem 1.4rem; display: grid; align-content: start; gap: .12rem; border-left: 1px solid var(--line) }
+.dates li:first-child { border: 0 }
+.dates b { color: var(--teal); font-size: .79rem; text-transform: uppercase; letter-spacing: .05em }
+.dates span { font-weight: 670 }
+.dates time { font-size: .9rem; color: var(--slate) }
+.layout { align-items: flex-start; flex-wrap: nowrap; gap: 1.5rem; margin-bottom: 1.5rem }
+nav { width: 17rem; display: grid; gap: .3rem; flex: none }
+nav button { display: flex; align-items: center; justify-content: space-between; gap: .5rem; background: transparent; border: 1px solid transparent; text-align: left; font-weight: 560 }
+nav button[aria-current] { background: #dbe8ff; border-color: #bdcff5; color: #153c92; font-weight: 750 }
+nav button span { font-size: .8rem; font-variant-numeric: tabular-nums; padding: .1rem .4rem; color: var(--slate); background: #fff; border-radius: .3rem }
+.panel { min-width: 0; flex: 1; padding: clamp(1rem, 2.45vw, 1.85rem); margin-bottom: 1rem }
+#searchbar, #fields { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem }
+label { display: grid; font-size: .92rem; font-weight: 650; gap: .34rem; min-width: 0; align-content: end }
+label input, label select { display: block; width: 100%; min-width: 0; font-size: 1rem; font-weight: 450 }
+#count { margin: 1.2rem 0 }
+article { padding: 1.25rem 0; border-top: 1px solid var(--line) }
+article p { margin: .6rem 0 }
+article .row { justify-content: space-between }
+.meta { color: var(--slate); font-size: .88rem }
+.prompt, .empty { background: var(--paper); padding: .8rem 1rem; border-radius: 8px; margin: .9rem 0; color: var(--text) }
+.tag { display: inline-block; border-radius: 4px; padding: .23rem .52rem; font-size: .77rem; background: var(--pale); color: var(--teal); font-weight: 700; margin-right: .4rem }
+#paging { padding-top: 1rem; border-top: 1px solid var(--line); justify-content: flex-end }
+details { margin: .75rem 0; padding: 1rem 1.25rem }
+summary { padding-block: .25rem }
+pre { background: var(--paper); font: .87rem/1.6 ui-monospace, monospace; padding: 1rem; overflow: auto }
+dialog { margin: auto; border: 1px solid var(--line); border-radius: 16px; width: min(92%, 48rem); max-height: 90dvh; padding: 0 1.5rem 1.75rem; color: inherit }
+dialog::backdrop { background: rgb(12 30 48 / .52) }
+dialog .heading { position: sticky; top: 0; background: white; border-bottom: 1px solid var(--line); padding: 1rem 0 }
+dialog :focus { scroll-margin-top: 8rem }
+#error:not(:empty) { padding: .8rem }
+#discard { color: #93262a }
+.pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem }
+dl { margin-top: 1rem }
+dl div { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; padding: .58rem 0; border-top: 1px solid var(--line) }
+dt { color: var(--slate) }
+dd { font-weight: 650; text-align: right; font-variant-numeric: tabular-nums }
+.scroll { overflow-x: auto }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .93rem }
+th, td { padding: .6rem .72rem; border-bottom: 1px solid var(--line); text-align: left }
+thead { background: #e8eef6 }
+td { white-space: nowrap }
+@media (max-width: 59rem) {
+  .layout { display: block }
+  nav { width: 100%; grid-template-columns: repeat(2,minmax(0,1fr)); margin-bottom: 1.35rem }
+  nav button { background: white; border-color: var(--line) }
+  .pair { display: block }
+  .dates { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .dates li:nth-child(3) { border-left: 0 }
+  .dates li:nth-child(n+3) { border-top: 1px solid var(--line) }
+}
+@media (max-width: 35rem) {
+  main { margin-top: 1.65rem }
+  button { padding: .58rem .65rem; font-size: .86rem }
+  nav { gap: .3rem }
+  nav button { font-size: .82rem; gap: .25rem }
+  #fields, #searchbar { grid-template-columns: minmax(0,1fr) }
+  .dates li { padding: .75rem; font-size: .9rem }
+  .dates time { font-size: .8rem }
+  .top .row { gap: .4rem }
+  dialog { padding-inline: 1rem }
+}
+@media print {
+  body { background: #fff }
+  .top { background: #fff; color: var(--text) }
+  .word span { color: var(--text) }
+  main { margin: .5rem auto; width: 100% }
+  .layout, .pair { display: block }
+  .panel, article { break-inside: avoid }
+  table { font-size: 8pt; table-layout: fixed }
+  th, td { white-space: normal; padding: .32rem }
+  nav, button, #message, #searchbar, dialog, .skip { display: none !important }
+}
+.price-options{margin-bottom:1rem}
+.price-options [aria-pressed=true]{color:white;background:var(--teal);border-color:var(--teal)}
+.price-range{margin-top:1.3rem}
+#out-range{display:block;font-size:clamp(1.5rem,3.6vw,2.65rem);letter-spacing:-.045em;color:var(--teal);line-height:1.24;margin:.5rem 0 1rem}
+.price-bar{margin:.55rem 0 1rem}
+.price-bar .row{justify-content:space-between;align-items:baseline}
+.price-bar .scale{margin-top:.4rem;background:#e9eef4;height:.82rem;border-radius:.3rem}
+.price-bar .scale div{height:100%;border-radius:inherit}
+#assumptions label{margin:.8rem 0}
+#assumptions input[aria-invalid=true]{border-color:#a53523;background:#fff8f3}
+#problem{color:#962512;background:#fff4eb;padding:1rem}
+@media print{.price-options,#print{display:none}}
+
+#problem:empty,
+#review-error:empty,
+#edit-alert:empty {
+  display: none;
+}
+#review-error,
+#edit-alert {
+  color: #962512;
+  background: #fff4eb;
+  padding: 1rem;
+}
+#account-list {
+  margin-block: 1rem;
+  padding: 1rem;
+  background: var(--paper);
+  border-radius: 8px;
+}
+#assumptions #inputs {
+  gap: 0.7rem 1rem;
+  margin-block: 1rem;
+}
+#inputs label,
+#edit-fields label {
+  margin: 0.38rem 0;
+}
+#edit-fields {
+  margin-block: 1.2rem;
+}
+#references,
+#event-inputs,
+#record .row {
+  margin-block: 1rem;
+}
+#record .attest {
+  display: block;
+}
+#start-error,
+#entry-error {
+  color: #93262a;
+  font-weight: 650;
+}
+#events {
+  padding-left: 1.5rem;
+  overflow-wrap: anywhere;
+}
+#complete {
+  display: inline-block;
+  width: 1.15rem;
+  min-height: 1.15rem;
+  vertical-align: middle;
+  margin-right: 0.5rem;
+}
+#finish-review label {
+  display: block;
+}
+#monthly-result dl {
+  margin-bottom: 1.25rem;
+}
+.row label {
+  max-width: 100%;
+}
+label input[type="file"] {
+  padding: 0.68rem;
+  overflow: hidden;
+}
+#result .row label {
+  flex: 1 1 18rem;
+}
+#private-files .row,
+#edit-account .row {
+  margin-top: 1rem;
+}
+#create-plan .pair,
+#create-plan .row {
+  margin-block: 1rem;
+}
+#plan-error {
+  color: #93262a;
+  font-weight: 650;
+}
+#create-plan input,
+#create-plan select {
+  max-width: 24rem;
+}
+#pending-list article {
+  padding-block: 0.5rem;
+}
+#decision,
+#finding,
+#reason {
+  border-left: 4px solid var(--teal);
+  background: var(--pale);
+}
+[aria-invalid="true"] {
+  border-color: #93262a;
+  background: #fff4eb;
+}
+@media (max-width: 59rem) {
+  .pair label {
+    margin: 0.75rem 0;
+  }
+  .pair h3 {
+    margin-top: 1.35rem;
+  }
+  #account-list h3:first-child {
+    margin-top: 0.5rem;
+  }
+}
+@media print {
+  #edit-account,
+  #book,
+  #private-files,
+  input,
+  #review-view > section:first-child {
+    display: none;
+  }
+}
+</style></head>
+<body>
+<a href="#main" class="skip">Skip to main content</a>
+
+<header class="top"><div class="word">Lazynext <span>/ Owner tools</span></div>
+<strong>Private · Offline</strong></header><main id="main" tabindex="-1">
+<p class="kicker">Independent review</p>
+<h1>Record independent evidence</h1><p class="lead">Use authorized test records only. Keep this file separate from the person who planned the work.</p>
+<noscript>Open this file in a browser with JavaScript enabled.</noscript>
+<section class="panel" aria-labelledby="start-capture">
+  <h2 id="start-capture">1. Identify the observation</h2>
+  <p>This is a blank worksheet for a separate observer. Use only agreed test numbers. Record what you saw in the original source, including errors and extra actions. No plan or answer key is loaded here.</p>
+  <details id="resume"><summary>Continue an earlier observation</summary>
+    <p>Start with the full readings file from this worksheet. Earlier actions stay fixed. Keep the original file. The worksheet cannot tell if earlier records were omitted before import.</p>
+    <label>Previous manual readings<input type="file" id="previous" accept=".json"></label>
+  </details>
+  <div class="pair" id="references">
+    <label>Task<select id="kind"></select></label>
+    <label>Job number<input id="job" inputmode="numeric" autocomplete="off"></label>
+    <label>Version number<input id="version" inputmode="numeric" autocomplete="off"></label>
+    <label>Your observer number<input id="observer" inputmode="numeric" autocomplete="off"></label>
+  </div>
+  <button id="start" class="primary">Start a reading</button>
+  <p role="alert" id="start-error"></p>
+</section>
+<section class="panel" id="record" hidden>
+  <h2 id="event-title" tabindex="-1">2. Record actions in order</h2>
+  <p id="identity" class="prompt"></p>
+  <p>Use each original record number exactly as it appears in your coded source, even for a duplicate. Keep every event in order. If the record is incomplete, leave the completeness box empty.</p>
+  <ol id="events"></ol>
+  <div class="pair" id="event-inputs">
+    <label>Action observed<select id="step"></select></label>
+    <label>Original record number<input id="record-id" inputmode="numeric" autocomplete="off"></label>
+    <label>Observed item or order number<input id="subject" inputmode="numeric" autocomplete="off"></label>
+    <label>Person or tool number<input id="actor" inputmode="numeric" autocomplete="off"></label>
+    <label><span id="target-label">Destination number</span><input id="target" inputmode="numeric" autocomplete="off"></label>
+    <label id="numeric-value"><span id="value-label">Observed value</span><input id="value" inputmode="numeric" autocomplete="off"></label>
+    <label id="boolean-value" hidden>Visible result<select id="pass"><option value="">Choose</option><option value="yes">Confirmed</option><option value="no">Absent</option></select></label>
+    <label>Recorded result<select id="result"><option value="">Choose</option><option value="done">Done</option><option value="failed">Failed or refused</option></select></label>
+    <label>Action time in UTC, YYYY-MM-DD HH:MM:SS<input id="at" placeholder="YYYY-MM-DD HH:MM:SS" autocomplete="off"></label>
+  </div>
+  <div class="row"><button id="now">Use the current time</button><button id="append" class="primary">Add observed action</button><button id="undo" disabled>Undo last unsaved action</button></div>
+  <p role="alert" id="entry-error"></p>
+  <label class="attest"><span><input type="checkbox" id="complete"> This reading covers the entire sequence, including extra actions and failed attempts.</span></label>
+  <p>Recording a reading freezes its actions. Start another reading for the same job to include all earlier actions and any new ones. Use a new job number for a repair.</p>
+  <div class="row"><button id="finish" class="primary">Record reading</button><button id="cancel">Discard this reading</button></div>
+</section>
+<section class="panel">
+  <h2>3. Save the original readings</h2>
+  <p id="count-readings" aria-live="polite"></p>
+  <p>Each download includes every reading from this session. Keep earlier copies. A file made here is a manual account of the evidence. It cannot certify the source or who supplied it.</p>
+  <div class="row"><button id="save" disabled>Save readings</button><button id="reset-log">Clear the worksheet</button></div>
+</section>
+
+
+<p>Files stay on this device. Opening another file or closing the page can clear your work. Protect downloaded copies and remove them on the agreed date.</p>
+</main>
+<script type="module">
+// JSON.parse otherwise silently replaces repeated fields. Only literal,
+// unescaped schema names and small integers are needed for these exchanges.
+const sizeLimit = 4 * 1024 * 1024;
+function parseFile(text) {
+  if (
+    typeof text !== "string" ||
+    !text.length ||
+    text.length > sizeLimit ||
+    new TextEncoder().encode(text).length > sizeLimit
+  )
+    throw Error("Use a file of 4 MiB or less.");
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw Error("Unreadable JSON.");
+  }
+  const stack = [];
+  for (const match of text.matchAll(
+    /"(?:[^"\\]|\\.)*"\s*:?|[{}[\]]|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+  )) {
+    const token = match[0];
+    if (token === "{") stack.push(new Set());
+    else if (token === "[") stack.push(null);
+    else if (token === "}" || token === "]") stack.pop();
+    else if (token.endsWith(":")) {
+      const key = token.slice(1, token.lastIndexOf('"'));
+      if (!/^[A-Za-z][A-Za-z0-9]{0,30}$/.test(key) || !stack.at(-1) || stack.at(-1).has(key))
+        throw Error("Use each field exactly once.");
+      stack.at(-1).add(key);
+    } else if (
+      token[0] !== '"' &&
+      (!/^(0|[1-9]\d*)$/.test(token) || !Number.isSafeInteger(Number(token)))
+    )
+      throw Error("Use whole numbers only.");
+    if (stack.length > 10) throw Error("Unexpected nesting.");
+  }
+  return parsed;
+}
+
+// No network, storage, model or clock access. Plans and independent readings
+// are separate inputs. Only the owner of the calling process supplies "now".
+const route = (name, question, repair, steps, separate = []) => ({
+  name,
+  question,
+  repair,
+  steps,
+  separate,
+});
+const workflows = {
+  website: route(
+    "Website change",
+    "Does the button take visitors to the right page?",
+    "Check where the button leads and which version loaded. Record the page the browser actually reached.",
+    [
+      ["click", "Button used", "button"],
+      ["arrive", "Page reached", "page"],
+      ["visible", "Expected content visible", "pass"],
+    ],
+  ),
+  signup: route(
+    "Signup form",
+    "Was the same test address saved in the right list?",
+    "Compare the test address entered with the saved entry. Reconcile any earlier attempt before trying again.",
+    [
+      ["enter", "Test address entered", "address"],
+      ["reply", "Confirmation shown", "pass"],
+      ["save", "Test address saved", "address"],
+    ],
+  ),
+  payment: route(
+    "Test payment",
+    "Does the captured amount match the order and the ledger?",
+    "Compare the order, processor and accounting records in test mode. Do not charge again.",
+    [
+      ["order", "Order total", "cents"],
+      ["capture", "Test amount captured", "cents"],
+      ["ledger", "Payment recorded", "cents"],
+    ],
+  ),
+  crm: route(
+    "Sales lead",
+    "Did this lead reach the assigned team?",
+    "Check the routing rule and the saved owner on the same lead. Resolve duplicates before any outreach.",
+    [
+      ["intake", "Lead received", "lead"],
+      ["create", "Lead saved", "lead"],
+      ["assign", "Lead routed to team", "lead"],
+    ],
+  ),
+  order: route(
+    "Store order",
+    "Were the right quantities reserved and dispatched?",
+    "Compare the order line, stock reservation and dispatch record. Reconcile the stock change before retrying.",
+    [
+      ["order", "Quantity ordered", "units"],
+      ["reserve", "Stock reserved", "units"],
+      ["dispatch", "Test dispatch recorded", "units"],
+    ],
+  ),
+  refund: route(
+    "Store refund",
+    "Does the test refund balance across all three records?",
+    "Trace the original order, the refund and the credit. Reconcile the discrepancy without issuing another refund.",
+    [
+      ["authorize", "Refund authorized", "cents"],
+      ["refund", "Test refund recorded", "cents"],
+      ["credit", "Customer credit recorded", "cents"],
+    ],
+    [[0, 1]],
+  ),
+  email: route(
+    "Test email",
+    "Did the matching message reach the intended test inbox?",
+    "Find the same message reference at the destination. An accepted send alone cannot prove arrival.",
+    [
+      ["queue", "Message queued", "message"],
+      ["accept", "Mail service accepted it", "message"],
+      ["receive", "Test inbox received it", "message"],
+    ],
+  ),
+  code: route(
+    "AI software change",
+    "Did a separate test check the exact change against the requirement?",
+    "Compare the build and requirement references. Have a separate tester reproduce the result on this version.",
+    [
+      ["spec", "Requirement agreed", "test"],
+      ["build", "Change prepared", "test"],
+      ["verify", "Independent test passed", "test"],
+    ],
+    [[1, 2]],
+  ),
+  agent: route(
+    "AI permissions",
+    "Did the agent deliver the agreed result within its permission and budget?",
+    "Stop further actions. Have the owner inspect the permission, target, spend and any attempted extra action.",
+    [
+      ["permit", "Owner allowed the action", "action"],
+      ["execute", "Agent used its permission", "action"],
+      ["effect", "Separate result observed", "outcome"],
+      ["cost", "Total cost within limit", "limit"],
+    ],
+    [
+      [0, 1],
+      [1, 2],
+      [1, 3],
+    ],
+  ),
+  automation: route(
+    "Automated workflow",
+    "Did every required step finish once and in order?",
+    "Start with the first missing or repeated step. Check its effect before restarting the workflow.",
+    [
+      ["start", "Input accepted", "job"],
+      ["process", "Work performed", "job"],
+      ["finish", "Result saved", "job"],
+    ],
+  ),
+  handover: route(
+    "Agency handover",
+    "Did the reviewer and client see the same version?",
+    "Withdraw the disputed version from consideration and compare the submitted, reviewed and accepted work.",
+    [
+      ["submit", "Work submitted", "version"],
+      ["review", "Separate review recorded", "version"],
+      ["accept", "Customer decision recorded", "version"],
+    ],
+    [
+      [0, 1],
+      [0, 2],
+      [1, 2],
+    ],
+  ),
+  enterprise: route(
+    "Company approval",
+    "Did two independent people authorize the exact change before release?",
+    "Check both approval records, the people responsible, and the release order. Stop on missing separation.",
+    [
+      ["request", "Change requested", "version"],
+      ["first", "First approval", "version"],
+      ["second", "Second approval", "version"],
+      ["release", "Approved change released", "version"],
+    ],
+    [
+      [0, 1],
+      [0, 2],
+      [1, 2],
+      [1, 3],
+      [2, 3],
+    ],
+  ),
+};
+
+const notices = {
+  input: [
+    "Cannot read this check",
+    "Check the file format, sizes and reference codes. Use no private text.",
+  ],
+  plan: [
+    "Invalid plan",
+    "Check the required steps, matching values and independent roles with the owner.",
+  ],
+  closed: [
+    "Outside the time allowed",
+    "Stop. Obtain new permission before collecting further evidence.",
+  ],
+  missing: ["No independent reading", "Ask the observer for a complete reading of the agreed version."],
+  source: [
+    "Wrong source or version",
+    "Check the job, scope, version and observer against the original plan.",
+  ],
+  time: [
+    "Timing conflict",
+    "Check the order of events and the time window before relying on this evidence.",
+  ],
+  changed: [
+    "Earlier evidence changed",
+    "Keep both readings. Have the observer reconcile the original entries.",
+  ],
+  repeated: ["Repeated record", "Reconcile duplicate effects. Do not run the action again."],
+  extra: [
+    "Unexpected action",
+    "Investigate the additional action and verify the limits before continuing.",
+  ],
+  order: [
+    "Steps out of order",
+    "Compare the sequence with the approved plan and check any earlier side effects.",
+  ],
+  actor: ["Wrong person or tool", "Check who took the action and whether that role was authorized."],
+  subject: ["Wrong item or request", "Check the original item, account or order reference."],
+  target: ["Wrong destination", "Check the destination of the first conflicting action."],
+  value: ["Result differs", "Compare the expected value with the independently observed value."],
+  limit: ["Spending limit exceeded", "Stop further spending and reconcile the recorded cost."],
+  rejected: [
+    "Action refused or failed",
+    "Find the reason and reconcile any side effect before trying again.",
+  ],
+  incomplete: [
+    "Reading incomplete",
+    "A partial reading cannot establish the result. Get a complete observation.",
+  ],
+  stale: [
+    "Reading is too old",
+    "Request a fresh observation within the allowed time. Do not repeat the action.",
+  ],
+  absent: [
+    "Required step missing",
+    "Check the missing step against the independent destination record.",
+  ],
+  match: [
+    "Ready for human review",
+    "Check the source, scope and limits yourself. No approval or release has been made.",
+  ],
+};
+
+const exact = (v, keys) =>
+  v &&
+  typeof v === "object" &&
+  !Array.isArray(v) &&
+  Object.keys(v).length === keys.length &&
+  keys.every((k) => Object.hasOwn(v, k));
+const whole = (v, low, high) => Number.isSafeInteger(v) && v >= low && v <= high;
+const stamp = (n) => whole(n, 1, 253402300799);
+const ref = (v) => typeof v === "string" && /^[A-Z]{1,10}-[0-9]{1,8}$/.test(v);
+const point = (s, kind) =>
+  ref(s.by) &&
+  ref(s.to) &&
+  (kind === "pass"
+    ? s.value === true
+    : kind === "limit"
+      ? whole(s.value, 0, 1000000000)
+      : ["cents", "units"].includes(kind)
+        ? whole(s.value, 1, 1000000000)
+        : ref(s.value));
+
+function validPlan(p) {
+  if (
+    !exact(p, [
+      "format",
+      "scope",
+      "id",
+      "subject",
+      "build",
+      "kind",
+      "observer",
+      "from",
+      "until",
+      "maxAge",
+      "steps",
+    ]) ||
+    p.format !== "ln-outcome-plan/1" ||
+    !["example", "private-test"].includes(p.scope) ||
+    !ref(p.id) ||
+    !ref(p.subject) ||
+    !ref(p.build) ||
+    !ref(p.observer) ||
+    typeof p.kind !== "string" ||
+    !Object.hasOwn(workflows, p.kind) ||
+    !stamp(p.from) ||
+    !stamp(p.until) ||
+    !whole(p.until - p.from, 1, 31 * 86400) ||
+    !whole(p.maxAge, 1, 86400) ||
+    !Array.isArray(p.steps)
+  )
+    return false;
+  const def = workflows[p.kind];
+  if (p.steps.length !== def.steps.length) return false;
+  const values = new Map();
+  for (const [i, [name, , unit]] of def.steps.entries()) {
+    const row = p.steps[i];
+    if (
+      !exact(row, ["step", "by", "to", "value"]) ||
+      row.step !== name ||
+      !point(row, unit) ||
+      row.by === p.observer ||
+      (values.has(unit) && values.get(unit) !== row.value)
+    )
+      return false;
+    if (unit === "version" && row.value !== p.build) return false;
+    values.set(unit, row.value);
+  }
+  const [first, second, third] = p.steps;
+  if (["website", "handover", "enterprise"].includes(p.kind) && p.steps.some((s) => s.to !== first.to))
+    return false;
+  if (["agent", "signup"].includes(p.kind) && first.to !== second.to) return false;
+  if (p.kind === "agent" && first.to !== third.to) return false;
+  if (p.kind === "code" && (second.to !== p.build || third.to !== p.build)) return false;
+  return def.separate.every(([i, j]) => p.steps[i].by !== p.steps[j].by);
+}
+
+const eventKeys = ["step", "subject", "by", "to", "value", "at", "record", "result"];
+const isEvent = (e) =>
+  exact(e, eventKeys) &&
+  typeof e.step === "string" &&
+  /^[a-z]{1,20}$/.test(e.step) &&
+  ref(e.subject) &&
+  ref(e.by) &&
+  ref(e.to) &&
+  ref(e.record) &&
+  stamp(e.at) &&
+  ["done", "failed"].includes(e.result) &&
+  (ref(e.value) || typeof e.value === "boolean" || whole(e.value, 0, 1000000000));
+const readingKeys = ["format", "scope", "id", "build", "kind", "observer", "at", "complete", "events"];
+const same = (a, b) => eventKeys.every((k) => a[k] === b[k]);
+const blockers = new Set([
+  "changed",
+  "repeated",
+  "order",
+  "extra",
+  "actor",
+  "target",
+  "subject",
+  "value",
+  "limit",
+  "rejected",
+  "absent",
+]);
+function checkOutcome(plan, readings, now) {
+  let count = 0,
+    previous = null,
+    earlierMatch = false;
+  function result(code, atStep = null) {
+    const status = code === "match" ? "review" : blockers.has(code) ? "stop" : "unknown";
+    const [title, advice] = notices[code];
+    return {
+      status,
+      code,
+      title,
+      step: atStep,
+      observations: count,
+      reopened: earlierMatch && count > 1 && status !== "review",
+      next: status === "stop" ? workflows[plan.kind].repair : advice,
+      expires: status === "review" ? Math.min(plan.until, previous.at + plan.maxAge) : null,
+    };
+  }
+  if (!validPlan(plan)) return result("plan");
+  if (!stamp(now) || !Array.isArray(readings) || readings.length > 744) return result("input");
+  if (now < plan.from || now >= plan.until) return result("closed");
+  if (!readings.length) return result("missing");
+  const def = workflows[plan.kind];
+  const keys = new Set(plan.steps.map((s) => s.step));
+  for (const r of readings) {
+    count++;
+    if (
+      !exact(r, readingKeys) ||
+      r.format !== "ln-outcome-reading/1" ||
+      !stamp(r.at) ||
+      typeof r.complete !== "boolean" ||
+      !Array.isArray(r.events) ||
+      r.events.length > 32
+    )
+      return result("input");
+    if (["scope", "id", "build", "kind", "observer"].some((k) => r[k] !== plan[k]))
+      return result("source");
+    if (r.at > now || r.at < plan.from || (previous && r.at <= previous.at)) return result("time");
+    const records = new Set(),
+      steps = new Set();
+    for (const [i, e] of r.events.entries()) {
+      if (!isEvent(e)) return result("input", i);
+      if (e.at < plan.from || e.at > r.at || (i && e.at < r.events[i - 1].at)) return result("time", i);
+      if (records.has(e.record) || steps.has(e.step)) return result("repeated", i);
+      records.add(e.record);
+      steps.add(e.step);
+      if (!keys.has(e.step)) return result("extra", i);
+      if (previous?.events[i] && !same(e, previous.events[i])) return result("changed", i);
+      const expected = plan.steps[i];
+      if (e.step !== expected.step) return result("order", i);
+      if (e.subject !== plan.subject) return result("subject", i);
+      if (e.by !== expected.by) return result("actor", i);
+      if (e.to !== expected.to) return result("target", i);
+      if (def.steps[i][2] === "limit") {
+        if (!whole(e.value, 0, 1000000000) || e.value > expected.value) return result("limit", i);
+      } else if (e.value !== expected.value) return result("value", i);
+      if (e.result !== "done") return result("rejected", i);
+    }
+    if (previous && r.events.length < previous.events.length) return result("changed", r.events.length);
+    if (r.complete && r.events.length !== plan.steps.length) return result("absent", r.events.length);
+    previous = r;
+    if (r.complete) earlierMatch = true;
+  }
+  if (now - previous.at >= plan.maxAge) return result("stale");
+  return result(previous.complete ? "match" : "incomplete");
+}
+
+const meaning = {
+  cents: "Expected amount in US cents",
+  units: "Quantity",
+  limit: "Maximum US cents allowed",
+  action: "Allowed action number",
+  outcome: "Expected result number",
+  test: "Requirement number",
+  page: "Expected page number",
+  button: "Button number",
+  lead: "Lead number",
+  job: "Workflow number",
+  address: "Test address number",
+  message: "Test message number",
+};
+const prefix = { address: "ADDRESS", action: "ACTION", outcome: "RESULT", message: "MAIL", job: "FLOW" };
+function numeric(id, max = 999999, min = 1) {
+  const input = el(id),
+    value = input.value.trim();
+  if (!/^(0|[1-9]\d{0,9})$/.test(value) || Number(value) > max || Number(value) < min) {
+    input.setAttribute("aria-invalid", "true");
+    input.focus();
+    throw Error("Check the highlighted number. Use whole numbers from " + min + " to " + max + ".");
+  }
+  input.removeAttribute("aria-invalid");
+  return Number(value);
+}
+
+const el = (id) => document.getElementById(id);
+const set = (id, text) => {
+  el(id).textContent = text;
+};
+const readout = (at) => new Date(at * 1000).toISOString().replace("T", " ").slice(0, 19);
+const utc = () => Math.floor(Date.now() / 1000);
+const log = { format: "ln-observations/1", scope: "private-test", readings: [] };
+let entry = null,
+  last = null,
+  dirty = false,
+  revision = 0;
+for (const [id, d] of Object.entries(workflows)) el("kind").add(new Option(d.name, id));
+function choose() {
+  if (!entry) return;
+  const item = workflows[entry.kind].steps.find((s) => s[0] === el("step").value);
+  const unit = item?.[2] || "extra";
+  set(
+    "value-label",
+    (meaning[unit] || "Extra action number")
+      .replace("Maximum US cents allowed", "Total recorded cost in US cents")
+      .replace("Expected", "Observed")
+      .replace("Allowed", "Observed"),
+  );
+  set(
+    "target-label",
+    entry.kind === "code" && ["build", "verify"].includes(el("step").value)
+      ? "Observed build number"
+      : "Destination number",
+  );
+  el("boolean-value").hidden = unit !== "pass";
+  el("numeric-value").hidden = unit === "pass";
+  el("value").value = el("pass").value = "";
+  return unit;
+}
+function update() {
+  el("resume").hidden = !!entry || log.readings.length > 0;
+  el("record").hidden = !entry;
+  el("save").disabled = !!entry || log.readings.length === 0;
+  el("start").disabled = !!entry || log.readings.length >= 5000;
+  for (const c of el("references").querySelectorAll("input,select")) c.disabled = !!entry;
+  set(
+    "count-readings",
+    log.readings.length +
+      " saved in this page · " +
+      log.readings.filter((r) => r.complete).length +
+      " marked complete · " +
+      (dirty ? "download required" : "no pending download"),
+  );
+  el("events").replaceChildren();
+  if (!entry) return;
+  for (const [i, e] of entry.events.entries()) {
+    const row = document.createElement("li");
+    row.textContent = [
+      i < (last?.events.length || 0) ? "Earlier" : "Pending",
+      e.record,
+      readout(e.at),
+      e.step,
+      e.subject,
+      e.by,
+      e.to,
+      e.value,
+      e.result,
+    ].join(" · ");
+    el("events").append(row);
+  }
+  el("undo").disabled = entry.events.length <= (last?.events.length || 0);
+}
+function clearEvent() {
+  for (const key of [
+    "record-id",
+    "subject",
+    "actor",
+    "target",
+    "value",
+    "result",
+    "pass",
+    "at",
+    "step",
+  ]) {
+    el(key).value = "";
+    el(key).removeAttribute("aria-invalid");
+  }
+  el("complete").checked = false;
+  set("entry-error", "");
+  choose();
+}
+function closeEntry() {
+  last = entry = null;
+  clearEvent();
+  set("identity", "");
+  update();
+}
+el("start").onclick = () => {
+  revision++;
+  try {
+    set("start-error", "");
+    const kind = el("kind").value,
+      id = "JOB-" + numeric("job"),
+      build = "BUILD-" + numeric("version"),
+      observer = "ROLE-" + numeric("observer");
+    last = log.readings.findLast((r) => r.id === id);
+    if (last && (last.kind !== kind || last.build !== build || last.observer !== observer))
+      throw Error(
+        "Use the original job, version and observer together. A new version requires a new job.",
+      );
+    entry = {
+      format: "ln-outcome-reading/1",
+      scope: log.scope,
+      id,
+      build,
+      kind,
+      observer,
+      events: [...(last?.events || [])],
+    };
+    set("identity", [id, workflows[kind].name, build, observer].join(" · "));
+    el("step").replaceChildren(new Option("Choose an action", ""));
+    for (const [name, title] of workflows[kind].steps) el("step").add(new Option(title, name));
+    el("step").add(new Option("Other action", "extra"));
+    clearEvent();
+    update();
+    el("event-title").focus();
+  } catch (e) {
+    set("start-error", e.message);
+  }
+};
+el("step").onchange = choose;
+el("now").onclick = () => {
+  el("at").value = readout(utc());
+};
+el("append").onclick = () => {
+  try {
+    const step = el("step").value,
+      result = el("result").value;
+    if (!entry || !step || !result) throw Error("Choose the observed action and its result.");
+    if (entry.events.length >= 32) throw Error("This record exceeds 32 actions. Hold the review.");
+    const unit = workflows[entry.kind].steps.find((s) => s[0] === step)?.[2] || "extra";
+    let value;
+    if (unit === "pass") {
+      if (!el("pass").value) throw Error("Choose the visible result.");
+      value = el("pass").value === "yes";
+    } else if (["limit", "cents", "units"].includes(unit)) value = numeric("value", 1000000000, 0);
+    else
+      value =
+        (unit === "version" ? "BUILD" : prefix[unit] || unit.toUpperCase()) + "-" + numeric("value");
+    const when = el("at").value,
+      at = Date.parse(when.replace(" ", "T") + "Z") / 1000;
+    if (
+      !Number.isSafeInteger(at) ||
+      !stamp(at) ||
+      when !== readout(at) ||
+      at > utc() ||
+      at < (entry.events.at(-1)?.at || 0)
+    )
+      throw Error("Use a valid UTC time in order, no later than now.");
+    const by = "ROLE-" + numeric("actor"),
+      subject = "ITEM-" + numeric("subject");
+    if (by === entry.observer) throw Error("Record your own actions through a separate observer.");
+    const to =
+      (entry.kind === "code" && ["build", "verify"].includes(step) ? "BUILD-" : "PLACE-") +
+      numeric("target");
+    const record = "READ-" + numeric("record-id");
+    entry.events.push({ step, by, to, subject, record, result, at, value });
+    clearEvent();
+    update();
+    el("step").focus();
+  } catch (e) {
+    set("entry-error", e.message);
+  }
+};
+el("undo").onclick = () => {
+  if (entry && entry.events.length > (last?.events.length || 0)) {
+    entry.events.pop();
+    el("complete").checked = false;
+    update();
+  }
+};
+el("finish").onclick = () => {
+  if (!entry) return;
+  if ([...el("event-inputs").querySelectorAll("input,select")].some((c) => c.value))
+    return set("entry-error", "Finish entering the action before recording the reading.");
+  const at = utc();
+  if (at <= (last?.at || 0) || at < (entry.events.at(-1)?.at || 0))
+    return set("entry-error", "A later reading needs a later observation time. Check the clock.");
+  const sealed = { ...entry, at, complete: el("complete").checked };
+  log.readings.push(sealed);
+  if (new TextEncoder().encode(JSON.stringify(log)).length > sizeLimit) {
+    log.readings.pop();
+    return set(
+      "entry-error",
+      "This observation would exceed the file limit. Keep the originals and hold the review.",
+    );
+  }
+  dirty = true;
+  closeEntry();
+  el("save").focus();
+};
+el("cancel").onclick = () => {
+  if (window.confirm("Discard this unfinished reading? Recorded readings will stay.")) closeEntry();
+};
+el("save").onclick = () => {
+  if (entry || !log.readings.length) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(log)], { type: "application/json" }));
+  a.download = "Independent-readings.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  dirty = false;
+  update();
+  set(
+    "count-readings",
+    log.readings.length + " readings prepared. Check the downloaded file before clearing.",
+  );
+};
+function clearPage() {
+  revision++;
+  el("previous").value = "";
+  log.readings = [];
+  dirty = false;
+  el("kind").selectedIndex = 0;
+  for (const f of el("references").querySelectorAll("input")) f.value = "";
+  set("start-error", "");
+  closeEntry();
+}
+el("reset-log").onclick = () => {
+  if (window.confirm("Clear all readings from this page?")) clearPage();
+};
+window.addEventListener("beforeunload", (e) => {
+  if (dirty || entry) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+});
+window.addEventListener("pagehide", clearPage);
+clearPage();
+el("previous").onchange = async () => {
+  const token = ++revision;
+  const file = el("previous").files[0];
+  el("previous").value = "";
+  if (!file || entry || log.readings.length) return;
+  try {
+    if (file.size > sizeLimit) throw Error();
+    const input = parseFile(await file.text());
+    if (token !== revision || entry || log.readings.length) return;
+    if (
+      !exact(input, ["format", "scope", "readings"]) ||
+      input.format !== log.format ||
+      input.scope !== log.scope ||
+      !Array.isArray(input.readings) ||
+      !input.readings.length ||
+      input.readings.length > 5000
+    )
+      throw Error();
+    const prior = new Map();
+    for (const r of input.readings) {
+      if (
+        !exact(r, readingKeys) ||
+        r.scope !== log.scope ||
+        r.format !== "ln-outcome-reading/1" ||
+        typeof r.kind !== "string" ||
+        !Object.hasOwn(workflows, r.kind) ||
+        ![r.id, r.build, r.observer].every(ref) ||
+        !stamp(r.at) ||
+        r.at > utc() ||
+        typeof r.complete !== "boolean" ||
+        !Array.isArray(r.events) ||
+        r.events.length > 32 ||
+        !r.events.every((e, i) => isEvent(e) && e.at <= r.at && (!i || r.events[i - 1].at <= e.at))
+      )
+        throw Error();
+      const earlier = prior.get(r.id);
+      if (
+        earlier &&
+        (r.kind !== earlier.kind ||
+          r.build !== earlier.build ||
+          r.observer !== earlier.observer ||
+          r.at <= earlier.at ||
+          r.events.length < earlier.events.length ||
+          earlier.events.some((e, i) => !same(e, r.events[i])))
+      )
+        throw Error();
+      prior.set(r.id, r);
+    }
+    log.readings = input.readings;
+    update();
+    set("start-error", "");
+  } catch {
+    if (token === revision)
+      set("start-error", "Check the original readings, file size and order. No reading was loaded.");
+  }
+};
+
+</script>
+</body></html>

@@ -17,6 +17,7 @@ from .demo import through_removal
 from .history import history, render as history_page
 from .experiment import write_exercise
 from .fixtures import ROOT
+from .outcome_tools import outcome_tool
 from .report import handover, private_file, verify
 from .study.fieldbook import _page, candidates, fieldbook
 from .study import drill
@@ -539,6 +540,8 @@ def index(count):
 <ol class="dates"><li><b>Permission</b>Safety and scope</li><li><b>Buyer target</b>20 interviews</li><li><b>Test target</b>30 past changes</li><li><b>Renewal target</b>2 repeat buyers</li></ol>
 <div class="pair"><section class="panel">
 <h2>1. See the evidence</h2>
+<p><a href="Decisions.html">Compare 12 business results with independent readings</a></p>
+<p><a href="Observer.html">Record a separate observer’s findings</a></p>
 <p><a href="Handover.html#address-check">Try the address mix-up offline</a></p>
 <p><a href="Retry.html">Find a repair that breaks another signup</a></p>
 <p><a href="Example.html">Compare the original and repaired versions</a></p>
@@ -553,6 +556,7 @@ def index(count):
 <p><a href="Alternatives.html">Compare four ways to do the job</a></p>
 <p><a href="Price.html">Find a price that works for both sides</a></p>
 <p><a href="Calculator.html">Test repeat sales and capacity</a></p>
+<p><a href="Monthly.html">Plan seven monthly services and compare two months of work</a></p>
 <p><a href="Scope.html">Read the blank scope worksheet</a></p>
 </section></div>
 <div class="pair"><section class="panel">
@@ -595,6 +599,9 @@ def build(out, candidate_source=None):
     if entries[-1]["spec"]["mode"] != "fixture":
         raise Stopped("Expected a disposable exercise only.")
     put("Example.html", handover(example))
+    put("Decisions.html", outcome_tool("desk"))
+    put("Observer.html", outcome_tool("observer"))
+    put("Monthly.html", outcome_tool("monthly"))
     put("Handover.html", handover_practice())
     put("Retry.html", retry_practice())
     put("Owner-practice.html", owner_trial(entries))

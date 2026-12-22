@@ -1,0 +1,45 @@
+<section class="panel" aria-labelledby="start-capture">
+  <h2 id="start-capture">1. Identify the observation</h2>
+  <p>This is a blank worksheet for a separate observer. Use only agreed test numbers. Record what you saw in the original source, including errors and extra actions. No plan or answer key is loaded here.</p>
+  <details id="resume"><summary>Continue an earlier observation</summary>
+    <p>Start with the full readings file from this worksheet. Earlier actions stay fixed. Keep the original file. The worksheet cannot tell if earlier records were omitted before import.</p>
+    <label>Previous manual readings<input type="file" id="previous" accept=".json"></label>
+  </details>
+  <div class="pair" id="references">
+    <label>Task<select id="kind"></select></label>
+    <label>Job number<input id="job" inputmode="numeric" autocomplete="off"></label>
+    <label>Version number<input id="version" inputmode="numeric" autocomplete="off"></label>
+    <label>Your observer number<input id="observer" inputmode="numeric" autocomplete="off"></label>
+  </div>
+  <button id="start" class="primary">Start a reading</button>
+  <p role="alert" id="start-error"></p>
+</section>
+<section class="panel" id="record" hidden>
+  <h2 id="event-title" tabindex="-1">2. Record actions in order</h2>
+  <p id="identity" class="prompt"></p>
+  <p>Use each original record number exactly as it appears in your coded source, even for a duplicate. Keep every event in order. If the record is incomplete, leave the completeness box empty.</p>
+  <ol id="events"></ol>
+  <div class="pair" id="event-inputs">
+    <label>Action observed<select id="step"></select></label>
+    <label>Original record number<input id="record-id" inputmode="numeric" autocomplete="off"></label>
+    <label>Observed item or order number<input id="subject" inputmode="numeric" autocomplete="off"></label>
+    <label>Person or tool number<input id="actor" inputmode="numeric" autocomplete="off"></label>
+    <label><span id="target-label">Destination number</span><input id="target" inputmode="numeric" autocomplete="off"></label>
+    <label id="numeric-value"><span id="value-label">Observed value</span><input id="value" inputmode="numeric" autocomplete="off"></label>
+    <label id="boolean-value" hidden>Visible result<select id="pass"><option value="">Choose</option><option value="yes">Confirmed</option><option value="no">Absent</option></select></label>
+    <label>Recorded result<select id="result"><option value="">Choose</option><option value="done">Done</option><option value="failed">Failed or refused</option></select></label>
+    <label>Action time in UTC, YYYY-MM-DD HH:MM:SS<input id="at" placeholder="YYYY-MM-DD HH:MM:SS" autocomplete="off"></label>
+  </div>
+  <div class="row"><button id="now">Use the current time</button><button id="append" class="primary">Add observed action</button><button id="undo" disabled>Undo last unsaved action</button></div>
+  <p role="alert" id="entry-error"></p>
+  <label class="attest"><span><input type="checkbox" id="complete"> This reading covers the entire sequence, including extra actions and failed attempts.</span></label>
+  <p>Recording a reading freezes its actions. Start another reading for the same job to include all earlier actions and any new ones. Use a new job number for a repair.</p>
+  <div class="row"><button id="finish" class="primary">Record reading</button><button id="cancel">Discard this reading</button></div>
+</section>
+<section class="panel">
+  <h2>3. Save the original readings</h2>
+  <p id="count-readings" aria-live="polite"></p>
+  <p>Each download includes every reading from this session. Keep earlier copies. A file made here is a manual account of the evidence. It cannot certify the source or who supplied it.</p>
+  <div class="row"><button id="save" disabled>Save readings</button><button id="reset-log">Clear the worksheet</button></div>
+</section>
+<p><a href="Start.html">Founder guide</a></p>

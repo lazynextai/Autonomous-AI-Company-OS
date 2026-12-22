@@ -222,6 +222,9 @@ def check(root, images=None):
                     errors.append((name, width, issues))
                 if images and name in {
                     "Start.html",
+                    "Decisions.html",
+                    "Monthly.html",
+                    "Observer.html",
                     "Owner-practice.html",
                     "Price.html",
                     "Retry.html",

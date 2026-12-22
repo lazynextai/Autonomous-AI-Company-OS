@@ -51,6 +51,8 @@ const files = new Set([
   "/ui.js",
   "/jobs.js",
   "/board.js",
+  "/decisions.js",
+  "/toolhash.js",
   "/brief.js",
   "/ready.js",
   "/style.css",
@@ -114,6 +116,19 @@ async function handle(req: Request, env: WorkspaceEnv) {
     if (read && path === "/api/home") await project(env, user, user.project!);
   }
   if (read && path === "/api/home") return response(await home(env, user));
+  const tool = /^\/api\/tools\/(decisions|monthly|observer)$/.exec(path);
+  if (read && tool) {
+    requireThat(user.role === "owner" && env.WORKSPACE_MODE === "prepare", "Owner preparation only.", 403);
+    // Static blank editions only. No data, cookies or credentials go to the asset store.
+    const asset = await env.ASSETS.fetch(new Request(new URL("/" + tool[1] + ".txt", origin)));
+    requireThat(asset.status === 200 && asset.headers.get("content-type")?.startsWith("text/plain"),
+      "Tool unavailable.", 503);
+    return new Response(asset.body, { headers: {
+      ...protection,
+      "content-type": "application/octet-stream",
+      "content-disposition": 'attachment; filename="Lazynext-' + tool[1] + '.html"',
+    } });
+  }
   if (!read && path === "/api/jobs") return response(await create(env, user, await body(req)), 201);
   const company = /^\/api\/spaces(?:\/(LN-[a-f0-9]{32}))?$/.exec(path);
   if (!read && company) {

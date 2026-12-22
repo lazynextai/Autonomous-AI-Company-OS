@@ -1,3 +1,4 @@
+import { suggestion } from "./decisions.js";
 import {
   h,
   brand,
@@ -262,6 +263,7 @@ export function board(state) {
     (j) => j.due && j.due < today() && !["accepted", "cancelled"].includes(j.stage),
   );
   return h`${heading(c.name, "Work overview", c.goal, !state.data.account.archived && button("new", "New request", "plus", "primary"))}
+    <div id="next-decision">${suggestion(state)}</div>
     <div class="metrics">${["requests", "work", "review", "handover"].map(
       (key) => h`<button type="button" data-do="group"
       data-value="${key}" aria-pressed="${state.filter === key}"><span>${icon(groups[key].icon)}${groups[key].title}</span>
@@ -282,5 +284,16 @@ export function board(state) {
       <p>${state.data.account.mode === "prepare" ? "Start with the practice example. You can plan the work and save drafts while access stays closed." : "Start with a brief or invite someone to fill it in. Agree the tasks, record the work and let a separate reviewer check the result before handover."}</p>
       <div class="actions">${button("new", "Start a job", "arrow", "primary")}${button("help", "How access works", "", "secondary")}</div>
     </section>`
-    }`;
+    }
+    ${!state.data.account.dedicated && state.data.account.role === "owner" && state.data.account.mode === "prepare" &&
+      h`<section class="panel stack" aria-label="Private owner tools">
+        <div><div class="eyebrow">Owner tools · Offline</div>
+        <h2>Check other results or plan monthly work</h2></div>
+        <p>Save a tool and open it on your computer. Practice with invented examples. These files contain no workspace records and send nothing.</p>
+        <div class="actions">
+          ${button("owner-tool","Download result checker","download","secondary","decisions")}
+          ${button("owner-tool","Download observer sheet","download","secondary","observer")}
+          ${button("owner-tool","Download monthly planner","download","secondary","monthly")}
+        </div>
+      </section>`}`;
 }
