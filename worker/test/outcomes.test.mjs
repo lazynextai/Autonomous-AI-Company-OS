@@ -279,6 +279,15 @@ test("local collection reads ordered independent files, refuses changes, preserv
   assert.equal(answer.status, 0);
   assert.equal(statSync(join(dir, "review.json")).mode & 0o077, 0);
   assert.equal(run(dir, "verify", p, readings, "review.json").status, 0);
+  const brief = run(dir, "handover", p, readings);
+  assert.equal(brief.status, 0);
+  assert.match(brief.stdout, /Ready for independent review/);
+  assert.match(brief.stdout, /No original copy/);
+  assert.doesNotMatch(brief.stdout, /JOB-|LIST-|ADDRESS-|READ-|AUDIT-/);
+  assert.equal(run(dir, "guard", p, readings, "review.json", "note.txt").status, 0);
+  assert.match(readFileSync(join(dir, "note.txt"), "utf8"), /match the selected report/);
+  assert.equal(statSync(join(dir, "note.txt")).mode & 0o077, 0);
+  assert.equal(run(dir, "handover", p, readings, "note.txt").status, 2);
   assert.equal(run(dir, "check", p, readings, "review.json").status, 2);
   const list = JSON.parse(readFileSync(join(dir, readings))).readings;
   mkdirSync(join(dir, "drop"));
@@ -297,6 +306,16 @@ test("local collection reads ordered independent files, refuses changes, preserv
   const changed = run(dir, "check", p, "drop");
   assert.equal(changed.status, 1);
   assert.equal(JSON.parse(changed.stdout).rows[0].code, "changed");
+  const guarded = run(dir, "guard", p, "drop", "review.json");
+  assert.equal(guarded.status, 1);
+  assert.match(guarded.stdout, /Hold the group/);
+  const shrunk = JSON.parse(readFileSync(join(dir, p)));
+  shrunk.plans.shift();
+  writeFileSync(join(dir, "smaller.json"), JSON.stringify(shrunk));
+  const rejected = run(dir, "guard", p, "drop", "smaller.json");
+  assert.equal(rejected.status, 2);
+  assert.equal(rejected.stdout, "");
+  assert.doesNotMatch(rejected.stderr, /smaller|Plan.json/);
   symlinkSync(join(dir, readings), join(dir, "link"));
   assert.equal(run(dir, "check", p, "link").status, 2);
   const collect = source(join(dir, "drop")),

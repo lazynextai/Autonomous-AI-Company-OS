@@ -4,6 +4,10 @@ A checkout can display a success message while the account shows two charges. A 
 
 [Try the twelve examples](https://lazynext.com/outcomes). Each example uses invented records. Choose a task, check a repair, then try a later duplicate. The original and the repair have different job and version references.
 
+For a group, [open the practice desk](https://lazynext.com/practice). Topic words select built-in examples. Check the topic list and invented dollar amounts before starting. A partial reading holds the result until completed. A later duplicate, altered record or expiry withdraws a practice review. The review button simulates a person making a choice. It provides no independent approval.
+
+**Save handover** gives you the example results, history and next steps. **Save to resume** creates a small `ln-practice/1` exercise file containing the topic code, invented settings and up to 240 choices. Opening it repeats the exercise locally. It keeps the original wording out of the file and accepts no precomputed verdicts. This file can be edited. Keep the original evidence separately. The `LAB-` topic code can start an owner draft in the [preparation workspace](../workspace/README.md).
+
 ## Using the private tools
 
 Open the [owner dashboard](https://dashboard.lazynext.com/workspace), choose **Open workspace** and go to **All jobs**. The preparation owner can download three self-contained files under **Owner tools**. Open each downloaded file in a browser. A local [founder kit](study-tools.md) also includes all three.
@@ -40,6 +44,14 @@ Each event has the agreed job context, item, action, actor, destination, value a
 
 An observed action cannot be inferred from a model's claim. The reference numbers depend on correct mapping and trustworthy independent sources. The tool has no visibility into omitted actions. It does not test every feature of a website, assess a full financial account, validate delivery to a real inbox or establish legal compliance.
 
+## Check the group before handover
+
+* Keep a separate copy of the plan before work begins. Select it under **Check against a separate original** to check membership, order, limits and expectations. The checker stops on a mismatch. Without this copy it can only assess the plans you supply.
+* For a later comparison, the optional original may instead be your earlier private report. This checks the plan and the original readings together. **Recheck a saved report** also lists plan numbers which lost or gained a match after readings were added. A changed or shortened record cannot count as an addition. If the earlier history length is uncertain, keep both copies and review them manually.
+* **Compare the records on this device** shows the expected and observed steps, including private references. Keep that screen private. **Only unresolved tasks** filters the list. **Save group handover** always includes all plans, even hidden ones. It leaves out the references and amounts. The group remains on hold if a conflict or an unknown result remains.
+* Keep the same job number for repeated observations. Two plans with the same kind of work, item number and version can describe the same action. Resolve that overlap before handover. A job number alone cannot distinguish two actions.
+* When planning multiple agent tasks, enter the shared limit in US cents. For example, two tasks costing $5 each exceed an $8 group limit by $2. Repeated readings count once per task. An incomplete or conflicting expense leaves the total uncertain. Changing the plan list clears the shared limit for review. The checker cannot block a charge.
+
 ## Watching for a later change
 
 On a browser offering a file picker for repeated reads, choose the plan, then **Choose readings and start watching**. Select only the observer's cumulative readings file. The checker reads it every 15 seconds while the page stays active. It stops if the page becomes hidden, the first permission expires, access fails or history changes. It keeps no background service. An ordinary one-time comparison is available when the file picker is absent.
@@ -54,6 +66,8 @@ Use Node 24 in a clean checkout. These commands create invented records, read lo
 node verification/outcomes/cli.mjs examples ./practice clean
 node verification/outcomes/cli.mjs check ./practice/Plan.json ./practice/Readings.json ./practice/Review.json
 node verification/outcomes/cli.mjs verify ./practice/Plan.json ./practice/Readings.json ./practice/Review.json
+node verification/outcomes/cli.mjs handover ./practice/Plan.json ./practice/Readings.json ./practice/Brief.txt
+node verification/outcomes/cli.mjs guard ./practice/Plan.json ./practice/Readings.json ./practice/Review.json ./practice/Checked.txt
 node verification/outcomes/cli.mjs follow ./practice/Plan.json ./practice/Readings.json 15
 ```
 
@@ -64,6 +78,9 @@ For automatic local collection, use a dedicated directory in place of `Readings.
 `check` returns 0 when all entries are ready for human review, 1 for unresolved work, 2 for invalid input or a file error. `verify` returns 0 only for the same summary and unchanged decision, 1 for a mismatch and 2 for a processing error. A saved report is separate from the stream of status lines.
 
 ### Exchange details
+
+- `handover` writes all rows as text. `guard` requires a trusted plan or earlier report before writing the text. Both return 0 when ready for review, 1 for unresolved results and 2 for an error. A mismatching original returns 2 and produces no handover. Output files must be new.
+- Use `ln-outcomes/2` for a set with a shared agent limit. It adds `agentBudget` in whole US cents from zero to 200,000,000,000 and requires at least one agent task. Version 1 supports individual limits only. Changing the budget requires a new agreement.
 
 - The plan file uses `ln-outcomes/1` with one to 200 numbered plans. The separate observations file uses `ln-observations/1` with up to 5,000 readings and up to 744 per plan. Each input is limited to 4 MiB. The directory uses the same total size limit. Use ordinary UTF-8 JSON, unique literal keys and nonnegative whole numbers.
 - Every file and internal entry has the same scope, either `example` or `private-test`. Examples cannot be mixed into a private batch. A scope label alone never proves authenticity.

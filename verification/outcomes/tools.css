@@ -115,3 +115,9 @@ label input[type="file"] {
     display: none;
   }
 }
+#differences li {
+  margin: .7rem 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}

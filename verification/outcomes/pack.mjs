@@ -1,4 +1,4 @@
-import { checkOutcome, validPlan, workflows } from "./check.mjs";
+import { checkOutcome, validPlan, workflows, exact, whole } from "./check.mjs";
 import { example, scenarios } from "./examples.mjs";
 
 function requireData(ok) {
@@ -14,21 +14,78 @@ export function makeExamples(mode, now) {
     log: { format: "ln-observations/1", scope: "example", readings: cases.flatMap((c) => c.readings) },
   };
 }
-export function inspect(plan, log, now) {
-  requireData(Number.isSafeInteger(now) && now > 0 && now <= 253402300799);
+// New plans may bind all agent tasks to one shared limit. The original
+// three-field exchange remains readable and cannot silently carry a limit.
+function checkSet(plan) {
   requireData(
-    plan &&
-      plan.format === "ln-outcomes/1" &&
-      Object.keys(plan).length === 3 &&
-      Array.isArray(plan.plans) &&
-      plan.plans.length &&
-      plan.plans.length <= 200 &&
-      ["example", "private-test"].includes(plan.scope),
+    (exact(plan, ["format", "scope", "plans"]) && plan.format === "ln-outcomes/1") ||
+      (exact(plan, ["format", "scope", "plans", "agentBudget"]) &&
+        plan.format === "ln-outcomes/2" &&
+        whole(plan.agentBudget, 0, 200000000000)),
   );
   requireData(
-    log &&
+    Array.isArray(plan.plans) &&
+      plan.plans.length &&
+      plan.plans.length <= 200 &&
+      ["example", "private-test"].includes(plan.scope) &&
+      plan.plans.every((p) => validPlan(p) && p.scope === plan.scope) &&
+      new Set(plan.plans.map((p) => p.id)).size === plan.plans.length &&
+      (plan.format === "ln-outcomes/1" || plan.plans.some((p) => p.kind === "agent")),
+  );
+}
+
+// Changing only job and receipt numbers cannot make duplicate work independent.
+function holdRelated(rows, plans, grouped, budget) {
+  const key = (p) => [p.kind, p.subject, p.build].join("/");
+  const counts = new Map();
+  for (const p of plans) counts.set(key(p), (counts.get(key(p)) || 0) + 1);
+  const agents = [];
+  let confirmed = 0;
+  for (const [i, p] of plans.entries()) {
+    const row = rows[i];
+    if (counts.get(key(p)) > 1 && row.status === "review") {
+      Object.assign(row, {
+        status: "stop",
+        code: "overlap",
+        title: "One task appears in more than one plan",
+        next: "Reconcile the item and version. Use distinct item numbers for distinct actions. Keep repeat readings with the original plan.",
+      });
+    }
+    if (p.kind !== "agent") continue;
+    agents.push(row);
+    // Only the final, fully checked, cumulative reading counts. A repeated
+    // observation of the same transaction cannot increase recorded spend.
+    if (row.status === "review") confirmed += grouped.get(p.id).at(-1).events.at(-1).value;
+  }
+  if (budget === undefined) return;
+  const excess = confirmed > budget;
+  if (!excess && agents.every((row) => row.status === "review")) return;
+  for (const row of agents) {
+    if (row.status !== "review") continue;
+    Object.assign(
+      row,
+      excess
+        ? {
+            status: "stop",
+            code: "budget",
+            title: "Shared spending limit exceeded",
+            next: "Stop further spending. Compare the combined costs with the agreed limit before any new work.",
+          }
+        : {
+            status: "unknown",
+            code: "unsettled",
+            title: "Shared spending is unresolved",
+            next: "Resolve the other agent records before relying on this check. No further spending is authorized.",
+          },
+    );
+  }
+}
+export function inspect(plan, log, now) {
+  requireData(Number.isSafeInteger(now) && now > 0 && now <= 253402300799);
+  checkSet(plan);
+  requireData(
+    exact(log, ["format", "scope", "readings"]) &&
       log.format === "ln-observations/1" &&
-      Object.keys(log).length === 3 &&
       Array.isArray(log.readings) &&
       log.readings.length <= 5000 &&
       log.scope === plan.scope,
@@ -36,7 +93,6 @@ export function inspect(plan, log, now) {
   const grouped = new Map(),
     ids = new Map();
   for (const p of plan.plans) {
-    requireData(validPlan(p) && p.scope === plan.scope && !grouped.has(p.id));
     grouped.set(p.id, []);
   }
   for (const r of log.readings) {
@@ -62,6 +118,7 @@ export function inspect(plan, log, now) {
       ...result,
     };
   });
+  holdRelated(rows, plan.plans, grouped, plan.agentBudget);
   const tally = { review: 0, unknown: 0, stop: 0, reopened: 0 };
   for (const r of rows) {
     tally[r.status]++;
@@ -102,13 +159,8 @@ export function nextDeadline(plan, report, now) {
   );
 }
 export function allowed(plan, now) {
-  requireData(
-    plan?.format === "ln-outcomes/1" &&
-      Array.isArray(plan.plans) &&
-      plan.plans.length > 0 &&
-      plan.plans.length <= 200 &&
-      plan.plans.every((p) => validPlan(p) && p.from <= now && now < p.until),
-  );
+  checkSet(plan);
+  requireData(Number.isSafeInteger(now) && plan.plans.every((p) => p.from <= now && now < p.until));
 }
 
 // Fingerprints bind a saved summary to the selected input pair and to the
@@ -136,4 +188,58 @@ export async function compareSummary(plan, log, saved, now) {
   if (JSON.stringify(atTime) !== JSON.stringify(saved)) return "different";
   const current = inspect(plan, log, now);
   return JSON.stringify(current.rows) === JSON.stringify(atTime.rows) ? "matches" : "changed";
+}
+
+// A handover can be rechecked against a longer cumulative log. Only compare
+// progress after reproducing the saved receipt for that exact earlier prefix.
+// If the first failure stopped an old check early, its true length can be
+// ambiguous. Decline to infer progress in that case.
+export async function compareProgress(plan, log, saved, now) {
+  const state = await compareSummary(plan, log, saved, now);
+  if (state !== "different" || !Array.isArray(saved.rows) || saved.rows.length !== plan.plans.length)
+    return { state };
+  let prefix = 0;
+  for (const row of saved.rows) {
+    if (!whole(row?.observations, 0, 744)) return { state };
+    prefix += row.observations;
+  }
+  if (prefix >= log.readings.length) return { state };
+  const before = { ...log, readings: log.readings.slice(0, prefix) };
+  const prior = await snapshot(plan, before, saved.checkedAt);
+  if (JSON.stringify(prior) !== JSON.stringify(saved)) return { state };
+  const older = new Map(prior.rows.map((r) => [r.position, r]));
+  const change = { state: "extended", added: log.readings.length - prefix, lost: [], gained: [] };
+  for (const row of inspect(plan, log, now).rows) {
+    const earlier = older.get(row.position);
+    if (earlier.status === "review" && row.status !== "review") change.lost.push(row.position);
+    if (earlier.status !== "review" && row.status === "review") change.gained.push(row.position);
+  }
+  return change;
+}
+
+// A copy held by the reviewer before the work began can reveal a missing
+// task, a new budget or a rewritten step even if both current files agree.
+// Object key order is unimportant. Task order and every expected value matter.
+export function requireOriginalPlan(plan, original) {
+  checkSet(plan);
+  checkSet(original);
+  const ordered = (_, value) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((k) => [k, value[k]]),
+        )
+      : value;
+  requireData(JSON.stringify(plan, ordered) === JSON.stringify(original, ordered));
+}
+
+export async function checkBaseline(plan, log, saved, now) {
+  if (saved?.format === "ln-outcome-review/1") {
+    const { state } = await compareProgress(plan, log, saved, now);
+    requireData(["matches", "extended", "changed"].includes(state));
+    return "history";
+  }
+  requireOriginalPlan(plan, saved);
+  return "plan";
 }

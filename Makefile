@@ -93,7 +93,7 @@ workspace-test:
 .PHONY: outcome-test
 outcome-test:
 	PYTHONPATH=. $(PY) -m verification.outcome_tools --check
-	node --test worker/test/outcomes.test.mjs worker/test/workspace-advice.test.mjs
+	node --test worker/test/outcomes.test.mjs worker/test/outcome-groups.test.mjs worker/test/workspace-advice.test.mjs
 	PYTHONPATH=. $(PY) scripts/check_outcome_tools.py
 
 site-test: outcome-test

@@ -22,6 +22,10 @@ Use `make order-check` with Node 24 to check the sample mapping on all 15,840 se
 
 ## One decision at a time
 
+[Practice a whole handover](https://lazynext.com/practice). Describe an invented problem or pick several topics. Compare the expected result with what happened. Try a repair and record a practice review, then change a record. The exercise withdraws that review. Save the summary to read or the exercise file to resume. Only a short list of topics can be carried into a new internal request.
+
+In the [offline result checker](docs/delivery/outcomes.md), compare the agreed scope with a trusted original and check shared spending limits. A single unresolved task holds the whole group. Practice decisions grant no authority.
+
 [Try twelve business examples](https://lazynext.com/outcomes) using invented records. Check a repair, then see what a late duplicate changes. The [owner workspace](https://dashboard.lazynext.com/workspace) recommends a next step from current job information. Every approval stays with a person.
 
 The [offline tools](docs/delivery/outcomes.md) let an owner prepare plans, a separate observer record actions, and a reviewer compare both files. They also support watching an authorized local file, reviewing a batch of results and comparing operating costs and repeat work. The examples do not establish customer use or authorize live checks.

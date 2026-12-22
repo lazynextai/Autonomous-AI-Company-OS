@@ -1,6 +1,8 @@
 const el = (id) => document.getElementById(id);
 let data = null,
   assessment = null,
+  shownRows = [],
+  unresolved = false,
   index = 0,
   generation = 0,
   timer;
@@ -20,18 +22,33 @@ function clearAll(inputs) {
   endWatch();
   clearTimeout(timer);
   data = assessment = null;
+  unresolved = false;
+  shownRows = [];
   el("sample-files").hidden = el("result").hidden = true;
   resetReceipt();
   el("jump").replaceChildren();
-  for (const id of ["summary", "counts", "topic", "reason", "steps", "problem"]) el(id).textContent = "";
-  if (inputs) el("plan").value = el("log").value = "";
+  for (const id of [
+    "summary",
+    "counts",
+    "topic",
+    "reason",
+    "steps",
+    "problem",
+    "spend",
+    "differences",
+    "overall",
+    "group-advice",
+    "basis",
+  ])
+    el(id).textContent = "";
+  if (inputs) el("plan").value = el("log").value = el("baseline").value = "";
   el("compare").disabled = !el("plan").files.length || !el("log").files.length;
   el("watch").disabled = !el("plan").files.length;
 }
 function rowAt(i) {
   index = i;
   el("jump").selectedIndex = i;
-  const row = assessment.rows[i],
+  const row = shownRows[i],
     def = workflows[row.kind];
   el("topic").textContent = row.task + " · " + row.title;
   el("summary").textContent =
@@ -39,18 +56,39 @@ function rowAt(i) {
     (row.checkpoint ? "Check “" + row.checkpoint + "”. " : "") +
     def.question;
   el("reason").textContent = row.next;
+  el("proof").open = false;
+  el("differences").replaceChildren(
+    ...detailsFor(data.plan, data.log, row).map((text) => {
+      const li = document.createElement("li");
+      li.textContent = text;
+      return li;
+    }),
+  );
   el("steps").textContent =
     def.steps.map((s) => s[1]).join(" → ") +
     ". Readings examined · " +
     row.observations +
     (row.expires ? ". Recheck before " + new Date(row.expires * 1000).toLocaleString() : "");
 }
+function updateList() {
+  const { rows, tally } = assessment;
+  const hasHolds = tally.stop + tally.unknown > 0;
+  if (!hasHolds) unresolved = false;
+  el("show-blockers").hidden = !hasHolds || !tally.review;
+  el("show-blockers").textContent = unresolved ? "Show all tasks" : "Only unresolved tasks";
+  shownRows = rows.filter((r) => !unresolved || r.status !== "review");
+  el("jump").replaceChildren(
+    ...shownRows.map((r) => new Option("Plan " + r.position + " · " + r.task, r.position)),
+  );
+  el("next-item").hidden = shownRows.length < 2;
+  rowAt(0);
+}
 function renderReport() {
   resetReceipt();
   clearTimeout(timer);
   const now = clock();
   assessment = inspect(data.plan, data.log, now);
-  const { tally, scope, rows } = assessment;
+  const { tally, scope } = assessment;
   el("counts").textContent =
     (scope === "example" ? "Invented examples" : "Private tests") +
     " · " +
@@ -62,19 +100,16 @@ function renderReport() {
     " ready for human review · " +
     tally.reopened +
     " reopened";
-  el("jump").replaceChildren(
-    ...rows.map((r) => new Option("Plan " + r.position + " · " + r.task, r.position)),
-  );
-  el("next-item").hidden = rows.length < 2;
+  [el("overall").textContent, el("group-advice").textContent] = groupAdvice(assessment);
+  el("basis").textContent = baselineNote(data.basis);
+  el("spend").textContent = spendNote(data.plan, data.log, assessment);
+  el("spend").hidden = !el("spend").textContent;
   el("sample-files").hidden = scope !== "example";
   el("result").hidden = false;
-  rowAt(0);
+  updateList();
   const deadline = nextDeadline(data.plan, assessment, now);
   if (Number.isFinite(deadline))
-    timer = setTimeout(
-      renderReport,
-      Math.min(2147483647, Math.max(1, deadline * 1000 - Date.now() + 10)),
-    );
+    timer = setTimeout(renderReport, Math.min(2147483647, Math.max(1, deadline * 1000 - Date.now() + 10)));
 }
 function current() {
   if (!assessment || !data) return false;
@@ -100,18 +135,34 @@ el("example-log").onclick = () => {
 };
 el("next-item").onclick = () => {
   if (current()) {
-    rowAt((index + 1) % assessment.rows.length);
+    rowAt((index + 1) % shownRows.length);
     el("topic").focus();
   }
 };
 el("jump").onchange = () => {
   if (current()) rowAt(el("jump").selectedIndex);
 };
+el("show-blockers").onclick = () => {
+  if (!current()) return;
+  unresolved = !unresolved;
+  updateList();
+  el("topic").focus();
+};
+el("export-brief").onclick = () => {
+  if (current())
+    saveFile("Group-handover.txt", handoverText(assessment, data.basis), "text/plain;charset=utf-8");
+};
 el("clear").onclick = () => clearAll(true);
-for (const id of ["plan", "log"]) el(id).onchange = () => clearAll(false);
+for (const id of ["plan", "log", "baseline"]) el(id).onchange = () => clearAll(false);
+const mismatch =
+  "Hold. The original copy could not be matched. Check for a missing task, a changed limit or a different history. Keep the original files.";
+async function basisFor(plan, log, original) {
+  return original ? checkBaseline(plan, log, await readInput(original), clock()) : null;
+}
 el("compare").onclick = async () => {
   clearAll(false);
   const turn = generation;
+  const original = el("baseline").files[0];
   el("compare").disabled = true;
   try {
     const [plan, log] = await Promise.all(
@@ -120,13 +171,16 @@ el("compare").onclick = async () => {
       }),
     );
     if (turn !== generation) return;
-    data = { plan, log };
+    const basis = await basisFor(plan, log, original);
+    if (turn !== generation) return;
+    data = { plan, log, basis };
     renderReport();
   } catch {
     if (turn !== generation) return;
     clearAll(false);
-    el("problem").textContent =
-      "Hold. Check both file formats, the time window, unique record numbers and file sizes.";
+    el("problem").textContent = original
+      ? mismatch
+      : "Hold. Check both file formats, the time window, unique record numbers and file sizes.";
   } finally {
     if (turn === generation) el("compare").disabled = false;
   }
@@ -156,21 +210,32 @@ el("receipt").onchange = async () => {
     selected = data;
   let result;
   try {
-    result = await compareSummary(selected.plan, selected.log, await readInput(file), clock());
+    result = await compareProgress(selected.plan, selected.log, await readInput(file), clock());
   } catch {
-    result = "invalid";
+    result = { state: "invalid" };
   }
   if (token !== receiptVersion || !current()) return;
+  if (result.state === "extended") {
+    el("receipt-check").textContent =
+      "Earlier records match. Added readings · " +
+      result.added +
+      ". No longer ready · " +
+      (result.lost.join(", ") || "none") +
+      ". Newly ready for review · " +
+      (result.gained.join(", ") || "none") +
+      ". Use the current group result.";
+    return;
+  }
   el("receipt-check").textContent = {
     invalid: "This file is unreadable or has an invalid date.",
     different: "The summary or the inputs differ. Keep both copies and review the difference.",
     matches: "Matches these inputs now. Confirm the source before relying on it.",
     changed: "The report matched at the time. Its result has since changed or expired.",
-  }[result];
+  }[result.state];
 };
 el("export-note").onclick = () => {
   if (!current()) return;
-  const r = assessment.rows[index];
+  const r = shownRows[index];
   saveFile(
     "Next-step.txt",
     [
@@ -214,7 +279,7 @@ async function readInput(file) {
   if (!file || file.size > sizeLimit) throw Error();
   return parseFile(await file.text());
 }
-async function watch(handle, plan, turn, prior) {
+async function watch(handle, plan, turn, prior, original) {
   if (turn !== generation) return;
   try {
     allowed(plan, clock());
@@ -227,7 +292,11 @@ async function watch(handle, plan, turn, prior) {
     allowed(plan, now);
     requireExtension(prior, log);
     if (!data || prior.length !== log.readings.length) {
-      data = { plan, log };
+      // The plan is fixed and requireExtension already checked the prior prefix.
+      const basis = data ? data.basis : await basisFor(plan, log, original);
+      if (turn !== generation) return;
+      allowed(plan, clock());
+      data = { plan, log, basis };
       renderReport();
     } else current();
     el("watch-note").textContent =
@@ -237,13 +306,15 @@ async function watch(handle, plan, turn, prior) {
       new Date().toLocaleTimeString();
     const end = Math.min(...plan.plans.map((p) => p.until)) * 1000;
     nextRead = setTimeout(
-      () => watch(handle, plan, turn, log.readings),
+      () => watch(handle, plan, turn, log.readings, original),
       Math.max(1, Math.min(15000, end - Date.now() + 10)),
     );
   } catch {
     if (turn === generation)
       halt(
-        "Monitoring stopped. Check permission times, file access and the entire history. Do not rely on the earlier result.",
+        original && !data
+          ? mismatch
+          : "Monitoring stopped. Check permission times, file access and the entire history. Do not rely on the earlier result.",
       );
   }
 }
@@ -268,7 +339,7 @@ el("watch").onclick = async () => {
     monitoring = true;
     el("watch-state").hidden = false;
     el("log").disabled = true;
-    await watch(handle, plan, turn, []);
+    await watch(handle, plan, turn, [], el("baseline").files[0]);
   } catch {
     if (turn === generation)
       halt("No file is being watched. Choose the agreed plan and its authorized readings to start.");

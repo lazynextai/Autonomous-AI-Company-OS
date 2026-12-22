@@ -17,7 +17,7 @@ ORIGIN = "https://lazynext.com"
 CSP = next(line.split(": ",1)[1] for line in (PUBLIC / "_headers").read_text().splitlines()
            if "Content-Security-Policy:" in line)
 ARTICLE = "blog/three-times-our-own-metrics-lied-to-us/"
-PAGES = ("", "outcomes", "retry", "replay", "handover", "sample", "pilot", "pricing", "docs", "benchmark", "legal", "privacy", "terms", "accessibility", ARTICLE)
+PAGES = ("", "practice", "outcomes", "retry", "replay", "handover", "sample", "pilot", "pricing", "docs", "benchmark", "legal", "privacy", "terms", "accessibility", ARTICLE)
 
 
 def partial_outage(targets: list[str]):
@@ -164,7 +164,7 @@ def check(images: Path | None = None):
                 )
                 if small:
                     failures.append((width, path, "small targets", small))
-                if images and width in [390,1440] and path in ["","outcomes","retry","sample","replay","handover","pilot","benchmark"]:
+                if images and width in [390,1440] and path in ["","practice","outcomes","retry","sample","replay","handover","pilot","benchmark"]:
                     page.screenshot(path=images / f"{path or 'home'}-{width}.png", full_page=True)
                     if path == "":
                         page.screenshot(path=images / f"headline-{width}.png")
@@ -200,6 +200,27 @@ def check(images: Path | None = None):
                         assert "different test list" in detail.inner_text()
                         if images and width in [390,1440]:
                             page.locator(".routing").screenshot(path=images / f"receipt-{width}.png")
+                elif path == "practice":
+                    # Allow the site icon to finish before checking the local exercise.
+                    page.wait_for_load_state("networkidle")
+                    count = len(network)
+                    page.locator("#goal").fill("A budget check for a pretend agent and a newsletter")
+                    page.locator("#spent").fill("1.55")
+                    page.locator("#limit").fill("1.25")
+                    page.locator("#goal").press("End")
+                    page.locator("#goal").press("Space")
+                    assert page.locator("#checks li").count() == 2
+                    assert "$1.55 spent of $1.25" in page.locator("#picks").inner_text()
+                    page.locator("#quick-run").click()
+                    assert "$0.30" in page.locator("#reason").inner_text()
+                    for step in ["incomplete", "complete", "review", "changed"]:
+                        page.locator(f'[data-action="{step}"]').click()
+                    assert "Reopened" in page.locator("#flag").inner_text()
+                    page.locator("#open-note").click()
+                    assert page.locator("#topic-code").inner_text() == "LAB-AI-SU"
+                    note = page.locator("#note-body").inner_text()
+                    assert "Review withdrawn" in note and "pretend agent" not in note
+                    assert len(network) == count, network[count:count+4]
                 elif path == "outcomes":
                     desk = page.locator("#outcome-desk")
                     assert desk.is_visible()

@@ -8,7 +8,13 @@ The hosted practice installation uses `WORKSPACE_MODE=prepare`. Choose **Open wo
 
 ### Find the next decision
 
+To try several subjects together, start in the [practice desk](https://lazynext.com/practice). Choose **View handover** and look for the code beginning with `LAB-`. In the preparation workspace choose **New request**, enter the code and choose **Draft from topics**. Inspect the text before choosing **Save request**. The code carries only the topics. It contains no account, evidence, costs or approvals and cannot open a workspace. A signup on its own keeps the signup rehearsal. Mixed topics use a document with editable owner tasks.
+
 Open **All jobs**. The first card gives one reason and one action. **Show another** changes the selection for this visit. The order uses issues seen on the current saved version, deadlines in UTC, checks that need a fresh look, then open tasks. The board has no background access to other companies or to test lists. Opening a job retrieves its current details. Use **Refresh** to see new work.
+
+**Set aside for 15 min** pauses a routine suggestion in this tab. The job stays in the list. Choose **Bring back now** to restore the suggestions for this company. Due work, known evidence problems and decisions awaiting review or handover stay visible. A new revision, evidence expiry or a new due day can bring the job back earlier. This feature does not schedule a notification.
+
+After applying a suggested plan or draft, **Undo suggestion** restores the previous tasks and assignments or previous draft text. It asks first if you edited the replacement. The undo lasts until you save, use another suggestion or leave. Changing any plan detail clears the approval box. Check the new plan before agreeing again.
 
 **Show me where** takes you to the relevant evidence, plan, task, draft or handover. A separate reviewer can send the work back. Only the intended customer can accept an available handover. During preparation, outside decisions stay closed. If evidence expires on an open page, save your edits and refresh. The server checks again on protected actions.
 

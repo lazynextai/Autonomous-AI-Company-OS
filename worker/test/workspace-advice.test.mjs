@@ -6,6 +6,9 @@ import {
   jobAdvice,
   observe,
   participantAdvice,
+  ownerQueue,
+  bringBack,
+  setAside,
   priorities,
   suggestion,
 } from "../../workspace/public/decisions.js";
@@ -26,9 +29,53 @@ const sample = {
 };
 const state = (jobs) => ({
   space: "A",
+  page: "board",
+  deferred: new Map(),
   data: { account: { role: "owner" }, jobs },
   filter: "all",
   observations: new Map(),
+});
+test("routine suggestions can wait in this tab but urgent decisions cannot", () => {
+  const now = Date.parse("2027-04-20T16:00:00Z");
+  const job = { ...sample };
+  const s = state([
+    job,
+    { ...sample, id: "deadline", due: "2027-04-20" },
+    { ...sample, id: "review", stage: "review" },
+    { ...sample, id: "accepted", stage: "accepted" },
+    { ...sample, id: "other", space: "B" },
+    { ...sample, id: "blocked" },
+  ]);
+  observe(s, { ...sample, id: "blocked", blocked: true });
+  const original = structuredClone(s.data);
+  for (const id of ["other", "blocked", "deadline", "review", "accepted", "unknown"])
+    assert.equal(setAside(s, id, now), false);
+  s.data.account.role = "maker";
+  assert.equal(setAside(s, "j1", now), false);
+  s.data.account.role = "owner";
+  assert.equal(setAside(s, "j1", now), true);
+  const later = now + 15 * 60 * 1000;
+  assert.equal(ownerQueue(s, now).next, later);
+  assert.equal(ownerQueue(s, later - 1).laterItems.length, 1);
+  assert.equal(ownerQueue(s, later).laterItems.length, 0);
+  assert.deepEqual(s.data, original);
+  observe(s, { ...job, proof: { expires: now + 100 } });
+  assert.equal(ownerQueue(s, now).next, now + 100);
+  assert.equal(ownerQueue(s, now + 100).laterItems.length, 0);
+  job.revision++;
+  job.due = "";
+  assert.equal(ownerQueue(s, now).laterItems.length, 0);
+  assert.equal(setAside(s, "j1", Date.now()), true);
+  bringBack(s);
+  assert.equal(ownerQueue(s).laterItems.length, 0);
+});
+test("midnight restores an item that became due before its break ended", () => {
+  const now = Date.parse("2027-04-21T23:59:50Z");
+  const s = state([{ ...sample }]);
+  assert.equal(setAside(s, "j1", now), true);
+  assert.equal(ownerQueue(s, now).next, now + 10000);
+  assert.equal(ownerQueue(s, now + 10000).list[0].priority, 2);
+  assert.equal(setAside(s, "j1", now + 10000), false);
 });
 test("next choice prioritizes the current company, revision, evidence, deadlines and review stages", () => {
   const job = { ...sample, stage: "approved" };

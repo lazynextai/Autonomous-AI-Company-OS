@@ -23,6 +23,7 @@ import {
   prose,
 } from "./ui.js";
 import { requestFields } from "./board.js";
+import { practiceTasks } from "./goals.js";
 
 const roleList = { owner: roles.owner, maker: roles.maker };
 const specials = (j) => Object.fromEntries(j.roles.map((r) => [r.id, r.title]));
@@ -126,7 +127,9 @@ const planning = (j, ai) => h`<section class="panel stack">
     <label>Due date in UTC<input type="date" name="due" min="${today()}" required></label>
     ${moneyTime(j.suggested.maxMinutes, j.suggested.maxCents)}
     ${assist(ai, "plan")}
-    <div class="stack" id="items">${j.suggested.items.map((item) => planItem(j, item))}</div>
+    <div data-undo hidden></div>
+    <div class="stack" id="items">${((j.closed && !j.archived && j.audience === "practice" && j.brief?.kind === "document" &&
+      practiceTasks(j.brief.request)) || j.suggested.items).map((item) => planItem(j, item))}</div>
     <div class="actions">${button("add-task", "Add task", "plus", "secondary")}</div>
     ${confirm("I approve this scope and the limits. No outside action is authorized.")}
     ${submit("Approve plan and start", "primary", "arrow")}
@@ -247,6 +250,7 @@ function editor(j, owner, ai) {
     <p>Only a reviewed version can reach the customer. The three fields below will be included in it.</p>
     ${owner && assist(ai, "draft")}
     <form class="stack" data-form="draft">
+      <div data-undo hidden></div>
       ${area("text", "Work to deliver", w.text, 4800, 1, 8, "Use at least 24 characters before review.")}
       ${area("sources", "Supporting evidence", w.sources, 800, 0, 3, "Give a reference or observation someone can check.")}
       ${area("limits", "Limits and open questions", w.limits, 600, 0, 2, "Say what still needs to be confirmed.")}

@@ -10,8 +10,10 @@ import {
   nextDeadline,
   snapshot,
   compareSummary,
+  checkBaseline,
 } from "./pack.mjs";
 import { variations } from "./examples.mjs";
+import { handoverText } from "./summary.mjs";
 const clock = () => Math.floor(Date.now() / 1000);
 function output(path, data) {
   writeFileSync(path, JSON.stringify(data, null, 2) + "\n", { flag: "wx", mode: 0o600 });
@@ -30,20 +32,29 @@ try {
     output(join(first, "Plan.json"), plan);
     output(join(first, "Readings.json"), log);
     console.log("Invented plan and observations saved. No action was run.");
-  } else if (command === "check" && first && second && !extra.length) {
+  } else if (
+    first &&
+    second &&
+    ((["check", "handover"].includes(command) && !extra.length) ||
+      (command === "guard" && third && extra.length <= 1))
+  ) {
     const plan = read(first);
     const log = source(second)(plan, clock);
+    const basis = command === "guard" ? await checkBaseline(plan, log, read(third), clock()) : null;
     const result = await snapshot(plan, log, clock());
-    if (third) output(third, result);
+    if (command !== "check") {
+      const file = command === "guard" ? extra[0] : third;
+      const text = handoverText(result, basis) + "\n";
+      if (file) writeFileSync(file, text, { flag: "wx", mode: 0o600 });
+      else process.stdout.write(text);
+    } else if (third) output(third, result);
     else process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     if (result.tally.unknown + result.tally.stop) process.exitCode = 1;
   } else if (command === "verify" && first && second && third && !extra.length) {
     const plan = read(first);
     const state = await compareSummary(plan, source(second)(plan, clock), read(third), clock());
     console.log(
-      "Saved summary · " +
-        state +
-        ". This comparison cannot establish source identity or grant approval.",
+      "Saved summary · " + state + ". This comparison cannot establish source identity or grant approval.",
     );
     if (state !== "matches") process.exitCode = 1;
   } else if (command === "follow" && first && second && !extra.length) {
@@ -91,7 +102,7 @@ try {
     refresh();
   } else {
     process.stderr.write(
-      "Use examples FOLDER [MODE], check PLAN SOURCE [OUTPUT], verify PLAN SOURCE REPORT or follow PLAN SOURCE [SECONDS].\n",
+      "Use examples FOLDER [MODE], check PLAN SOURCE [OUTPUT], handover PLAN SOURCE [OUTPUT], guard PLAN SOURCE ORIGINAL [OUTPUT], verify PLAN SOURCE REPORT or follow PLAN SOURCE [SECONDS].\n",
     );
     process.exitCode = 2;
   }

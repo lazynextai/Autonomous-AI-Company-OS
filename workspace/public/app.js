@@ -15,20 +15,22 @@ import {
 } from "./ui.js";
 import { login, board, setup, shell, rows, intake, settings } from "./board.js";
 import { preparation, worksheet } from "./ready.js";
-import { decisionCard, discrepancy, focusTargets, observe, suggestion } from "./decisions.js";
+import { decisionCard, discrepancy, focusTargets, observe, suggestion, ownerQueue, setAside, bringBack } from "./decisions.js";
 import { job, planItem } from "./jobs.js";
 import { tools } from "./toolhash.js";
+import { practiceRequest } from "./goals.js";
 
 const app = document.querySelector("#app");
 const modal = document.querySelector("#modal");
 const notice = document.querySelector("#status");
 const error = document.querySelector("#error");
-const state = { observations: new Map(), focusJob: "", data: null, space: "", page: "board", filter: "all", tab: "job", job: null };
+const state = { observations: new Map(), deferred: new Map(), focusJob: "", data: null, space: "", page: "board", filter: "all", tab: "job", job: null };
 let mode = "prepare";
 let busy = false,
   dirty = false,
   expiry,
   evidenceTimer,
+  queueTimer,
   flashTimer;
 const by = (selector) => document.querySelector(selector);
 const list = (selector) => Array.from(document.querySelectorAll(selector));
@@ -96,7 +98,9 @@ function warn(message) {
 }
 function reset() {
   clearTimeout(evidenceTimer);
+  clearTimeout(queueTimer);
   state.observations.clear();
+  state.deferred.clear();
   state.focusJob = "";
   clearTimeout(expiry);
   clearPop();
@@ -145,7 +149,28 @@ function guardEvidence() {
     check.prepend(warning);
   }
 }
-document.addEventListener("visibilitychange",()=>{ if (!document.hidden) guardEvidence(); });
+function updateQueue(refresh = false, focus = false) {
+  clearTimeout(queueTimer);
+  const card = by("#next-decision");
+  if (!card || role() !== "owner" || state.page !== "board" || state.filter !== "all") return;
+  const now = Date.now();
+  for (const [id, end] of state.deferred) if (end <= now) state.deferred.delete(id);
+  const { next } = ownerQueue(state, now);
+  if (refresh) {
+    const keepFocus = card.contains(document.activeElement);
+    render(card, suggestion(state) || h``);
+    if (keepFocus || focus) by("#next-job")?.focus({ preventScroll: !focus });
+  }
+  queueTimer = setTimeout(() => {
+    state.focusJob = "";
+    updateQueue(true);
+  }, Math.max(1, next - now + 20));
+}
+document.addEventListener("visibilitychange",()=>{ if (!document.hidden) {
+  guardEvidence();
+  state.focusJob = "";
+  updateQueue(true);
+}});
 window.addEventListener("beforeprint",guardEvidence);
 function draw() {
   clearPop();
@@ -161,6 +186,7 @@ function draw() {
     job: () => job(state),
   };
   render(app, shell(state, views[state.page]()));
+  updateQueue();
   guardEvidence();
   const head = by("h1");
   document.title = "Private workspace · Lazynext";
@@ -303,6 +329,27 @@ function ask(title, message, action, buttonText, value = "", danger = false) {
 }
 function discard() {
   return !dirty || window.confirm("Leave this page and discard your unsaved edits?");
+}
+// A suggestion can only be undone in the editor that received it. Replacing
+// the editor (job change, save, sign out) also drops its in-memory history.
+const previousEdit = new WeakMap();
+const planRows = (form) => Array.from(form.querySelectorAll(".task-item"), (row) =>
+  Object.fromEntries(["label", "role", "specialty"].map((name) => [name, row.querySelector(`[name="${name}"]`).value])),
+);
+const currentEdit = (form) => form.dataset.form === "plan" ? planRows(form) : form.elements.text.value;
+function edited(form) {
+  dirty = true;
+  form.dataset.changed = "yes";
+  if (form.dataset.form === "plan") form.elements.confirmed.checked = false;
+}
+function rememberEdit(form, before) {
+  edited(form);
+  previousEdit.set(form, { before, applied: currentEdit(form) });
+  form.querySelector("[data-undo]").hidden = false;
+  render(form.querySelector("[data-undo]"), h`<div class="actions">
+    ${button("undo-suggestion", "Undo suggestion", "back", "secondary")}
+    <small>Available until you save, leave or use another suggestion.</small></div>`);
+  tell("Suggestion added. Review it before saving. You can undo this change.");
 }
 function codeDialog(pass, seat) {
   pop(
@@ -585,8 +632,15 @@ async function click(action, value, el) {
   switch (action) {
     case "another-job":
       state.focusJob = value;
-      render(by("#next-decision"), suggestion(state));
-      by("#next-job")?.focus();
+      updateQueue(true, true);
+      break;
+    case "later-job":
+    case "restore-jobs":
+      if (action === "restore-jobs") bringBack(state);
+      else if (!setAside(state, value)) tell("This check needs attention now.");
+      else tell("Set aside in this tab for 15 minutes. The job is still listed.");
+      state.focusJob = "";
+      updateQueue(true, true);
       break;
     case "owner-tool":
       await downloadTool(value);
@@ -655,11 +709,11 @@ async function click(action, value, el) {
     case "clear-sheet":
       worksheet(action);
       break;
+    case "practice-request":
     case "sample-request": {
-      if (mode !== "prepare" || state.page !== "new") break;
+      if (mode !== "prepare" || state.page !== "new" || role() !== "owner" || state.data.account.dedicated) break;
       const form = by('[data-form="new"]');
-      if (!discard()) return;
-      const sample = {
+      const sample = action === "practice-request" ? practiceRequest(by("#practice-reference").value.trim().toUpperCase()) : {
         title: "Practice · Check a newsletter repair",
         kind: "signup",
         request:
@@ -667,6 +721,11 @@ async function click(action, value, el) {
         success:
           "The keyboard reaches the button. Each test shows a new confirmation and produces exactly one matching record in the practice list.",
       };
+      if (!sample) {
+        by("#practice-reference").focus();
+        throw new ServiceError("Use the LAB code from the practice desk. Include each topic once.");
+      }
+      if (!discard()) return;
       for (const [name, val] of Object.entries(sample)) form.elements.namedItem(name).value = val;
       form.elements.namedItem("title").focus();
       form.dataset.changed = "yes";
@@ -782,14 +841,14 @@ async function click(action, value, el) {
       render(temp, planItem(j));
       node.append(temp.firstElementChild);
       node.lastElementChild.querySelector("input").focus();
-      dirty = true;
+      edited(node.closest("form"));
       break;
     }
     case "remove-task":
       if (by("#items").children.length < 2) throw new ServiceError("Keep at least one task.");
       el.closest("fieldset").remove();
       by('[data-do="add-task"]').focus();
-      dirty = true;
+      edited(by("#items").closest("form"));
       break;
     case "assign":
       await change("assign", {
@@ -807,23 +866,49 @@ async function click(action, value, el) {
         .filter(Boolean);
       if (!labels.length || labels.length > 10 || labels.some((v) => v.length < 4 || v.length > 230))
         throw new ServiceError("Use 1 to 10 lines, each between 4 and 230 characters.");
+      const form = by("#items").closest("form");
+      const before = currentEdit(form);
       render(by("#items"), h`${labels.map((label) => planItem(j, { label }))}`);
-      dirty = true;
+      rememberEdit(form, before);
       clearPop();
       by('[name="label"]').focus();
       break;
     }
     case "use-draft": {
       const field = by('[name="text"]');
+      const replacement = by('[name="answer"]').value;
+      if (!replacement.trim() || replacement.length > field.maxLength)
+        throw new ServiceError("Check the suggested text before applying it.");
       if (
         field.value &&
         !window.confirm("Replace the text in the editor? The saved draft will be kept until you save.")
       )
         return;
-      field.value = by('[name="answer"]').value;
-      dirty = true;
+      const before = field.value;
+      field.value = replacement;
+      rememberEdit(field.form, before);
       clearPop();
       field.focus();
+      break;
+    }
+    case "undo-suggestion": {
+      const form = el.closest("form");
+      const saved = previousEdit.get(form);
+      if (!saved) return;
+      if (JSON.stringify(currentEdit(form)) !== JSON.stringify(saved.applied) &&
+        !window.confirm("You edited this suggestion. Discard those edits and restore the previous version?")) return;
+      if (form.dataset.form === "plan") {
+        render(by("#items"), h`${saved.before.map((row) => planItem(j, row))}`);
+        by('[name="label"]').focus();
+      } else {
+        form.elements.text.value = saved.before;
+        form.elements.text.focus();
+      }
+      edited(form);
+      form.querySelector("[data-undo]").replaceChildren();
+      form.querySelector("[data-undo]").hidden = true;
+      previousEdit.delete(form);
+      tell("Previous work restored. Check your edits before saving.");
       break;
     }
     case "share":
@@ -926,11 +1011,7 @@ async function save(form) {
       await change(type, data);
       break;
     case "plan": {
-      const items = list(".task-item").map((row) =>
-        Object.fromEntries(
-          ["label", "role", "specialty"].map((k) => [k, row.querySelector('[name="' + k + '"]').value]),
-        ),
-      );
+      const items = planRows(form);
       await change("plan", {
         scope: data.scope,
         due: data.due,
@@ -983,8 +1064,11 @@ document.addEventListener("input", (e) => {
   if (e.target.matches("#brief-ref,[data-gate]")) worksheet("input");
   else if (e.target.id === "search") render(by("#rows"), rows(state, e.target.value));
   else if (form && form.closest("#main") && !["submit", "join"].includes(form.dataset.form)) {
-    dirty = true;
-    form.dataset.changed = "yes";
+    if (e.target.name !== "confirmed") edited(form);
+    else {
+      dirty = true;
+      form.dataset.changed = "yes";
+    }
   }
 });
 document.addEventListener("change", (e) => {

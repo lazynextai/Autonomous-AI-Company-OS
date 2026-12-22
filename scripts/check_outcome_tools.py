@@ -57,6 +57,19 @@ def desk(page, inspect):
     assert "readings" not in proposal and "events" not in str(proposal)
     page.locator("#pending-list button").first.click()
     expect(page.locator("#plan-total")).to_contain_text("11 of 200")
+    page.locator("#task-kind").select_option("agent")
+    page.locator("#plan-fields input").evaluate_all(
+        """fields => fields.forEach((field, i) => field.value = String(i + 55))"""
+    )
+    page.locator("#add-plan").click()
+    expect(page.locator("#agent-budget")).to_be_visible()
+    page.locator("#save-plan").click()
+    expect(page.locator("#plan-error")).not_to_be_empty()
+    page.locator("#agent-budget").fill("800")
+    combined = json.loads(saved(page, "#save-plan"))
+    assert combined["format"] == "ln-outcomes/2" and combined["agentBudget"] == 800
+    page.locator("#pending-list button").first.click()
+    expect(page.locator("#agent-budget")).to_have_value("")
     inspect("agreed-plan")
     page.locator("#clear-plan").click()
     page.locator("#create-plan summary").click()
@@ -104,6 +117,7 @@ def desk(page, inspect):
     file(page, "#receipt", json.dumps(modified).encode())
     expect(page.locator("#receipt-check")).to_contain_text("inputs differ")
     inspect("matched")
+    combined_costs(page, inspect, plan, log)
     file(page, "#log", b'{"scope":"hidden","scope":"example"}')
     expect(page.locator("#result")).to_be_hidden()
     page.locator("#compare").click()
@@ -168,6 +182,68 @@ def desk(page, inspect):
     expect(page.locator("#problem")).to_contain_text("No file is being watched")
     assert page.evaluate("window.openCount") == before
     return {**proposal, "plans": proposal["plans"][:1]}
+
+
+def combined_costs(page, inspect, plan, log):
+    """A hold must survive task filtering, a handover and new evidence."""
+    p = json.loads(plan)
+    r = json.loads(log)
+    agent = next(v for v in p["plans"] if v["kind"] == "agent")
+    observed = next(v for v in r["readings"] if v["id"] == agent["id"])
+    p.update(format="ln-outcomes/2", agentBudget=800)
+    p["plans"].append(dict(agent, id="JOB-990", subject="ITEM-991"))
+    fresh = json.loads(json.dumps(observed))
+    fresh.update(id="JOB-990")
+    for i, event in enumerate(fresh["events"]):
+        event.update(record=f"MORE-{100+i}", subject="ITEM-991")
+    r["readings"].append(fresh)
+    def compare():
+        file(page, "#plan", json.dumps(p).encode())
+        file(page, "#log", json.dumps(r).encode())
+        page.locator("#compare").click()
+        expect(page.locator("#result")).to_be_visible()
+    compare()
+    expect(page.locator("#overall")).to_have_text("Hold the group")
+    expect(page.locator("#spend")).to_contain_text("$2.00 above")
+    page.locator("#show-blockers").click()
+    expect(page.locator("#jump option")).to_have_count(2)
+    page.locator("#proof summary").click()
+    expect(page.locator("#differences")).to_contain_text("$5.00")
+    handover = saved(page, "#export-brief")
+    assert handover.count(b"Plan ") == 13 and b"Hold the group" in handover
+    assert all(word not in handover for word in [b"$", b"ITEM-", b"MORE-", b"JOB-"])
+    inspect("combined-costs")
+    p["agentBudget"] = 1000
+    compare()
+    expect(page.locator("#overall")).to_have_text("Ready for independent review")
+    receipt = saved(page, "#export-check")
+    late = json.loads(json.dumps(fresh))
+    late["at"] += 1
+    late["events"].append(dict(late["events"][-1], record="LATE-77"))
+    r["readings"].append(late)
+    compare()
+    expect(page.locator("#counts")).to_contain_text("1 reopened")
+    expect(page.locator("#spend")).to_contain_text("Total cost unknown")
+    file(page, "#receipt", receipt)
+    expect(page.locator("#receipt-check")).to_contain_text("Added readings · 1")
+    expect(page.locator("#receipt-check")).to_contain_text("No longer ready · 13,")
+    file(page, "#baseline", receipt)
+    page.locator("#compare").click()
+    expect(page.locator("#basis")).to_contain_text("earlier readings match")
+    expect(page.locator("#overall")).to_have_text("Hold the group")
+    p["agentBudget"] = 1250
+    file(page, "#plan", json.dumps(p).encode())
+    page.locator("#compare").click()
+    expect(page.locator("#problem")).to_contain_text("original copy could not be matched")
+    expect(page.locator("#result")).to_be_hidden()
+    file(page, "#baseline", json.dumps(p).encode())
+    compare()
+    expect(page.locator("#basis")).to_contain_text("whole plan matches")
+    file(page, "#receipt", receipt)
+    expect(page.locator("#receipt-check")).to_contain_text("inputs differ")
+    page.locator("#clear").click()
+    expect(page.locator("#baseline")).to_have_value("")
+    file(page, "#plan", plan)
 
 
 def observer(page, inspect):
