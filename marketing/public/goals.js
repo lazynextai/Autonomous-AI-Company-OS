@@ -4,7 +4,7 @@ export const topics = {
   signup: [
     "SU",
     "Signup",
-    /\b(sign[ -]?ups?|subscrib\w*|newsletter|registration|opt[ -]?in|web form|join(?:ed)? the list)\b/,
+    /\b(sign(?:ed|ing)?[ -]?ups?|subscrib\w*|newsletter|registrations?|register(?:ed|ing|s)?|opt[ -]?in|web form|join(?:ed)? the list)\b/,
     "Compare the entered address with the saved test row.",
     "Form and list",
     "The list contains each test address exactly once.",
@@ -121,19 +121,22 @@ export function decodeTopics(value) {
 // Common non-business uses of short words. Preserve offsets for ordering
 // and leave unrelated words alone, including valid topics later in a goal.
 const ignore = {
-  order: /\bout of order\b|\border (?:me |us )?(?:a|some|my|an|the usual)\b/g,
+  signup: /\b(?:cash register|registered office|register (?:a |the |my )?(?:domain|trademark|company))\b/g,
+  order: /\b(?:out of order|in order to|(?:alphabetical|chronological|ascending|descending|numerical|reverse|random) order|order (?:me |us )?(?:a|some|my|an|the usual))\b/g,
   crm: /\blead (?:a|the|an|our|me|us|to)\b/g,
-  agent: /\b(?:baseball|swim|bottle|graduation|knee) cap\b/g,
+  agent: /\b(?:(?:baseball|swim|bottle|graduation|knee) cap|cap (?:for|on|of) (?:a |the |this |my )?(?:bottle|pen|jar|marker))\b/g,
   automation: /\b(?:sales pipeline|pipeline stage)\b/g,
 };
 export function suggestTopics(text) {
   if (typeof text !== "string" || text.length > 320 || /@|:\/\/|www\.|\d{8}|[<>]/i.test(text)) return null;
   const words = text.toLowerCase().replace(/\s+/g, " ");
+  const mask = (pattern) => words.replace(pattern, (s) => " ".repeat(s.length));
+  // An email address on a signup form is the saved value. A separate
+  // delivery word (such as "inbox") should still select an email check.
+  const filters = { ...ignore };
+  if (topics.signup[2].test(mask(ignore.signup))) filters.email = /\be[ -]?mail address(?:es)?\b/g;
   const kinds = Object.keys(topics)
-    .map((k) => [
-      k,
-      (ignore[k] ? words.replace(ignore[k], (s) => " ".repeat(s.length)) : words).search(topics[k][2]),
-    ])
+    .map((k) => [k, (filters[k] ? mask(filters[k]) : words).search(topics[k][2])])
     .filter(([, pos]) => pos !== -1)
     .sort((a, b) => a[1] - b[1])
     .map(([kind]) => kind);

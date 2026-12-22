@@ -110,6 +110,34 @@ test("suggestions are local, ordered and limited to a known vocabulary", () => {
   assert.equal(cents("999999.99"), 99999999);
 });
 
+test("describe joining in ordinary language without mistaking objects and sort instructions for tasks", () => {
+  for (const sample of [
+    "I signed up but the list is empty",
+    "She is registering again",
+    "Both registrations went missing",
+    "They are signing up for updates",
+  ])
+    assert.deepEqual(suggestTopics(sample), ["signup"]);
+  for (const sample of [
+    "Find a cap for this bottle",
+    "Sort in descending order",
+    "Check the cash register",
+    "In order to begin, open the box",
+    "Register a domain",
+  ])
+    assert.deepEqual(suggestTopics(sample), []);
+  assert.deepEqual(suggestTopics("Show orders in alphabetical order"), ["order"]);
+  assert.deepEqual(suggestTopics("Steps out of order. Check the shop order"), ["automation", "order"]);
+  assert.deepEqual(suggestTopics("The baseball cap order went over our spending cap"), ["order", "agent"]);
+  assert.deepEqual(suggestTopics("We signed up. Spent $7 against a $5 cap"), ["signup", "agent"]);
+  assert.deepEqual(suggestTopics("The wrong email address was saved by the signup form"), ["signup"]);
+  assert.deepEqual(suggestTopics("Signup used my email address but the welcome email never arrived"), [
+    "signup",
+    "email",
+  ]);
+  assert.deepEqual(suggestTopics("Check the email address"), ["email"]);
+});
+
 test("each rehearsal compares independent fixtures, retains earlier readings and withdraws stale reviews", () => {
   for (const kind of kinds) {
     const run = start([kind]);
