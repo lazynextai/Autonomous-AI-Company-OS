@@ -262,15 +262,24 @@ export function restore(text) {
 export function describe(item, step, event) {
   if (!event) return "No record";
   const expected = item.plan.steps[step];
-  const def = workflows[item.kind].steps;
-  const entry = def.find(([k]) => k === event.step);
-  if (!expected || expected.step !== event.step) return entry?.[1] || "Extra action";
+  const { steps, separate } = workflows[item.kind];
+  const entry = steps.find(([k]) => k === event.step);
+  if (!expected || expected.step !== event.step) {
+    if (entry?.[2] === "cents") return entry[1] + " · " + usd(event.value);
+    return entry?.[1] || "Extra action";
+  }
   if (expected.by !== event.by) return human(event.by);
   if (expected.to !== event.to) return human(event.to);
   const unit = entry[2];
   if (unit === "limit" || unit === "cents") return usd(event.value);
   if (unit === "pass") return event.value ? "Pass" : "Fail";
-  return typeof event.value === "number" ? event.value + " units" : human(event.value);
+  const detail = [typeof event.value === "number" ? event.value + " units" : human(event.value)];
+  // Keep the decisive destination or independent role visible after a fix.
+  // Describe each side using its own record, even when the two now agree.
+  if (["assign", "save", "build", "verify", "receive"].includes(event.step))
+    detail.push(human(event.to));
+  if (separate.some((pair) => pair.includes(step))) detail.push(human(event.by));
+  return detail.join(" · ");
 }
 const human = (s) =>
   s
@@ -348,7 +357,7 @@ export function handover(run) {
         " · " +
         item.result.title +
         (item.reviewed ? " · Practice review recorded" : ""),
-      finding(item),
+      ...(item.mode === "original" ? [] : [finding(item)]),
       ...comparison(item).map((p) =>
         [p.title, p.original ? "Earlier " + p.want : "Expected " + p.want, "Observed " + p.got].join(" · "),
       ),

@@ -151,6 +151,33 @@ test("each rehearsal compares independent fixtures, retains earlier readings and
   }
 });
 
+test("a corrected check still shows the destination, version and role that made it valid", () => {
+  for (const [kind, rows] of [
+    ["crm", [[2, "Lead 8 · Team 1"]]],
+    ["signup", [[2, "Address 7 · List 1"]]],
+    ["code", [[1, "Test 6 · Build 13 · Maker 1"], [2, "Test 6 · Build 13 · Review 2"]]],
+    ["enterprise", [[1, "Build 13 · Review 1"], [2, "Build 13 · Review 2"]]],
+  ]) {
+    const run = start([kind]);
+    const original = act(run);
+    const fixed = act(run, "repair", "review");
+    const text = handover(restore(JSON.stringify(run)));
+    for (const [index, value] of rows) {
+      const row = comparison(fixed)[index];
+      assert.equal(row.want, value, kind);
+      assert.equal(row.got, value, kind);
+      assert.ok(text.includes("Expected " + value + " · Observed " + value));
+    }
+    assert.ok(text.includes("Original · " + finding(original)));
+    assert.equal(handover(start([kind])).split(finding(original)).length, 2);
+  }
+  const payment = act(start(["payment"]));
+  assert.equal(comparison(payment)[2].got, "Test amount captured · $84.00");
+  const replaced = act(start(["code"]), "repair", "review", "changed");
+  const changed = comparison(replaced).find((c) => c.original);
+  assert.ok(changed.want.startsWith("Log ") && changed.got.startsWith("New "));
+});
+
 test("one open item prevents handover even after other tasks are reviewed", () => {
   const run = start(kinds);
   assert.equal(replay(run).held, 12);
