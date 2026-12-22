@@ -24,6 +24,17 @@ import {
 import { checkOutcome } from "../public/outcome-engine.js";
 import { exampleTime } from "../public/outcome-examples.js";
 
+test("practice starts with one document and keeps a readable guide until it is ready", () => {
+  const page = readFileSync(new URL("../public/practice.html", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /<script[^>]*\bsrc=|rel="stylesheet"|<base\b|@import\b/i);
+  assert.match(page, /content="connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'"/);
+  const scripts = [...page.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)];
+  assert.equal(scripts.length, 1);
+  assert.doesNotMatch(scripts[0][1], /^\s*(?:import|export)\b|\bimport\s*\(/m);
+  assert.match(page, /<section [^>]*id="startup" aria-labelledby="startup-title">/);
+  assert.match(page, /<a class="more" href="\/sample">Read the sample handover<\/a>/);
+});
+
 const kinds = Object.keys(topics);
 const act = (run, ...actions) => {
   run.moves.push(...actions.map((a) => [0, a]));

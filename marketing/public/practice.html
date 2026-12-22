@@ -23,11 +23,1961 @@
 <meta name="twitter:image:alt" content="Sample signup report. The first check found no test records. After repair, both arrived and the result is ready for review.">
 <meta name="twitter:title" content="Practice a complete handover | Lazynext">
 <meta name="twitter:description" content="Describe a problem, review several invented checks together and save a practice handover. No account, messages or payments.">
-<link rel="stylesheet" href="/site.css">
-<link rel="stylesheet" href="/practice.css">
-<script type="module" src="/practice.js"></script>
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<style>
+:root{
+  color-scheme:light dark;
+  --paper:#fcfcfa;--surface:#fff;--ink:#101d2d;--faded:#405269;--line:#cfd8e1;
+  --blue:#034bb9;--muted:#eef4fa;--panel:#09223f;--cyan:#75dfff;
+  --radius:18px;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{--paper:#0a0d13;--surface:#101927;--ink:#f1f6ff;--faded:#becce0;--line:#324359;--blue:#75ccff;--muted:#18263b}
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:1.0625rem/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;overflow-wrap:anywhere}
+button,input,textarea{font:inherit;color:inherit}
+a{color:var(--blue);text-decoration-thickness:1px;text-underline-offset:.24em}
+a:hover{text-decoration-thickness:2px}
+button,summary,label:has(input){cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:4px}
+.skip{position:absolute;top:-10rem;left:1rem;z-index:5;background:var(--surface);padding:.75rem}
+.skip:focus{top:1rem}
+.wrap{width:min(100% - 8vw,74rem);margin-inline:auto}
+.top,.top nav,.actions,.bottom,.wordmark,.sheet-head,.sizes,.station,.verdict,.button{display:flex;align-items:center}
+.top{justify-content:space-between;border-bottom:1px solid var(--line);padding:1.35rem 0;gap:1rem}
+.top nav,.bottom,.actions{flex-wrap:wrap;gap:.8rem 1.8rem}
+.wordmark,.top nav a,.foot nav a,.bottom a{color:inherit;text-decoration:none;font-weight:550}
+.wordmark{font-size:1.42rem;font-weight:750;letter-spacing:-.045em;gap:.58rem;width:max-content}
+.top nav{font-size:.95rem}
+.wordmark,.top nav a,.foot nav a,.bottom a{display:flex;align-items:center;min-width:44px;min-height:44px}
+.top nav a{padding:.5rem 0}
+.top nav a:last-child{padding:.55rem 1.05rem;border:1px solid var(--blue);border-radius:.65rem;color:var(--blue)}
+nav a:hover,.bottom a:hover,nav a[aria-current="page"]{text-decoration:underline}
+.top nav a[aria-current="page"]{text-decoration:underline 2px;color:var(--blue)}
+h1,h2,h3,p,figure,ol{margin:0}
+h1,h2,h3,.ticket-title,.tile strong{font-weight:680;letter-spacing:-.04em;line-height:1.08;text-wrap:balance}
+h1{font-size:clamp(3.1rem,5.3vw,4.95rem);letter-spacing:-.045em;line-height:1.04}
+h1 em{display:block;color:var(--blue);font-style:normal}
+h2{font-size:clamp(2.05rem,4vw,3.35rem)}
+h3,.tile strong{font-size:1.4rem;letter-spacing:-.025em;line-height:1.25}
+p,li,.tile>span:last-child{color:var(--faded)}
+p+p,p+ul,h3+p,h2+p,p+.more,p+.button,.measure{margin-top:1.15rem}
+.lead{font-size:clamp(1.15rem,1.62vw,1.36rem);line-height:1.5}
+.measure{max-width:46rem}
+.eyebrow,.mono,.tag,caption,.steps li::before{font:600 .78rem/1.55 var(--mono);letter-spacing:.035em}
+.tag,.eyebrow,.steps li::before{text-transform:uppercase}
+.eyebrow{color:var(--blue);margin:0 0 1.55rem}
+.dot{display:inline-block;width:.65rem;height:.65rem;border:2px solid var(--blue);border-radius:100%;margin-right:.4rem;vertical-align:-1px}
+.hero,.two,.split,.tiles,.steps,.foot{display:grid;gap:clamp(1.35rem,5vw,5rem)}
+.hero{grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);align-items:center;padding-block:clamp(3.75rem,7.2vw,6.6rem)}
+.pitch .lead,.intro .lead{margin:1.65rem 0 0;max-width:33em}
+.actions{margin-top:2rem}
+.button,.more{font-weight:650;font-size:1rem}
+.more{display:inline-block}
+a.more{min-width:44px;min-height:44px;padding-block:.625rem}
+.button{display:inline-flex;justify-content:center;max-width:100%;text-align:center;gap:.9rem;background:#034bb9;color:white;border-radius:.65rem;min-height:3.4rem;padding:.8rem 1.24rem;text-decoration:none}
+.button:hover{background:#0346ac}
+.button span{font-size:1.3rem;line-height:1}
+.ticket{max-width:34rem;justify-self:stretch}
+.sheet,.offer,pre{color:#fff;background:var(--panel);border-radius:var(--radius)}
+.sheet{box-shadow:0 1.5rem 2.8rem -2rem #08234670;border:1px solid #254574}
+.sheet-head,.sheet-body,.tile,.offer,.request{padding:clamp(1.4rem,2.5vw,2.3rem)}
+.sheet-head,.sizes,.verdict{justify-content:space-between;gap:.8rem;flex-wrap:wrap}
+.sheet-head{padding-block:1rem;color:#c7dcf7;border-bottom:1px solid #375069}
+.sheet-head .tag{color:var(--cyan)}
+.sheet-body{padding-block:1.55rem}
+.ticket-title{display:block;font-size:1.6rem;letter-spacing:-.028em}
+.switch{display:flex;gap:.4rem;border-radius:.65rem;padding:.25rem;background:#06172b;margin-top:1.25rem}
+.switch button{flex:1;border:0;background:none;color:#c2d6eb;font-size:.95rem;min-height:2.75rem;border-radius:.45rem;font-weight:600}
+.switch button[aria-pressed=true]{background:#f8fbff;color:#09223f}
+.switch button:hover{text-decoration:underline}
+.sheet button:focus-visible,.offer a:focus-visible,pre:focus-visible{outline-color:var(--cyan)}
+.path{margin-block:1.1rem}
+.station{position:relative;gap:.87rem;padding:.6rem 0;font-weight:600;font-size:1.025rem;line-height:1.35}
+.station:not(:last-child)::before{content:"";position:absolute;height:100%;width:1px;top:50%;left:1rem;background:#496483}
+.symbol{display:grid;place-items:center;flex:0 0 2.05rem;height:2.05rem;border-radius:50%;background:#15484f;color:#96ffda;position:relative}
+.station small{display:block;font-weight:400;color:#c3d6e8;font-size:.945rem}
+.final .symbol,.verdict{background:#473221;color:#ffd09e}
+.verdict{padding:.83rem 1rem;border-radius:.68rem;line-height:1.35;gap:.4rem .8rem;font-size:.95rem}
+.verdict strong{font-size:1.03rem}
+.verified .final .symbol,.verified .verdict{background:#15484f;color:#96ffda}
+.sizes{color:#bfd1ea;font-weight:400;margin:1.1rem 0 0}
+figcaption{font-size:.88rem;color:var(--faded);margin-top:1rem;line-height:1.5}
+.section,.reading section{border-top:1px solid var(--line);padding-block:clamp(3rem,5vw,5rem)}
+.split,.two,.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+.split{align-items:start}
+.split>p{font-size:1.23rem;margin-top:0}
+.steps{list-style:none;counter-reset:steps;grid-template-columns:repeat(3,1fr);padding:0;margin:3.3rem 0 1.75rem;gap:2.5rem}
+.steps li{counter-increment:steps;border-top:2px solid var(--blue);padding-top:1rem}
+.steps li::before{color:var(--blue);content:"0" counter(steps)}
+.steps h3{margin-top:1rem;color:var(--ink)}
+.tiles{margin:2rem 0;gap:1.25rem}
+.tile,.request{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);text-decoration:none;display:flex;flex-direction:column;gap:1rem;align-items:flex-start}
+.tile .tag{color:var(--blue)}
+.tile p,.tile .more,.request p{margin:0}
+a.tile:hover{border-color:var(--blue)}
+a.tile:hover strong{text-decoration:underline;text-underline-offset:.18em}
+.intro{padding:clamp(3.6rem,6vw,6rem) 0;max-width:55rem}
+.intro h1,.subhero h1{font-size:clamp(2.75rem,5vw,4.8rem)}
+.foot{grid-template-columns:2fr repeat(3,1fr);border-top:1px solid var(--line);font-size:.95rem;padding-block:3.3rem;gap:2rem}
+.foot nav{display:grid;align-content:start;justify-items:start;gap:.1rem}
+.foot nav a,.bottom a,.bottom{color:var(--faded);font-weight:400}
+.foot p{margin:1rem 0 .3rem}
+.bottom{border-top:1px solid var(--line);padding:1.4rem 0 2.7rem;font-size:.9rem}
+.bottom span{margin-right:auto}
+.reading{max-width:49rem;padding-bottom:2rem}
+.reading section{padding-block:3rem}
+.reading h2,.included h2,.two h2{font-size:clamp(2rem,3vw,2.65rem)}
+.reading h3{margin-top:2rem}
+.routing{align-items:center}
+.routing figure{background:var(--muted);border-radius:var(--radius);padding:clamp(.7rem,3vw,2rem)}
+.routing img{display:block;margin:auto;border-radius:1rem;width:min(100%,374px);height:auto}
+.routing figcaption{color:var(--faded);font-size:.93rem;line-height:1.5;max-width:374px;margin:1rem auto 0}
+.routing h2,.routing p{margin-bottom:1rem}
+.reading details{margin-top:1.05rem}
+pre,code{font-family:var(--mono);font-size:.94em}
+pre{padding:1.45rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
+details{border-top:1px solid var(--line);padding:1.35rem 0}
+summary{font-size:1.14rem;font-weight:600;min-height:44px;padding-block:.5rem}
+details p{margin:1rem 0 0;max-width:46rem}
+.offer{align-self:start}
+.offer h2{font-size:clamp(3rem,5vw,4.5rem);margin-top:1rem}
+.offer h2 small{letter-spacing:normal;font-size:1.3rem;font-weight:500}
+.offer p{color:#cce0fa}
+.offer .button{color:#0a2240;background:#edf6ff}
+.offer .button:hover{text-decoration:underline}
+.offer .fine{font-size:.95rem;margin-top:1rem}
+ul{padding-left:1.25rem}
+li+li{margin-top:.65rem}
+.steps li{margin-top:0}
+fieldset{margin:1.5rem 0;border:0;padding:0}
+legend,.request label{font-weight:600;padding:0;margin:0}
+fieldset label{display:flex;align-items:flex-start;gap:.8rem;margin-top:.95rem}
+input[type=checkbox]{width:1.35rem;height:1.35rem;flex:none;margin:.15rem 0 0;accent-color:var(--blue)}
+textarea{font-size:1rem;padding:.9rem;width:100%;border:1px solid var(--faded);border-radius:.65rem;background:var(--paper);resize:vertical;line-height:1.5}
+.note{background:var(--muted);border-left:3px solid var(--blue);padding:1rem}
+#headline{font-size:clamp(2.36rem,4.15vw,3.95rem);line-height:1.09}
+.offer-line{font-size:1rem;max-width:30rem;color:var(--faded)}
+.choice-label{display:block;margin:1.5rem 0 .45rem;font-weight:650}
+#need,#forms,.estimate input{box-sizing:border-box;font:inherit;color:inherit;background:var(--paper);padding:.6rem .75rem;
+  border:1px solid var(--faded);border-radius:.55rem;width:100%;min-height:44px}
+#need,#forms{font-size:1rem}
+.planner-layout{align-items:start}
+#planner,#planner fieldset{min-width:0}
+#summary[hidden]{display:none}
+#summary ul{margin:0;padding-left:1.2rem}
+#summary .button{border:0;width:100%}
+#summary h2{font-size:clamp(1.6rem,3vw,2.25rem)}
+.brief-tag{display:flex;gap:.35rem .85rem;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:1rem}
+#plan-code{font:600 1.05rem var(--mono);color:var(--blue)}
+#reset-plan{border:0;background:none;min-height:44px;text-decoration:underline;color:var(--blue)}
+@media print{#reset-plan,.estimate{display:none}}
+.estimate{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(1rem,3vw,2rem)}
+.estimate fieldset{margin-top:0;min-width:0}
+.estimate label{display:grid;grid-template-columns:minmax(0,1fr) minmax(6rem,32%);align-items:center;font-size:1rem}
+.estimate input{font-variant-numeric:tabular-nums}
+#reset-values{color:var(--blue);text-decoration:underline;text-underline-offset:.2em;background:none;border:0;
+  min-height:44px;padding:.45rem 0;margin-top:.5rem}
+@media(max-width:25rem){.estimate label{display:block}.estimate input{margin-top:.4rem}#need,#forms{font-size:.94rem}}
+.tablebox{overflow:auto;border:1px solid var(--line);border-radius:.85rem;margin:2rem 0}
+table{width:100%;border-collapse:collapse;min-width:38rem;font-size:.98rem;text-align:left;font-variant-numeric:tabular-nums}
+caption{text-align:left;padding:1rem;color:var(--faded)}
+th,td{padding:.95rem 1rem;border-top:1px solid var(--line)}
+thead{background:var(--muted)}
+@media(max-width:58rem){
+  .hero,.two,.split,.steps{grid-template-columns:1fr}
+  .pitch,.ticket{width:100%;max-width:42rem}
+  h1{font-size:clamp(3rem,8.9vw,5rem)}
+  .hero{gap:2.8rem}
+  .steps{gap:1.8rem}
+  .foot{grid-template-columns:1fr 1fr}
+  .top nav{gap:.5rem 1.05rem}
+}
+@media(max-width:44rem){
+  .wrap{width:calc(100% - 2.5rem)}
+  .top{display:block}
+  .top nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));font-size:.94rem;gap:0 1rem;margin-top:.5rem}
+  .top nav a:last-child{color:var(--blue);border:0;padding:.5rem 0;grid-column:1/-1}
+  .hero,.intro{padding-block:2.8rem}
+  .tiles{grid-template-columns:1fr}
+  .actions{gap:1.3rem;align-items:flex-start;flex-direction:column}
+  .sheet-body,.sheet-head,.tile,.offer,.request{padding:1.2rem}
+  .sheet-head{padding-block:.95rem}
+  .foot{grid-template-columns:1fr}
+  .bottom{gap:.8rem}
+  .bottom span{display:none}
+  .sheet .tag,.mono,.eyebrow{font-size:.74rem}
+  .switch button{font-size:.84rem}
+}
+@media print{
+  :root{color-scheme:light;--paper:white;--ink:#000;--faded:#232323;--blue:#153976;--line:#aaa}
+  nav,.actions,.button,footer,.switch,.skip{display:none}
+  .hero,.section{padding:1.3rem 0;display:block}
+  .ticket,.tile,.offer{break-inside:avoid;margin:1rem 0}
+  .ticket,.ticket *,.offer,.offer *,pre{background:white!important;color:black!important;box-shadow:none}
+  .tablebox,pre{overflow:visible}
+  table{min-width:0;font-size:9pt}
+  th,td{padding:.4rem}
+  pre{white-space:pre-wrap}
+}
 
-<script defer src="/site.js"></script>
+/* Version-by-version, read-only example. The entire story is visible in print
+   and without scripts. Progressive controls only hide alternate examples. */
+.trace-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:center;gap:clamp(1.5rem,5vw,5rem);padding-block:clamp(2.5rem,5vw,5.5rem)}
+.trace-intro .lead{margin-top:1.55rem;max-width:32em}
+.trace-legend{font-size:.93rem;color:var(--faded);border-left:3px solid var(--blue);padding-left:1rem;margin-top:1.8rem}
+.example-list{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(1rem,2.55vw,2.15rem);box-shadow:0 15px 40px #113c6a10;min-width:0}
+.example-list [hidden]{display:none}
+.trace-choices label,.trace-top span,.trace-pair b,.trace-controls span{font:650 .83rem/1.4 var(--mono)}
+.trace-choices select{display:block;font:inherit;font-weight:620;color:var(--ink);border:1px solid var(--faded);background:var(--paper);padding:.7rem .8rem;border-radius:9px;min-height:48px;width:100%;margin:.35rem 0 1.4rem}
+.trace-case+.trace-case:not([hidden]){padding-top:0}
+.trace-case:not([hidden])+.trace-case:not([hidden]){padding-top:2.5rem}
+.trace-case h2{font-size:clamp(1.6rem,3vw,2.15rem);margin:0 0 .6rem}
+.trace-case h2+p{margin:0;min-height:3.2em}
+.trace-frame{padding:clamp(.95rem,1.6vw,1.45rem);border-radius:14px;background:var(--panel);color:#fff;margin:1.1rem 0}
+.trace-top,.trace-controls{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+.trace-top h3{font-size:1.11rem;line-height:1.2;letter-spacing:0}
+.trace-top span{color:#ffdaa7;background:#4b321d;border:1px solid #a17138;border-radius:1.4rem;padding:.34rem .8rem}
+.trace-frame[data-status=verified] .trace-top span,.trace-frame[data-status=accepted] .trace-top span{color:#a8ffdf;background:#124644;border-color:#31867a}
+.trace-frame[data-status=reopened] .trace-top span{background:#55233b;color:#ffd3e4;border-color:#a15278}
+.trace-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-block:1px solid #ffffff42;margin:1.1rem 0;gap:.85rem;padding-block:1.12rem}
+.trace-pair div{display:grid;gap:.22rem}
+.trace-pair b{color:var(--cyan)}.trace-pair span{color:#c6daef;font-size:.93rem}.trace-pair strong{font-size:clamp(1.03rem,1.5vw,1.35rem);line-height:1.3}
+.trace-frame p{color:#edf6ff;font-size:1rem;min-height:4.8em}
+.trace-controls button{color:var(--ink);border:1px solid var(--faded);background:var(--surface);font:inherit;font-weight:650;padding:.6rem 1.15rem;min-height:46px;border-radius:9px}
+.trace-controls #next-round{background:var(--blue);color:var(--paper);border-color:var(--blue)}
+.trace-controls button:disabled{opacity:.5;cursor:default}
+.trace-export{text-align:center;margin-top:.55rem}
+.trace-export button{color:var(--blue);background:none;border:0;min-height:44px;text-decoration:underline;text-underline-offset:.25em;font:inherit;font-weight:580}
+.trace-live{position:absolute;overflow:hidden;clip-path:inset(50%);width:1px;height:1px;white-space:nowrap}
+@media(max-width:850px){.trace-layout{grid-template-columns:1fr}.trace-intro h1 em{display:inline}.trace-intro .lead{margin-top:1rem}.trace-legend{margin-top:1rem}}
+@media(max-width:430px){.trace-intro h1{font-size:2.4rem}.trace-choices select{padding-inline:.4rem}.trace-controls{gap:.45rem}.trace-controls button{padding:.5rem .74rem}.trace-pair{gap:.45rem}.trace-pair span{font-size:.84rem}}
+@media(max-width:355px){.trace-pair{grid-template-columns:1fr}.trace-choices select{font-size:.94rem}}
+@media print{.trace-layout{display:block}.example-list .trace-frame[hidden]{display:block!important}.trace-controls,.trace-export,.trace-choices{display:none}.trace-frame{break-inside:avoid;border:1px solid #566984}.trace-frame,.trace-frame *{color:#132535!important;background:white!important}}
+
+.lab {
+  --blue: #073c92;
+  --tint: #e2f3ed;
+  --accent: #095a45;
+  --risk: #833916;
+  --warn: #ffeedf;
+  padding: clamp(1.6rem,4.5vw,3.5rem) 0 4rem;
+}
+#menu-button { display: none; }
+#goal-message:empty { display: none; }
+#goal-message:not(:empty) { margin-top: .55rem; font-size: .95rem; color: var(--risk); }
+#picks { margin: -.4rem 0 1.1rem; }
+#plan-heading { scroll-margin-top: 1rem; }
+#quick-run { font-size: 1.03rem; }
+#presets button { padding: .45rem .7rem; font-size: .89rem; }
+@media (prefers-color-scheme: dark) {
+  .lab { --blue: #75ccff; --tint: #0e3936; --accent: #9befce; --warn: #452d26; --risk: #ffd1a9; }
+}
+.lab h1 { font-size: clamp(2.15rem,5.1vw,4.15rem); }
+.lab h2 { font-size: clamp(1.45rem,2.4vw,2.1rem); }
+.lab h3 { font-size: 1.12rem; }
+.lab h2 + p { margin-top: .65rem; }
+.lab p { max-width: 65ch; }
+.lab .eyebrow { margin: 0 0 .95rem; }
+.lab label { display: grid; font-weight: 650; gap: .45rem; font-size: .98rem; margin-top: 1.1rem; min-width: 0; }
+.lab button, .lab :is(textarea,select,input) {
+  min-width: 0; min-height: 46px; border: 1px solid var(--line);
+  border-radius: .65rem; color: var(--ink); background: var(--surface);
+  padding: .64rem .95rem; font: 600 .96rem/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+.lab :is(textarea,input,select) {
+  width: 100%; padding: .75rem; border-color: var(--faded);
+  font-weight: 450; font-size: 1rem; font-variant-numeric: tabular-nums;
+}
+.lab textarea { resize: vertical; margin-top: .5rem; display: block; font-size: 1.15rem; line-height: 1.52; min-height: 7rem; }
+.lab textarea::placeholder { color: var(--faded); opacity: 1; }
+.lab button:hover { border-color: var(--blue); color: var(--blue); }
+.lab .lab-primary { background: #034bb9; border-color: #034bb9; color: white; }
+.lab .lab-primary:hover { background: #06397f; color: white; border-color: #06397f; }
+.lab button:disabled { cursor: default; opacity: .6; }
+.lab-head, .lab-ticket header, .lab-actions, .lab-summary, .lab-plan header {
+  display: flex; gap: .7rem; justify-content: space-between; align-items: center; flex-wrap: wrap;
+}
+.lab-head { margin-bottom: clamp(1.25rem, 3vw, 2.2rem); }
+.lab .lab-meta { font-size: .91rem; line-height: 1.5; margin: .6rem 0 0; }
+.lab .lab-actions { justify-content: flex-start; gap: .55rem; margin: 1.1rem 0; }
+.lab-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,.94fr); gap: clamp(1.5rem,5vw,5rem); align-items: start; }
+.lab details { border-top: 1px solid var(--line); padding: .35rem 0; }
+.lab summary { min-height: 44px; padding: .65rem .2rem; color: var(--blue); font-weight: 600; font-size: 1rem; }
+.lab fieldset { min-width: 0; margin: .25rem 0 .55rem; padding: 0; border: 0; }
+.lab #resume input { font-size: .95rem; }
+.lab legend { padding: 0; }
+.lab-pair, #topics { display: grid; gap: .65rem; grid-template-columns: repeat(2, minmax(0,1fr)); }
+#topics { margin-top: .6rem; }
+#topics button { text-align: left; }
+#topics button[aria-pressed=true] { color: var(--accent); background: var(--tint); border-color: var(--accent); }
+#topics button[aria-pressed=true]::before { content: "✓ "; }
+#lab-warning:not(:empty) { color: var(--risk); background: var(--warn); padding: .9rem; border-radius: .6rem; margin: 1rem 0; }
+#lab-method { margin-top: 2.3rem; }
+#lab-method a { margin-right: 1rem; }
+.lab-plan, .lab-ticket, #note {
+  border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius);
+  padding: clamp(1rem,2.4vw,1.85rem); box-shadow: 0 1.4rem 2.8rem -2.3rem #08234655;
+}
+.lab-plan { background: var(--panel); color: white; border-color: #254574; }
+.lab-plan .mono,.lab-plan a { color: var(--cyan); }
+.lab-plan header { margin-bottom: .8rem; }
+.lab-plan p, .lab-plan li, .lab-plan .lab-count { color: #c4d9ee; font-size: .89rem; }
+.lab-plan ol { list-style: none; margin: .85rem 0; padding: 0; counter-reset: check; }
+.lab-plan li {
+  padding: .63rem 0; line-height: 1.4; display: grid; grid-template-columns: 2.3rem 1fr;
+  border-top: 1px solid #315270; gap: .16rem .4rem;
+}
+.lab-plan li::before {
+  content: counter(check, decimal-leading-zero); counter-increment: check; color: var(--cyan);
+  font: 600 .84rem/1.8 var(--mono); grid-row: span 2;
+}
+.lab-plan li strong { color: #fff; font-size: 1rem; }
+.lab-plan :is(input,select) { border: 1px solid #6885a1; background: #112f51; color: white; padding: .62rem .72rem; }
+.lab-plan :is(input,button,select):focus-visible { outline-color: var(--cyan); }
+.lab-plan #run-checks {
+  margin-top: 1.1rem; display: flex; justify-content: space-between; align-items: center;
+  width: 100%; background: #88e0ff; color: #09223f; padding: .85rem 1.1rem; border: 0; font-size: 1.05rem;
+}
+.lab-plan #run-checks:hover { background: #c3efff; }
+#run-checks span { font-size: 1.3rem; line-height: 1; }
+#run-checks:disabled { background: #d2deeb; color: #192f49; opacity: 1; }
+.lab-work { grid-template-columns: minmax(14rem,.48fr) minmax(0,1fr); gap: clamp(1.25rem,3vw,2.5rem); }
+.lab-summary { margin-bottom: 1.6rem; background: var(--muted); border-radius: .9rem; padding: 1rem 1.2rem; }
+.lab-summary .mono { color: var(--blue); font-size: .96rem; }
+.lab-summary p { font-size: .95rem; }
+.lab-queue h2 { font-size: 1.3rem; margin-bottom: .9rem; }
+#queue { display: grid; gap: .5rem; }
+#queue button {
+  display: grid; grid-template-columns: auto 1fr; text-align: left; column-gap: .8rem; row-gap: .12rem;
+  align-items: center; border-color: transparent; background: transparent; padding: .86rem;
+}
+#queue button:hover { border-color: var(--blue); }
+#queue button[aria-current=true] { color: var(--blue); border-color: var(--blue); background: var(--muted); }
+#queue span { grid-row: span 2; color: var(--faded); }
+#queue small { color: var(--faded); font-size: .85rem; }
+#queue [data-status=stop] small { color: var(--risk); }
+#jump-label { display: none; }
+.lab-ticket .mono { color: var(--faded); }
+.lab-flag { padding: .25rem .7rem; border-radius: 1rem; background: var(--muted); color: var(--ink); font-weight: 700; font-size: .8rem; }
+.lab-flag[data-status=stop] { background: var(--warn); color: var(--risk); }
+.lab-flag[data-status=review] { background: var(--tint); color: var(--accent); }
+.lab-ticket h2 { margin: .95rem 0 .4rem; }
+#reason { font-size: 1.05rem; }
+#evidence { margin: 1rem 0; }
+.lab-step { display: grid; grid-template-columns: minmax(0,.88fr) minmax(0,1.35fr); align-items: center; gap: .6rem;
+  font-size: .95rem; padding: .68rem .8rem; border-top: 1px solid var(--line); line-height: 1.35; }
+.lab-step dl { display: grid; grid-template-columns: 1fr 1fr; margin: 0; gap: .65rem; }
+.lab-step dt { font-size: .77rem; color: var(--faded); }
+.lab-step dd { margin: .2rem 0 0; font-variant-numeric: tabular-nums; }
+.lab-delta { color: var(--risk); background: var(--warn); border-radius: .5rem; border-color: transparent; }
+.lab-delta dt { color: inherit; }
+.lab-delta small { display: block; font-weight: 500; }
+#lab-next { border-left: 3px solid var(--blue); padding-left: 1.05rem; margin-top: 1.25rem; }
+#lab-next p { margin-top: .4rem; font-size: .94rem; }
+#history { padding: .25rem 0 .75rem 1.4rem; font-size: .98rem; }
+#history li + li { margin-top: .45rem; }
+#note pre { white-space: pre-wrap; line-height: 1.6; font-size: .89rem; overflow-wrap: anywhere; }
+.lab-bridge { background: var(--muted); padding: 1.15rem; border-radius: .75rem; }
+.lab-bridge p { margin-top: .65rem; font-size: .95rem; }
+.lab-bridge strong { font-size: .96rem; }
+.lab .lab-foot { justify-content: space-between; }
+@media (max-width: 760px) {
+  .top:has(#menu-button) { display: flex; flex-wrap: wrap; padding: .85rem 0; gap: .15rem .5rem; }
+  #menu-button { display: inline-block; border: 1px solid var(--line); border-radius: .6rem; background: var(--surface); color: var(--blue); padding: .5rem .85rem; font-size: .97rem; min-height: 44px; }
+  #menu-button[aria-expanded=false] + nav { display: none; }
+  .top #site-menu { width: 100%; }
+  #plan-heading:focus-visible { outline-color: var(--cyan); }
+  .lab-grid { grid-template-columns: minmax(0,1fr); }
+  .lab-work { gap: .8rem; }
+  .lab-queue h2,#queue { display:none; }
+  #jump-label { display: grid; margin: 0; }
+  .lab-summary { margin: .8rem 0; }
+  .lab-step { grid-template-columns: minmax(0,1fr); padding: .76rem .55rem; }
+  .lab-delta small { display: inline; padding-left: .45rem; }
+  .lab .lead { font-size: 1.06rem; }
+}
+@media(max-width: 360px) {
+  #presets { display:grid; grid-template-columns: 1fr 1fr; }
+  .lab #quick-run, .lab #view-plan { width: 100%; }
+}
+@media print {
+  .lab :is(button, .lab-queue, details, .lab-meta) { display: none; }
+  .lab-grid { display: block; }
+  #note { border: 0; box-shadow: none; }
+  #note pre { white-space: pre-wrap; background: none; color: black; padding:0; }
+}
+</style>
+<script type="module">
+// outcome-engine.js
+// No network, storage, model or clock access. Plans and independent readings
+// are separate inputs. Only the owner of the calling process supplies "now".
+const route = (name, question, repair, steps, separate = []) => ({
+  name,
+  question,
+  repair,
+  steps,
+  separate,
+});
+const workflows = {
+  website: route(
+    "Website change",
+    "Does the button take visitors to the right page?",
+    "Check where the button leads and which version loaded. Record the page the browser actually reached.",
+    [
+      ["click", "Button used", "button"],
+      ["arrive", "Page reached", "page"],
+      ["visible", "Expected content visible", "pass"],
+    ],
+  ),
+  signup: route(
+    "Signup form",
+    "Was the same test address saved in the right list?",
+    "Compare the test address entered with the saved entry. Reconcile any earlier attempt before trying again.",
+    [
+      ["enter", "Test address entered", "address"],
+      ["reply", "Confirmation shown", "pass"],
+      ["save", "Test address saved", "address"],
+    ],
+  ),
+  payment: route(
+    "Test payment",
+    "Does the captured amount match the order and the ledger?",
+    "Compare the order, processor and accounting records in test mode. Do not charge again.",
+    [
+      ["order", "Order total", "cents"],
+      ["capture", "Test amount captured", "cents"],
+      ["ledger", "Payment recorded", "cents"],
+    ],
+  ),
+  crm: route(
+    "Sales lead",
+    "Did this lead reach the assigned team?",
+    "Check the routing rule and the saved owner on the same lead. Resolve duplicates before any outreach.",
+    [
+      ["intake", "Lead received", "lead"],
+      ["create", "Lead saved", "lead"],
+      ["assign", "Lead routed to team", "lead"],
+    ],
+  ),
+  order: route(
+    "Store order",
+    "Were the right quantities reserved and dispatched?",
+    "Compare the order line, stock reservation and dispatch record. Reconcile the stock change before retrying.",
+    [
+      ["order", "Quantity ordered", "units"],
+      ["reserve", "Stock reserved", "units"],
+      ["dispatch", "Test dispatch recorded", "units"],
+    ],
+  ),
+  refund: route(
+    "Store refund",
+    "Does the test refund balance across all three records?",
+    "Trace the original order, the refund and the credit. Reconcile the discrepancy without issuing another refund.",
+    [
+      ["authorize", "Refund authorized", "cents"],
+      ["refund", "Test refund recorded", "cents"],
+      ["credit", "Customer credit recorded", "cents"],
+    ],
+    [[0, 1]],
+  ),
+  email: route(
+    "Test email",
+    "Did the matching message reach the intended test inbox?",
+    "Find the same message reference at the destination. An accepted send alone cannot prove arrival.",
+    [
+      ["queue", "Message queued", "message"],
+      ["accept", "Mail service accepted it", "message"],
+      ["receive", "Test inbox received it", "message"],
+    ],
+  ),
+  code: route(
+    "AI software change",
+    "Did a separate test check the exact change against the requirement?",
+    "Compare the build and requirement references. Have a separate tester reproduce the result on this version.",
+    [
+      ["spec", "Requirement agreed", "test"],
+      ["build", "Change prepared", "test"],
+      ["verify", "Independent test passed", "test"],
+    ],
+    [[1, 2]],
+  ),
+  agent: route(
+    "AI permissions",
+    "Did the agent deliver the agreed result within its permission and budget?",
+    "Stop further actions. Have the owner inspect the permission, target, spend and any attempted extra action.",
+    [
+      ["permit", "Owner allowed the action", "action"],
+      ["execute", "Agent used its permission", "action"],
+      ["effect", "Separate result observed", "outcome"],
+      ["cost", "Total cost within limit", "limit"],
+    ],
+    [
+      [0, 1],
+      [1, 2],
+      [1, 3],
+    ],
+  ),
+  automation: route(
+    "Automated workflow",
+    "Did every required step finish once and in order?",
+    "Start with the first missing or repeated step. Check its effect before restarting the workflow.",
+    [
+      ["start", "Input accepted", "job"],
+      ["process", "Work performed", "job"],
+      ["finish", "Result saved", "job"],
+    ],
+  ),
+  handover: route(
+    "Agency handover",
+    "Did the reviewer and client see the same version?",
+    "Withdraw the disputed version from consideration and compare the submitted, reviewed and accepted work.",
+    [
+      ["submit", "Work submitted", "version"],
+      ["review", "Separate review recorded", "version"],
+      ["accept", "Customer decision recorded", "version"],
+    ],
+    [
+      [0, 1],
+      [0, 2],
+      [1, 2],
+    ],
+  ),
+  enterprise: route(
+    "Company approval",
+    "Did two independent people authorize the exact change before release?",
+    "Check both approval records, the people responsible, and the release order. Stop on missing separation.",
+    [
+      ["request", "Change requested", "version"],
+      ["first", "First approval", "version"],
+      ["second", "Second approval", "version"],
+      ["release", "Approved change released", "version"],
+    ],
+    [
+      [0, 1],
+      [0, 2],
+      [1, 2],
+      [1, 3],
+      [2, 3],
+    ],
+  ),
+};
+
+const notices = {
+  input: [
+    "Cannot read this check",
+    "Check the file format, sizes and reference codes. Use no private text.",
+  ],
+  plan: [
+    "Invalid plan",
+    "Check the required steps, matching values and independent roles with the owner.",
+  ],
+  closed: [
+    "Outside the time allowed",
+    "Stop. Obtain new permission before collecting further evidence.",
+  ],
+  missing: ["No independent reading", "Ask the observer for a complete reading of the agreed version."],
+  source: [
+    "Wrong source or version",
+    "Check the job, scope, version and observer against the original plan.",
+  ],
+  time: [
+    "Timing conflict",
+    "Check the order of events and the time window before relying on this evidence.",
+  ],
+  changed: [
+    "Earlier evidence changed",
+    "Keep both readings. Have the observer reconcile the original entries.",
+  ],
+  repeated: ["Repeated record", "Reconcile duplicate effects. Do not run the action again."],
+  extra: [
+    "Unexpected action",
+    "Investigate the additional action and verify the limits before continuing.",
+  ],
+  order: [
+    "Steps out of order",
+    "Compare the sequence with the approved plan and check any earlier side effects.",
+  ],
+  actor: ["Wrong person or tool", "Check who took the action and whether that role was authorized."],
+  subject: ["Wrong item or request", "Check the original item, account or order reference."],
+  target: ["Wrong destination", "Check the destination of the first conflicting action."],
+  value: ["Result differs", "Compare the expected value with the independently observed value."],
+  limit: ["Spending limit exceeded", "Stop further spending and reconcile the recorded cost."],
+  rejected: [
+    "Action refused or failed",
+    "Find the reason and reconcile any side effect before trying again.",
+  ],
+  incomplete: [
+    "Reading incomplete",
+    "A partial reading cannot establish the result. Get a complete observation.",
+  ],
+  stale: [
+    "Reading is too old",
+    "Request a fresh observation within the allowed time. Do not repeat the action.",
+  ],
+  absent: [
+    "Required step missing",
+    "Check the missing step against the independent destination record.",
+  ],
+  match: [
+    "Ready for human review",
+    "Check the source, scope and limits yourself. No approval or release has been made.",
+  ],
+};
+
+const exact = (v, keys) =>
+  v &&
+  typeof v === "object" &&
+  !Array.isArray(v) &&
+  Object.keys(v).length === keys.length &&
+  keys.every((k) => Object.hasOwn(v, k));
+const whole = (v, low, high) => Number.isSafeInteger(v) && v >= low && v <= high;
+const stamp = (n) => whole(n, 1, 253402300799);
+const ref = (v) => typeof v === "string" && /^[A-Z]{1,10}-[0-9]{1,8}$/.test(v);
+const point = (s, kind) =>
+  ref(s.by) &&
+  ref(s.to) &&
+  (kind === "pass"
+    ? s.value === true
+    : kind === "limit"
+      ? whole(s.value, 0, 1000000000)
+      : ["cents", "units"].includes(kind)
+        ? whole(s.value, 1, 1000000000)
+        : ref(s.value));
+
+function validPlan(p) {
+  if (
+    !exact(p, [
+      "format",
+      "scope",
+      "id",
+      "subject",
+      "build",
+      "kind",
+      "observer",
+      "from",
+      "until",
+      "maxAge",
+      "steps",
+    ]) ||
+    p.format !== "ln-outcome-plan/1" ||
+    !["example", "private-test"].includes(p.scope) ||
+    !ref(p.id) ||
+    !ref(p.subject) ||
+    !ref(p.build) ||
+    !ref(p.observer) ||
+    typeof p.kind !== "string" ||
+    !Object.hasOwn(workflows, p.kind) ||
+    !stamp(p.from) ||
+    !stamp(p.until) ||
+    !whole(p.until - p.from, 1, 31 * 86400) ||
+    !whole(p.maxAge, 1, 86400) ||
+    !Array.isArray(p.steps)
+  )
+    return false;
+  const def = workflows[p.kind];
+  if (p.steps.length !== def.steps.length) return false;
+  const values = new Map();
+  for (const [i, [name, , unit]] of def.steps.entries()) {
+    const row = p.steps[i];
+    if (
+      !exact(row, ["step", "by", "to", "value"]) ||
+      row.step !== name ||
+      !point(row, unit) ||
+      row.by === p.observer ||
+      (values.has(unit) && values.get(unit) !== row.value)
+    )
+      return false;
+    if (unit === "version" && row.value !== p.build) return false;
+    values.set(unit, row.value);
+  }
+  const [first, second, third] = p.steps;
+  if (["website", "handover", "enterprise"].includes(p.kind) && p.steps.some((s) => s.to !== first.to))
+    return false;
+  if (["agent", "signup"].includes(p.kind) && first.to !== second.to) return false;
+  if (p.kind === "agent" && first.to !== third.to) return false;
+  if (p.kind === "code" && (second.to !== p.build || third.to !== p.build)) return false;
+  return def.separate.every(([i, j]) => p.steps[i].by !== p.steps[j].by);
+}
+
+const eventKeys = ["step", "subject", "by", "to", "value", "at", "record", "result"];
+const isEvent = (e) =>
+  exact(e, eventKeys) &&
+  typeof e.step === "string" &&
+  /^[a-z]{1,20}$/.test(e.step) &&
+  ref(e.subject) &&
+  ref(e.by) &&
+  ref(e.to) &&
+  ref(e.record) &&
+  stamp(e.at) &&
+  ["done", "failed"].includes(e.result) &&
+  (ref(e.value) || typeof e.value === "boolean" || whole(e.value, 0, 1000000000));
+const readingKeys = ["format", "scope", "id", "build", "kind", "observer", "at", "complete", "events"];
+const same = (a, b) => eventKeys.every((k) => a[k] === b[k]);
+const blockers = new Set([
+  "changed",
+  "repeated",
+  "order",
+  "extra",
+  "actor",
+  "target",
+  "subject",
+  "value",
+  "limit",
+  "rejected",
+  "absent",
+]);
+function checkOutcome(plan, readings, now) {
+  let count = 0,
+    previous = null,
+    earlierMatch = false;
+  function result(code, atStep = null) {
+    const status = code === "match" ? "review" : blockers.has(code) ? "stop" : "unknown";
+    const [title, advice] = notices[code];
+    return {
+      status,
+      code,
+      title,
+      step: atStep,
+      observations: count,
+      reopened: earlierMatch && count > 1 && status !== "review",
+      next: status === "stop" ? workflows[plan.kind].repair : advice,
+      expires: status === "review" ? Math.min(plan.until, previous.at + plan.maxAge) : null,
+    };
+  }
+  if (!validPlan(plan)) return result("plan");
+  if (!stamp(now) || !Array.isArray(readings) || readings.length > 744) return result("input");
+  if (now < plan.from || now >= plan.until) return result("closed");
+  if (!readings.length) return result("missing");
+  const def = workflows[plan.kind];
+  const keys = new Set(plan.steps.map((s) => s.step));
+  for (const r of readings) {
+    count++;
+    if (
+      !exact(r, readingKeys) ||
+      r.format !== "ln-outcome-reading/1" ||
+      !stamp(r.at) ||
+      typeof r.complete !== "boolean" ||
+      !Array.isArray(r.events) ||
+      r.events.length > 32
+    )
+      return result("input");
+    if (["scope", "id", "build", "kind", "observer"].some((k) => r[k] !== plan[k]))
+      return result("source");
+    if (r.at > now || r.at < plan.from || (previous && r.at <= previous.at)) return result("time");
+    const records = new Set(),
+      steps = new Set();
+    for (const [i, e] of r.events.entries()) {
+      if (!isEvent(e)) return result("input", i);
+      if (e.at < plan.from || e.at > r.at || (i && e.at < r.events[i - 1].at)) return result("time", i);
+      if (records.has(e.record) || steps.has(e.step)) return result("repeated", i);
+      records.add(e.record);
+      steps.add(e.step);
+      if (!keys.has(e.step)) return result("extra", i);
+      if (previous?.events[i] && !same(e, previous.events[i])) return result("changed", i);
+      const expected = plan.steps[i];
+      if (e.step !== expected.step) return result("order", i);
+      if (e.subject !== plan.subject) return result("subject", i);
+      if (e.by !== expected.by) return result("actor", i);
+      if (e.to !== expected.to) return result("target", i);
+      if (def.steps[i][2] === "limit") {
+        if (!whole(e.value, 0, 1000000000) || e.value > expected.value) return result("limit", i);
+      } else if (e.value !== expected.value) return result("value", i);
+      if (e.result !== "done") return result("rejected", i);
+    }
+    if (previous && r.events.length < previous.events.length) return result("changed", r.events.length);
+    if (r.complete && r.events.length !== plan.steps.length) return result("absent", r.events.length);
+    previous = r;
+    if (r.complete) earlierMatch = true;
+  }
+  if (now - previous.at >= plan.maxAge) return result("stale");
+  return result(previous.complete ? "match" : "incomplete");
+}
+
+// outcome-examples.js
+
+
+// All values are invented. Labels translate short reference codes for readers.
+const scenarios = {
+  signup: [
+    "An address was swapped",
+    "The page thanked the visitor, but the list saved a different test address.",
+    "save",
+    "value",
+    "ADDRESS-9",
+  ],
+  agent: [
+    "An agent went over budget",
+    "A $5 test limit was approved. The activity record shows a larger cost.",
+    "cost",
+    "value",
+    710,
+  ],
+  payment: [
+    "A payment was recorded twice",
+    "The order total looks right on screen. A second capture appears in the test records.",
+    "capture",
+    "duplicate",
+  ],
+  crm: [
+    "A lead went to the wrong team",
+    "The lead was saved. The person waiting for it would never see it.",
+    "assign",
+    "to",
+    "TEAM-2",
+  ],
+  order: [
+    "The store reserved too few items",
+    "The order says three units. The stock system reserved only two.",
+    "reserve",
+    "value",
+    2,
+  ],
+  refund: [
+    "The credit is short",
+    "The refund request was for $84. The credit in the test account is smaller.",
+    "credit",
+    "value",
+    4800,
+  ],
+  email: [
+    "A receipt is missing",
+    "A mail service accepted the example. The test inbox has no matching entry.",
+    "receive",
+    "missing",
+  ],
+  code: [
+    "The author checked their own work",
+    "The change looks complete. Its author also produced the test result.",
+    "verify",
+    "by",
+    "MAKER-1",
+  ],
+  website: [
+    "The button opened the wrong page",
+    "The button responds, but visitors reach a page the agency never intended.",
+    "arrive",
+    "value",
+    "PAGE-8",
+  ],
+  automation: [
+    "The last step ran too soon",
+    "All three steps appear in the log. The result was saved before processing finished.",
+    "process",
+    "reorder",
+  ],
+  handover: [
+    "The version changed at handover",
+    "The reviewer saw version 12. The client received version 11.",
+    "accept",
+    "value",
+    "BUILD-11",
+  ],
+  enterprise: [
+    "One person approved twice",
+    "The log has two approvals. Both came from the same person.",
+    "second",
+    "by",
+    "REVIEW-1",
+  ],
+};
+const variations = {
+  problem: "Find the problem",
+  clean: "Check a repair",
+  partial: "Incomplete evidence",
+  later: "Late duplicate",
+  changed: "Changed record",
+  stale: "Expired reading",
+};
+const exampleTime = 1797897600;
+const actors = ["OWNER-1", "MAKER-1", "REVIEW-2", "OPS-1"];
+const values = {
+  address: "ADDRESS-7",
+  units: 3,
+  cents: 8400,
+  limit: 500,
+  page: "PAGE-4",
+  pass: true,
+  button: "BUTTON-1",
+  test: "TEST-6",
+  outcome: "RESULT-1",
+  message: "MAIL-6",
+  version: "BUILD-12",
+  action: "ACTION-5",
+  lead: "LEAD-8",
+  job: "JOB-3",
+};
+const targets = {
+  website: ["SITE-1", "SITE-1", "SITE-1"],
+  signup: ["FORM-1", "FORM-1", "LIST-1"],
+  payment: ["SHOP-1", "TEST-1", "BOOK-1"],
+  crm: ["FORM-1", "SALES-1", "TEAM-1"],
+  order: ["SHOP-1", "STOCK-1", "DEPOT-1"],
+  refund: ["SHOP-1", "TEST-1", "BOOK-1"],
+  email: ["OUTBOX-1", "SERVER-1", "INBOX-1"],
+  code: ["SCOPE-1", "BUILD-12", "BUILD-12"],
+  agent: ["TASK-1", "TASK-1", "TASK-1", "BUDGET-1"],
+  automation: ["INPUT-1", "WORK-1", "RESULT-1"],
+  handover: ["JOB-1", "JOB-1", "JOB-1"],
+  enterprise: ["SITE-1", "SITE-1", "SITE-1", "SITE-1"],
+};
+function example(kind, mode = "problem", now = exampleTime) {
+  if (!Object.hasOwn(scenarios, kind) || !Object.hasOwn(variations, mode))
+    throw Error("Unknown example");
+  const def = workflows[kind],
+    position = Object.keys(scenarios).indexOf(kind) + 1;
+  const repair = ["clean", "changed", "later", "stale"].includes(mode);
+  const build = repair ? "BUILD-13" : "BUILD-12";
+  const common = {
+    kind,
+    id: "JOB-" + (position + (repair ? 100 : 0)),
+    build,
+    observer: "AUDIT-8",
+    scope: "example",
+  };
+  const steps = def.steps.map(([step, , unit], i) => ({
+    step,
+    by:
+      step === "first" ? "REVIEW-1" : step === "accept" && kind === "handover" ? "CLIENT-1" : actors[i],
+    to: targets[kind][i] === "BUILD-12" ? build : targets[kind][i],
+    value: unit === "version" ? build : values[unit],
+  }));
+  const subject = "ITEM-" + position;
+  const plan = {
+    format: "ln-outcome-plan/1",
+    ...common,
+    subject,
+    from: now - 7200,
+    until: now + 86400,
+    maxAge: 3600,
+    steps,
+  };
+  const events = steps.map((s, i) => ({
+    ...s,
+    subject,
+    at: now - 4000 + i,
+    record: "READ-" + ((repair ? 5000 : 0) + position * 100 + i),
+    result: "done",
+  }));
+  const reading = { format: "ln-outcome-reading/1", ...common, complete: true, at: now - 120, events };
+  const readings = [reading];
+  const [, , key, change, value] = scenarios[kind];
+  if (mode === "problem") {
+    const i = steps.findIndex((s) => s.step === key);
+    if (change === "duplicate") events.splice(i + 1, 0, { ...events[i], record: "MORE-" + position });
+    else if (change === "missing") events.splice(i, 1);
+    else if (change === "reorder") {
+      const at = events[i].at;
+      [events[i], events[i + 1]] = [
+        { ...events[i + 1], at },
+        { ...events[i], at: at + 1 },
+      ];
+    } else events[i][change] = value;
+  } else if (mode === "partial") {
+    reading.complete = false;
+    events.pop();
+  } else if (mode === "stale") reading.at = now - 3600;
+  else if (mode === "changed" || mode === "later") {
+    const fresh = events.map((e) => ({ ...e }));
+    if (mode === "changed") fresh[0].record = "NEW-" + position;
+    else fresh.push({ ...fresh.at(-1), at: now - 5, record: "MORE-" + position });
+    readings.push({ ...reading, at: now - 1, events: fresh });
+  }
+  return { plan, readings };
+}
+
+// outcome-input.js
+// JSON.parse otherwise silently replaces repeated fields. Only literal,
+// unescaped schema names and small integers are needed for these exchanges.
+const sizeLimit = 4 * 1024 * 1024;
+function parseFile(text) {
+  if (
+    typeof text !== "string" ||
+    !text.length ||
+    text.length > sizeLimit ||
+    new TextEncoder().encode(text).length > sizeLimit
+  )
+    throw Error("Use a file of 4 MiB or less.");
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw Error("Unreadable JSON.");
+  }
+  const stack = [];
+  for (const match of text.matchAll(
+    /"(?:[^"\\]|\\.)*"\s*:?|[{}[\]]|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+  )) {
+    const token = match[0];
+    if (token === "{") stack.push(new Set());
+    else if (token === "[") stack.push(null);
+    else if (token === "}" || token === "]") stack.pop();
+    else if (token.endsWith(":")) {
+      const key = token.slice(1, token.lastIndexOf('"'));
+      if (!/^[A-Za-z][A-Za-z0-9]{0,30}$/.test(key) || !stack.at(-1) || stack.at(-1).has(key))
+        throw Error("Use each field exactly once.");
+      stack.at(-1).add(key);
+    } else if (
+      token[0] !== '"' &&
+      (!/^(0|[1-9]\d*)$/.test(token) || !Number.isSafeInteger(Number(token)))
+    )
+      throw Error("Use whole numbers only.");
+    if (stack.length > 10) throw Error("Unexpected nesting.");
+  }
+  return parsed;
+}
+
+// goals.js
+// Closed vocabulary shared by the public exercise and the preparation owner.
+// A code conveys topics only. No original goal, account or decision crosses over.
+const topics = {
+  signup: [
+    "SU",
+    "Signup",
+    /\b(sign(?:ed|ing)?[ -]?ups?|subscrib\w*|newsletter|registrations?|register(?:ed|ing|s)?|opt[ -]?in|web form|join(?:ed)? the list)\b/,
+    "Compare the entered address with the saved test row.",
+    "Form and list",
+    "The list contains each test address exactly once.",
+  ],
+  payment: [
+    "PY",
+    "Payment",
+    /\b(payments?|check[ -]?out|charg(?:e[sd]?|ing)|card capture|paid twice|billed twice|debit(?:ed|s)?)\b/,
+    "Match the order to each capture and ledger entry.",
+    "Payments",
+    "The intended amount was captured once and recorded once.",
+  ],
+  agent: [
+    "AI",
+    "AI spending",
+    /\b(agents?|(?:over)?spend(?:ing)?|(?:over)?spent|budget|cost(?:s)? (?:more|limit|cap)|cap|allowance|overrun|permissions?)\b/,
+    "Check the authorized action, result and total cost.",
+    "Operations",
+    "A separate record confirms the result within the approved limit.",
+  ],
+  crm: [
+    "LD",
+    "Sales lead",
+    /\b(crm|leads?|sales (?:team|rep\w*|rout\w*|pipeline)|prospects?|enquir(?:y|ies)|inquir(?:y|ies))\b/,
+    "Compare the assigned sales team with the saved lead.",
+    "Sales",
+    "The saved lead belongs to the designated team.",
+  ],
+  order: [
+    "OR",
+    "Order",
+    /\b(orders?|ordered|inventor(?:y|ies)|stock|shipp(?:ed|ing)|shipments?|parcels?|units|dispatch\w*|quantit(?:y|ies))\b/,
+    "Match ordered, reserved and dispatched units.",
+    "Fulfilment",
+    "The quantity agrees across all three entries.",
+  ],
+  refund: [
+    "RF",
+    "Refund",
+    /\b(refund\w*|credit note|reimbursement\w*|credited|money back)\b/,
+    "Compare authorized refund and actual credit.",
+    "Finance",
+    "The full amount reached the intended test account.",
+  ],
+  website: [
+    "WB",
+    "Website",
+    /\b(web[ -]?(?:site|page)s?|page|buttons?|links?|redirect\w*|landing page|urls?)\b/,
+    "Follow the button and check the page that loaded.",
+    "Web team",
+    "The intended version and content are visible.",
+  ],
+  email: [
+    "EM",
+    "Email",
+    /\b(e[ -]?mails?|mail|mailbox|inbox|delivery receipt|outbox|messages?)\b/,
+    "Look for the matching message in the test inbox.",
+    "Mail team",
+    "The same message reference arrived at the destination.",
+  ],
+  automation: [
+    "FL",
+    "Automation",
+    /\b(automat\w*|work[ -]?flows?|sequence|pipeline|out of order|scheduled (?:tasks?|jobs?|runs?))\b/,
+    "Check the sequence of input, processing and output.",
+    "Operations",
+    "Each required step finished once and in order.",
+  ],
+  code: [
+    "SW",
+    "Code review",
+    /\b(code|software|self[ -]?test|pull request|developer|unit tests?|build (?:check|test)|test(?:ed|ing)? (?:the |a )?build)\b/,
+    "Match the build and requirement to a separate test.",
+    "Engineering",
+    "A different person checked the exact change.",
+  ],
+  handover: [
+    "HO",
+    "Handover",
+    /\b(hand(?:ed)?[ -]?(?:over|off)s?|client version|deliverables?|old(?:er)? (?:version|draft|copy))\b/,
+    "Compare the reviewed version with the handed over copy.",
+    "Delivery",
+    "The same version was submitted, reviewed and received.",
+  ],
+  enterprise: [
+    "AP",
+    "Approval",
+    /\b(approv(?:als?|ers?|ed?)|sign(?:ed)?[ -]?off|second reviewer|two people)\b/,
+    "Confirm two independent decisions before release.",
+    "Reviewers",
+    "Two distinct reviewers checked this version before release.",
+  ],
+};
+const byCode = new Map(Object.entries(topics).map(([id, row]) => [row[0], id]));
+function topicCode(kinds) {
+  if (
+    !Array.isArray(kinds) ||
+    !kinds.length ||
+    new Set(kinds).size !== kinds.length ||
+    kinds.some((k) => typeof k !== "string" || !Object.hasOwn(topics, k))
+  )
+    throw Error("Choose distinct topics.");
+  return "LAB-" + kinds.map((k) => topics[k][0]).join("-");
+}
+function decodeTopics(value) {
+  if (typeof value !== "string" || !/^LAB(?:-[A-Z]{2}){1,12}$/.test(value)) return null;
+  const kinds = value
+    .split("-")
+    .slice(1)
+    .map((v) => byCode.get(v));
+  return !kinds.includes(undefined) && new Set(kinds).size === kinds.length ? kinds : null;
+}
+
+// Common non-business uses of short words. Preserve offsets for ordering
+// and leave unrelated words alone, including valid topics later in a goal.
+const ignore = {
+  signup: /\b(?:cash register|registered office|register (?:a |the |my )?(?:domain|trademark|company))\b/g,
+  order: /\b(?:out of order|in order to|(?:alphabetical|chronological|ascending|descending|numerical|reverse|random) order|order (?:me |us )?(?:a|some|my|an|the usual))\b/g,
+  crm: /\blead (?:a|the|an|our|me|us|to)\b/g,
+  agent: /\b(?:(?:baseball|swim|bottle|graduation|knee) cap|cap (?:for|on|of) (?:a |the |this |my )?(?:bottle|pen|jar|marker))\b/g,
+  automation: /\b(?:sales pipeline|pipeline stage)\b/g,
+};
+function suggestTopics(text) {
+  if (typeof text !== "string" || text.length > 320 || /@|:\/\/|www\.|\d{8}|[<>]/i.test(text)) return null;
+  const words = text.toLowerCase().replace(/\s+/g, " ");
+  const mask = (pattern) => words.replace(pattern, (s) => " ".repeat(s.length));
+  // An email address on a signup form is the saved value. A separate
+  // delivery word (such as "inbox") should still select an email check.
+  const filters = { ...ignore };
+  if (topics.signup[2].test(mask(ignore.signup))) filters.email = /\be[ -]?mail address(?:es)?\b/g;
+  const kinds = Object.keys(topics)
+    .map((k) => [k, (filters[k] ? mask(filters[k]) : words).search(topics[k][2])])
+    .filter(([, pos]) => pos !== -1)
+    .sort((a, b) => a[1] - b[1])
+    .map(([kind]) => kind);
+  return kinds;
+}
+
+function practiceRequest(value) {
+  const kinds = decodeTopics(value);
+  if (!kinds) return null;
+  const names = kinds.map((k) => topics[k][1]);
+  return {
+    title: "Practice · " + (kinds.length > 4 ? kinds.length + " checks before handover" : names.join(", ")),
+    kind: kinds.length === 1 && kinds[0] === "signup" ? "signup" : "document",
+    request: [
+      value,
+      "Internal exercise only. Review invented evidence for " + names.join(", ") + ".",
+      "Keep each version separate. Record what is missing and what needs correction. Do not contact anyone or make external changes.",
+    ].join("\n"),
+    success:
+      "Match each result to its original record. Hold disputed work, recheck any repair and keep the decision with a person. No approval, sending, payment or publication.",
+  };
+}
+
+// Only a known reference can prefill editable owner tasks. It grants no role.
+function practiceTasks(request) {
+  const kinds = decodeTopics(request?.split("\n", 1)[0]);
+  if (!kinds) return null;
+  const items = ["Agree on the invented version, scope and limits. Keep real systems disconnected."];
+  const stride = kinds.length > 8 ? 2 : 1;
+  for (let i = 0; i < kinds.length; i += stride) {
+    items.push(
+      kinds
+        .slice(i, i + stride)
+        .map((k) => topics[k][3])
+        .join(" "),
+    );
+  }
+  items.push("Document each hold, any later evidence, and the limits of the check for a separate reviewer.");
+  return items.map((label) => ({ label, role: "owner", specialty: "qa" }));
+}
+
+// rehearsal.js
+// A replayable, invented exercise. The plan and the recorded steps are
+// evaluated by the same checker the offline owner uses. No external calls.
+
+
+
+
+
+const defaults = { cap: 500, spent: 710 };
+const maxMoves = 240;
+function cents(text) {
+  const m = /^(0|[1-9]\d{0,5})(?:\.(\d{1,2}))?$/.exec(String(text).trim());
+  if (!m) return null;
+  return Number(m[1]) * 100 + Number((m[2] || "").padEnd(2, "0"));
+}
+const usd = (n) => "$" + (n / 100).toFixed(2);
+function goalBudget(text) {
+  if (
+    typeof text !== "string" ||
+    text.length > 320 ||
+    (text.match(/\$/g) || []).length !== 2 ||
+    /[-+]\s*\$|[€₹£]/.test(text)
+  )
+    return null;
+  // Interpret only an explicit pair in dollars. Always show both fields
+  // before a run, even for recognized phrasing.
+  const amount = String.raw`\$(\d+(?:\.\d{1,2})?)`;
+  for (const [rule, reversed] of [
+    [`${amount}\\s*(?:versus|vs\\.?|against|of)\\s*(?:an?\\s+)?${amount}\\s*(?:cap|budget|limit)\\b`, false],
+    [
+      `\\b(?:spent|cost)\\s+${amount}\\s*(?:,|and|with)?\\s*(?:cap|limit|budget)(?: of)?\\s+${amount}(?![\\w.]|,\\d)`,
+      false,
+    ],
+    [
+      `\\b(?:cap|limit|budget)(?: of)?\\s+${amount}\\s*(?:,|and)?\\s*(?:spent|cost)\\s+${amount}(?![\\w.]|,\\d)`,
+      true,
+    ],
+  ]) {
+    const pair = new RegExp(rule, "i").exec(text);
+    if (!pair) continue;
+    const spent = cents(pair[reversed ? 2 : 1]);
+    const cap = cents(pair[reversed ? 1 : 2]);
+    return spent === null || cap === null ? null : { cap, spent };
+  }
+  return null;
+}
+
+const initial = (kind) => ({ kind, version: 1, mode: "original", reviewed: false, events: [] });
+const actions = {
+  repair: "Try a new version",
+  incomplete: "Try a partial reading",
+  complete: "Finish the reading",
+  review: "Record practice review",
+  undo: "Undo practice review",
+  duplicate: "Add a late duplicate",
+  changed: "Replace a record",
+  stale: "Let the evidence expire",
+};
+function start(kinds, budget = defaults, signup = "missing") {
+  return {
+    format: "ln-practice/1",
+    code: topicCode(kinds),
+    signup: kinds.includes("signup") ? signup : "missing",
+    cap: kinds.includes("agent") ? budget.cap : 0,
+    spent: kinds.includes("agent") ? budget.spent : 0,
+    moves: [],
+  };
+}
+
+// Independent test fixture for every destination. Step values are recorded
+// separately from the expected plan. Each entry is an invented action log.
+function records(kind, version, cap, spent, swap) {
+  const broken = version === 1;
+  const build = "BUILD-" + (11 + version);
+  const steps = {
+    signup: [
+      ["enter", "FORM-1", "ADDRESS-7"],
+      ["reply", "FORM-1", true],
+      ...(!broken || swap ? [["save", "LIST-1", broken ? "ADDRESS-9" : "ADDRESS-7"]] : []),
+    ],
+    payment: [
+      ["order", "SHOP-1", 8400],
+      ["capture", "TEST-1", 8400],
+      ...(broken ? [["capture", "TEST-1", 8400, "MAKER-1"]] : []),
+      ["ledger", "BOOK-1", 8400, "REVIEW-2"],
+    ],
+    agent: [
+      ["permit", "TASK-1", "ACTION-5"],
+      ["execute", "TASK-1", "ACTION-5"],
+      ["effect", "TASK-1", "RESULT-1"],
+      ["cost", "BUDGET-1", broken ? spent : Math.min(cap, spent)],
+    ],
+    crm: [
+      ["intake", "FORM-1", "LEAD-8"],
+      ["create", "SALES-1", "LEAD-8"],
+      ["assign", broken ? "TEAM-2" : "TEAM-1", "LEAD-8"],
+    ],
+    order: [
+      ["order", "SHOP-1", 3],
+      ["reserve", "STOCK-1", broken ? 2 : 3],
+      ["dispatch", "DEPOT-1", 3],
+    ],
+    refund: [
+      ["authorize", "SHOP-1", 8400],
+      ["refund", "TEST-1", 8400],
+      ["credit", "BOOK-1", broken ? 4800 : 8400],
+    ],
+    website: [
+      ["click", "SITE-1", "BUTTON-1"],
+      ["arrive", "SITE-1", broken ? "PAGE-8" : "PAGE-4"],
+      ["visible", "SITE-1", true],
+    ],
+    email: [
+      ["queue", "OUTBOX-1", "MAIL-6"],
+      ["accept", "SERVER-1", "MAIL-6"],
+      ...(broken ? [] : [["receive", "INBOX-1", "MAIL-6"]]),
+    ],
+    code: [
+      ["spec", "SCOPE-1", "TEST-6"],
+      ["build", build, "TEST-6"],
+      ["verify", build, "TEST-6", broken ? "MAKER-1" : "REVIEW-2"],
+    ],
+    automation: [
+      ["start", "INPUT-1", "JOB-3"],
+      ["process", "WORK-1", "JOB-3"],
+      ["finish", "RESULT-1", "JOB-3"],
+    ],
+    handover: [
+      ["submit", "JOB-1", build],
+      ["review", "JOB-1", build],
+      ["accept", "JOB-1", broken ? "BUILD-11" : build, "CLIENT-1"],
+    ],
+    enterprise: [
+      ["request", "SITE-1", build],
+      ["first", "SITE-1", build, "REVIEW-1"],
+      ["second", "SITE-1", build, broken ? "REVIEW-1" : "REVIEW-2"],
+      ["release", "SITE-1", build],
+    ],
+  }[kind];
+  const actors = ["OWNER-1", "MAKER-1", "REVIEW-2", "OPS-1"];
+  const entries = steps.map(([step, to, value, by], i) => ({ step, to, value, by: by || actors[i] }));
+  if (broken && kind === "automation") [entries[1], entries[2]] = [entries[2], entries[1]];
+  return entries;
+}
+
+function measure(run, item) {
+  const { kind, version, mode } = item;
+  const { plan } = example(kind, "clean", exampleTime);
+  const build = "BUILD-" + (11 + version);
+  const serial = version * 100 + Object.keys(topics).indexOf(kind);
+  plan.id = "DRILL-" + serial;
+  plan.build = build;
+  for (const s of plan.steps) {
+    if (s.value === "BUILD-13") s.value = build;
+    if (s.to === "BUILD-13") s.to = build;
+    if (s.step === "cost") s.value = run.cap;
+  }
+  const observed = records(kind, version, run.cap, run.spent, run.signup === "different");
+  const events = observed.map((step, i) => ({
+    ...step,
+    subject: plan.subject,
+    at: exampleTime - 3900 + i,
+    record: "LOG-" + (serial * 10 + i),
+    result: "done",
+  }));
+  const reading = {
+    format: "ln-outcome-reading/1",
+    scope: "example",
+    id: plan.id,
+    build,
+    kind,
+    observer: "AUDIT-8",
+    at: exampleTime - 300,
+    events,
+    complete: true,
+  };
+  const extend = ["complete", "duplicate", "changed", "stale"].includes(mode);
+  // Follow-up evidence extends the previous version. Do not reconstruct an
+  // earlier result and lose the original partial reading or its timestamp.
+  const readings = extend ? [...item.readings] : [reading];
+  if (mode === "incomplete") {
+    reading.events = events.slice(0, -1);
+    reading.complete = false;
+  } else if (mode === "complete") {
+    readings.push({ ...reading, at: exampleTime - 150 });
+  } else if (mode === "duplicate" || mode === "changed") {
+    const fresh = readings.at(-1).events.map((e) => ({ ...e }));
+    if (mode === "duplicate") fresh.push({ ...fresh.at(-1), record: "LATE-" + serial, at: exampleTime - 10 });
+    else fresh[0].record = "NEW-" + serial;
+    readings.push({ ...reading, events: fresh, at: exampleTime - 5 });
+  }
+  const result = checkOutcome(plan, readings, exampleTime + (mode === "stale" ? plan.maxAge : 0));
+  return { plan, readings, result };
+}
+
+function choices(item) {
+  if (item.mode === "incomplete") return ["complete"];
+  if (item.result.status !== "review") return ["repair", "incomplete"];
+  return [item.reviewed ? "undo" : "review", "duplicate", "changed", "stale"];
+}
+function requireRun(ok) {
+  if (!ok) throw Error("Choose a saved practice run created on this page.");
+}
+function replay(run) {
+  requireRun(
+    exact(run, ["format", "code", "signup", "cap", "spent", "moves"]) &&
+      run.format === "ln-practice/1" &&
+      Array.isArray(run.moves) &&
+      run.moves.length <= maxMoves &&
+      whole(run.cap, 0, 99999999) &&
+      whole(run.spent, 0, 99999999) &&
+      ["different", "missing"].includes(run.signup),
+  );
+  const kinds = decodeTopics(run.code);
+  requireRun(
+    kinds &&
+      (kinds.includes("agent") || (run.cap === 0 && run.spent === 0)) &&
+      (kinds.includes("signup") || run.signup === "missing"),
+  );
+  const items = kinds.map((k) => {
+    const item = initial(k);
+    return Object.assign(item, measure(run, item));
+  });
+  for (const move of run.moves) {
+    requireRun(Array.isArray(move) && move.length === 2 && whole(move[0], 0, items.length - 1));
+    const [position, action] = move;
+    const item = items[position];
+    requireRun(choices(item).includes(action));
+    const prior = item.reviewed;
+    if (action === "review" || action === "undo") item.reviewed = action === "review";
+    else {
+      if (action === "repair" || action === "incomplete") item.version++;
+      item.mode = action;
+      Object.assign(item, measure(run, item));
+      item.reviewed = false;
+    }
+    item.events.push({
+      action,
+      version: item.version,
+      result: item.result.title,
+      withdrawn: prior && !item.reviewed,
+    });
+  }
+  const held = items.filter((i) => i.result.status === "stop").length;
+  const open = items.filter((i) => i.result.status === "unknown").length;
+  const reviewed = items.filter((i) => i.reviewed).length;
+  const verdict = held
+    ? "Hold the handover"
+    : open
+      ? "Evidence incomplete"
+      : reviewed < items.length
+        ? "Human review needed"
+        : "Practice review complete";
+  return { items, held, open, reviewed, verdict };
+}
+function restore(text) {
+  requireRun(typeof text === "string" && text.length < 20000);
+  const run = parseFile(text);
+  replay(run);
+  return run;
+}
+
+function describe(item, step, event) {
+  if (!event) return "No record";
+  const expected = item.plan.steps[step];
+  const { steps, separate } = workflows[item.kind];
+  const entry = steps.find(([k]) => k === event.step);
+  if (!expected || expected.step !== event.step) {
+    if (entry?.[2] === "cents") return entry[1] + " · " + usd(event.value);
+    return entry?.[1] || "Extra action";
+  }
+  if (expected.by !== event.by) return human(event.by);
+  if (expected.to !== event.to) return human(event.to);
+  const unit = entry[2];
+  if (unit === "limit" || unit === "cents") return usd(event.value);
+  if (unit === "pass") return event.value ? "Pass" : "Fail";
+  const detail = [typeof event.value === "number" ? event.value + " units" : human(event.value)];
+  // Keep the decisive destination or independent role visible after a fix.
+  // Describe each side using its own record, even when the two now agree.
+  if (["assign", "save", "build", "verify", "receive"].includes(event.step))
+    detail.push(human(event.to));
+  if (separate.some((pair) => pair.includes(step))) detail.push(human(event.by));
+  return detail.join(" · ");
+}
+const human = (s) =>
+  s
+    .toLowerCase()
+    .replace("-", " ")
+    .replace(/^./, (c) => c.toUpperCase());
+function comparison(item) {
+  const events = item.readings.at(-1).events;
+  const steps = workflows[item.kind].steps;
+  const lines = [];
+  for (let i = 0; i < Math.max(item.plan.steps.length, events.length); i++) {
+    const expected = item.plan.steps[i],
+      event = events[i];
+    let want = expected ? describe(item, i, expected) : "No extra step";
+    let got = describe(item, i, event);
+    if (expected && event) {
+      if (expected.step !== event.step) want = steps[i][1];
+      else if (expected.by !== event.by) want = human(expected.by);
+      else if (expected.to !== event.to) want = human(expected.to);
+      else if (item.result.code === "changed" && i === item.result.step) {
+        want = human(item.readings[0].events[i].record);
+        got = human(event.record);
+      } else if (steps[i][2] === "limit") want = "Up to " + want;
+    }
+    lines.push({
+      title:
+        expected && event && expected.step !== event.step
+          ? "Step " + (i + 1)
+          : steps[i]?.[1] || "Extra record",
+      want,
+      got,
+      key: i === item.result.step,
+      original: item.result.code === "changed" && i === item.result.step,
+    });
+  }
+  return lines;
+}
+function finding(item) {
+  const { result } = item;
+  const point = comparison(item).find((line) => line.key);
+  if (result.code === "limit")
+    return usd(item.readings[0].events[3].value - item.plan.steps[3].value) + " over the limit.";
+  if (result.code === "repeated" && result.reopened)
+    return "An extra record arrived after the match. Check for a duplicate before trying again.";
+  if (result.code === "changed")
+    return "A record was replaced. Compare it with the earlier reading before relying on this result.";
+  if (result.code === "incomplete")
+    return "The observer has only part of the record. Finish the reading before deciding.";
+  if (result.code === "stale") return "The time limit passed. Ask for a fresh check.";
+  if (result.code === "repeated")
+    return item.kind === "payment" ? "The same order shows two charges." : "An action appears twice.";
+  if (result.code === "absent")
+    return item.kind === "signup"
+      ? "The page showed a confirmation. The test address never appeared on the list."
+      : "The mail service accepted the test. The message never appeared in the test inbox.";
+  if (point) return point.title + " · Expected " + point.want + " · Found " + point.got + ".";
+  return topics[item.kind][5];
+}
+function handover(run) {
+  const { items, held, open, reviewed, verdict } = replay(run);
+  const original = replay({ ...run, moves: [] }).items;
+  return [
+    "LAZYNEXT  /  PRACTICE HANDOVER",
+    "Invented records only · No real approval, message, charge or release.",
+    "Topics " + run.code + " · Carries no evidence or access.",
+    "",
+    verdict,
+    held + " held · " + open + " unclear · " + reviewed + " practice reviews recorded of " + items.length,
+    ...items.flatMap((item, i) => [
+      "",
+      i + 1 + ". " + topics[item.kind][1] + " · " + topics[item.kind][4],
+      "Original · " + finding(original[i]),
+      "Version " +
+        item.version +
+        " · " +
+        item.result.title +
+        (item.reviewed ? " · Practice review recorded" : ""),
+      ...(item.mode === "original" ? [] : [finding(item)]),
+      ...comparison(item).map((p) =>
+        [p.title, p.original ? "Earlier " + p.want : "Expected " + p.want, "Observed " + p.got].join(" · "),
+      ),
+      "Next · " + (item.reviewed ? "Keep a copy. Review again if anything changes." : item.result.next),
+      ...item.events.map(
+        (e) =>
+          "  v" +
+          e.version +
+          " · " +
+          actions[e.action] +
+          " · " +
+          e.result +
+          (e.withdrawn ? " · Review withdrawn" : ""),
+      ),
+    ]),
+    "",
+    "This exercise cannot verify an actual company account or prove anyone approved a release.",
+  ].join("\n");
+}
+
+// practice.js
+
+
+
+const el = (id) => document.getElementById(id);
+const text = (id, message) => {
+  el(id).textContent = message;
+};
+function make(tag, label, className) {
+  const node = document.createElement(tag);
+  node.textContent = label;
+  if (className) node.className = className;
+  return node;
+}
+function button(label, fn, className) {
+  const node = make("button", label, className);
+  node.type = "button";
+  node.addEventListener("click", fn);
+  return node;
+}
+const samples = {
+  agency: "Check a lost signup, a duplicate payment and an agent over budget",
+  shop: "Check stock, a partial refund and a missing email",
+  team: "Review a code change, two approvals and a handover",
+};
+const selector = new Map();
+let selected = [],
+  exercise = null,
+  position = 0,
+  generation = 0;
+let customMoney = false,
+  customSignup = false;
+const warn = (message = "") => text("lab-warning", message);
+for (const [kind, info] of Object.entries(topics)) {
+  const node = button(info[1], () => {
+    if (selected.includes(kind)) selected = selected.filter((k) => k !== kind);
+    else selected = [...selected, kind];
+    warn();
+    showTopics();
+  });
+  selector.set(kind, node);
+  el("topics").append(node);
+}
+
+function showTopics() {
+  const count = selected.length;
+  const names = selected.map((k) => topics[k][1]).join(" · ");
+  const costs = selected.includes("agent") ? [el("limit"), el("spent")].map((box) => cents(box.value)) : [];
+  const preview = !costs.length
+    ? ""
+    : costs.includes(null)
+      ? " · Check the amounts below"
+      : " · " + usd(costs[1]) + " spent of " + usd(costs[0]);
+  text("picks", names ? "Selected · " + names + preview : "Choose topics yourself or try an example.");
+  text("quick-run", !count ? "Choose topics" : "Try " + count + (count === 1 ? " check" : " checks") + " →");
+  text("plan-count", count + (count === 1 ? " check" : " checks"));
+  for (const [kind, node] of selector) node.setAttribute("aria-pressed", String(selected.includes(kind)));
+  el("checks").replaceChildren(
+    ...selected.map((k) => {
+      const row = make("li", "");
+      row.append(make("strong", topics[k][1]), make("span", topics[k][3]));
+      return row;
+    }),
+  );
+  if (!count) el("checks").append(make("li", "Choose the checks below the text box or try an example."));
+  el("money-fields").hidden = !selected.includes("agent");
+  el("signup-field").hidden = !selected.includes("signup");
+  el("run-checks").disabled = !count;
+}
+function setAmounts(amounts) {
+  const { cap, spent } = amounts || defaults;
+  el("limit").value = (cap / 100).toFixed(2);
+  el("spent").value = (spent / 100).toFixed(2);
+  text(
+    "money-hint",
+    amounts
+      ? "Amounts read from your example. Check both before running."
+      : "Example amounts. Enter your own invented figures here.",
+  );
+}
+function suggest() {
+  const value = el("goal").value;
+  const recognized = suggestTopics(value);
+  selected = recognized || [];
+  warn();
+  text(
+    "goal-message",
+    recognized === null
+      ? "Clear private details, links, long numbers and brackets. Or choose from the examples below."
+      : value.trim() && !selected.length
+        ? "I couldn’t match those words. Choose the checks yourself."
+        : "",
+  );
+  if (!customMoney) setAmounts(recognized && goalBudget(value));
+  if (!customSignup)
+    el("signup-result").value = /wrong address|swapp?ed|mix[ -]?up|different address/i.test(value)
+      ? "different"
+      : "missing";
+  showTopics();
+}
+el("goal").addEventListener("input", suggest);
+el("signup-result").onchange = () => {
+  customSignup = true;
+};
+for (const id of ["spent", "limit"])
+  el(id).oninput = () => {
+    customMoney = true;
+    warn();
+    text("money-hint", "Using the amounts in these two boxes.");
+    showTopics();
+  };
+for (const b of el("presets").querySelectorAll("button"))
+  b.onclick = () => {
+    customMoney = customSignup = false;
+    el("goal").value = samples[b.dataset.example] || "";
+    suggest();
+    if (b.dataset.example === "all") {
+      selected = Object.keys(topics);
+      showTopics();
+    }
+    if (window.innerWidth > 760) el("plan-heading").focus();
+  };
+
+function download(name, content, type) {
+  const link = document.createElement("a");
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+const stateOf = (r) =>
+  r.reviewed
+    ? "Reviewed in practice"
+    : r.result.reopened
+      ? "Reopened"
+      : { stop: "Hold", review: "For review", unknown: "Unclear" }[r.result.status];
+function select(i, message = "") {
+  position = i;
+  render(message);
+  el("topic-title").focus();
+}
+function act(action) {
+  if (exercise.moves.length >= maxMoves) {
+    warn("This practice history is full. Save it and start a new exercise.");
+    return;
+  }
+  const old = replay(exercise).items[position];
+  if (!choices(old).includes(action)) return;
+  const updated = { ...exercise, moves: [...exercise.moves, [position, action]] };
+  const current = replay(updated).items[position];
+  exercise = updated;
+  const status = current.events.at(-1).withdrawn
+    ? "Earlier practice review withdrawn."
+    : current.reviewed
+      ? "Practice review recorded on this version only."
+      : current.result.title + ".";
+  select(position, status);
+}
+
+function render(message = "") {
+  const group = replay(exercise);
+  const { items, held, open, reviewed } = group;
+  const item = items[position];
+  warn();
+  text("total", held + " held · " + open + " unclear · " + reviewed + " of " + items.length + " reviewed");
+  text("verdict", group.verdict);
+  el("queue").replaceChildren(
+    ...items.map((entry, i) => {
+      const node = button("", () => select(i));
+      node.append(
+        make("span", String(i + 1).padStart(2, "0"), "mono"),
+        make("strong", topics[entry.kind][1]),
+        make("small", stateOf(entry)),
+      );
+      node.dataset.status = entry.result.status;
+      node.setAttribute("aria-current", String(i === position));
+      return node;
+    }),
+  );
+  el("jump-check").replaceChildren(
+    ...items.map((entry, i) => new Option(i + 1 + ". " + topics[entry.kind][1] + " · " + stateOf(entry), i)),
+  );
+  el("jump-check").selectedIndex = position;
+  text("topic-title", topics[item.kind][1] + " · " + (item.reviewed ? "Review recorded" : item.result.title));
+  text("version", "VERSION " + item.version + "  /  INVENTED");
+  text("flag", stateOf(item));
+  el("flag").dataset.status = item.result.status;
+  text("reason", finding(item));
+  el("evidence").replaceChildren(
+    ...comparison(item).map((p) => {
+      const line = make("div", "", "lab-step");
+      const title = make("strong", p.title);
+      if (p.key) {
+        line.classList.add("lab-delta");
+        title.append(make("small", "Check here"));
+      }
+      const pair = make("dl", "");
+      for (const [label, value] of [
+        [p.original ? "Earlier" : "Expected", p.want],
+        ["Observed", p.got],
+      ]) {
+        const div = make("div", "");
+        div.append(make("dt", label), make("dd", value));
+        pair.append(div);
+      }
+      line.append(title, pair);
+      return line;
+    }),
+  );
+  text("responsible", topics[item.kind][4] + " · Next step");
+  text(
+    "advice",
+    item.reviewed
+      ? "Keep this version with its evidence. A later change will withdraw the practice review."
+      : item.result.next,
+  );
+  const buttons = choices(item).map((key, i) => {
+    const b = button(actions[key], () => act(key), !i && key !== "undo" ? "lab-primary" : "");
+    b.dataset.action = key;
+    return b;
+  });
+  if (items.length > 1)
+    buttons.push(
+      button("Next check →", () => {
+        // Always permit a full cycle including previous decisions.
+        select((position + 1) % items.length);
+      }),
+    );
+  if (group.reviewed === items.length)
+    buttons.unshift(button("View practice handover", showNote, "lab-primary"));
+  el("buttons").replaceChildren(...buttons);
+  el("log").open = false;
+  const original = replay({ ...exercise, moves: [] }).items[position];
+  el("history").replaceChildren(
+    make("li", "Version 1 · " + finding(original)),
+    ...item.events.map((e) =>
+      make(
+        "li",
+        "Version " +
+          e.version +
+          " · " +
+          actions[e.action] +
+          " · " +
+          e.result +
+          (e.withdrawn ? " · Review withdrawn" : ""),
+      ),
+    ),
+  );
+  text("run-message", message);
+}
+el("jump-check").onchange = () => select(el("jump-check").selectedIndex);
+function begin(run) {
+  generation++;
+  warn();
+  exercise = run;
+  el("setup").hidden = true;
+  el("goal").value = el("resume-file").value = "";
+  el("note").hidden = true;
+  el("restart").hidden = el("run").hidden = el("work").hidden = false;
+  el("quick-save").hidden = el("open-note").hidden = false;
+  text("lab-heading", "Review the evidence");
+  position = Math.max(
+    0,
+    replay(run).items.findIndex((item) => !item.reviewed),
+  );
+  render();
+  el("lab-heading").focus();
+}
+el("run-checks").onclick = () => {
+  if (!selected.length) return;
+  const budget = { cap: cents(el("limit").value), spent: cents(el("spent").value) };
+  if (selected.includes("agent") && (budget.cap === null || budget.spent === null)) {
+    warn("Use a dollar amount from 0 to 999999.99 with no currency sign and at most two decimal places.");
+    el(budget.cap === null ? "limit" : "spent").focus();
+    return;
+  }
+  begin(start(selected, budget, el("signup-result").value));
+};
+el("view-plan").onclick = () => {
+  el("plan-heading").focus();
+  el("plan-heading").scrollIntoView({ block: "start" });
+};
+el("quick-run").onclick = () => {
+  if (selected.length) el("run-checks").click();
+  else {
+    el("adjust").open = true;
+    el("adjust").querySelector("summary").focus();
+  }
+};
+el("resume-file").onchange = async () => {
+  const file = el("resume-file").files[0],
+    turn = ++generation;
+  el("resume-file").value = "";
+  if (!file) return;
+  try {
+    if (file.size > 20000) throw Error();
+    const run = restore(await file.text());
+    if (turn === generation) begin(run);
+  } catch {
+    if (turn === generation)
+      warn("That file could not be replayed. Choose a practice JSON file from this page.");
+  }
+};
+function showNote() {
+  text("note-body", handover(exercise));
+  text("topic-code", exercise.code);
+  el("work").hidden = el("open-note").hidden = el("quick-save").hidden = true;
+  el("note").hidden = false;
+  el("note-title").focus();
+}
+el("open-note").onclick = showNote;
+el("back-work").onclick = () => {
+  el("note").hidden = true;
+  el("work").hidden = el("open-note").hidden = el("quick-save").hidden = false;
+  el("topic-title").focus();
+};
+el("save-text").onclick = () =>
+  download("Practice-handover.txt", handover(exercise), "text/plain;charset=utf-8");
+el("save-run").onclick = el("quick-save").onclick = () =>
+  download("Practice-run.json", JSON.stringify(exercise), "application/json");
+function clear() {
+  generation++;
+  customMoney = customSignup = false;
+  warn();
+  text("goal-message", "");
+  exercise = null;
+  text("lab-heading", "What needs checking?");
+  el("restart").hidden = el("run").hidden = true;
+  el("setup").hidden = false;
+  el("goal").value = el("resume-file").value = "";
+  for (const d of document.querySelectorAll(".lab details")) d.open = false;
+  for (const id of [
+    "history",
+    "note-body",
+    "topic-code",
+    "queue",
+    "evidence",
+    "buttons",
+    "jump-check",
+    "total",
+    "verdict",
+    "topic-title",
+    "reason",
+    "run-message",
+  ])
+    el(id).replaceChildren();
+  selected = ["signup", "payment", "agent"];
+  el("signup-result").value = "missing";
+  setAmounts();
+  showTopics();
+}
+const nav = document.querySelector(".top nav");
+const menu = button("Menu", () => {
+  const open = menu.getAttribute("aria-expanded") !== "true";
+  menu.setAttribute("aria-expanded", String(open));
+  menu.textContent = open ? "Close menu" : "Menu";
+});
+nav.id = "site-menu";
+menu.id = "menu-button";
+menu.setAttribute("aria-expanded", "false");
+menu.setAttribute("aria-controls", nav.id);
+nav.before(menu);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
+    menu.click();
+    menu.focus();
+  }
+});
+el("restart").onclick = () => {
+  if (
+    exercise.moves.length &&
+    !window.confirm("Clear this practice history? Save a copy first to keep your work.")
+  )
+    return;
+  clear();
+  el("goal").focus();
+};
+window.addEventListener("pagehide", clear);
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) clear();
+});
+clear();
+el("startup").hidden = true;
+</script>
 
 </head>
 <body>
@@ -49,7 +1999,13 @@
     </div>
     <button id="restart" hidden>New exercise</button>
   </header>
-  <noscript><p>Turn on JavaScript for the practice desk or <a href="/sample">read the sample handover</a>.</p></noscript>
+  <section class="lab-plan" id="startup" aria-labelledby="startup-title">
+    <h2 id="startup-title">Try a signup check on paper</h2>
+    <p>A form says “Thank you” on a phone and a laptop. Neither signup reached the test list. Would you approve the fix?</p>
+    <p><strong>Hold the handover.</strong> Ask for a new test on both screens. Check that each address appears exactly once in the right list. Then have another person review the result.</p>
+    <p>For the interactive exercise, allow JavaScript and reload this page.</p>
+    <a class="more" href="/sample">Read the sample handover</a>
+  </section>
   <div id="setup" class="lab-grid" hidden>
     <section aria-labelledby="lab-goal" class="lab-entry">
       <p class="lead">Describe a problem or try the sample below. See what needs fixing before you hand work back.</p>

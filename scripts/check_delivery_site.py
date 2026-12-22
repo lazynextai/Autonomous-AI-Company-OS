@@ -154,6 +154,7 @@ def check(images: Path | None = None):
 
             context.route("**/*", respond)
             for path in PAGES:
+                before_load = len(network)
                 page.goto(ORIGIN + "/" + path)
                 assert page.locator("main h1").count() == 1
                 small = page.locator("header a, footer nav a, .bottom a, a.more, a.button, summary").evaluate_all(
@@ -201,8 +202,11 @@ def check(images: Path | None = None):
                         if images and width in [390,1440]:
                             page.locator(".routing").screenshot(path=images / f"receipt-{width}.png")
                 elif path == "practice":
-                    # Allow the site icon to finish before checking the local exercise.
                     page.wait_for_load_state("networkidle")
+                    # All required assets must arrive with the HTML even during a release.
+                    assert page.locator("#setup").is_visible() and page.locator("#startup").is_hidden()
+                    assert all(urlsplit(url).path in {"/practice", "/favicon.ico", "/favicon.svg", "/favicon.png"}
+                               for url in network[before_load:]), network[before_load:]
                     count = len(network)
                     page.locator("#goal").fill("A budget check for a pretend agent and a newsletter")
                     page.locator("#spent").fill("1.55")
@@ -537,7 +541,7 @@ def check(images: Path | None = None):
         context = browser.new_context(java_script_enabled=False, service_workers="block")
         context.route("**/*", respond)
         page = context.new_page()
-        for path, needle in (("handover", "The footer lost a record."), ("replay", "Reopened"), ("pilot", "Customer access is closed"), ("sample","0 matches"), ("","Blocked")):
+        for path, needle in (("practice", "Hold the handover."), ("handover", "The footer lost a record."), ("replay", "Reopened"), ("pilot", "Customer access is closed"), ("sample","0 matches"), ("","Blocked")):
             page.goto(ORIGIN + "/" + path)
             assert needle in page.locator("main").inner_text()
             assert not page.locator(".switch, #planner").is_visible()
