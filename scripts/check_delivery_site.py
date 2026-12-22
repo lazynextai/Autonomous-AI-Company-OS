@@ -17,7 +17,7 @@ ORIGIN = "https://lazynext.com"
 CSP = next(line.split(": ",1)[1] for line in (PUBLIC / "_headers").read_text().splitlines()
            if "Content-Security-Policy:" in line)
 ARTICLE = "blog/three-times-our-own-metrics-lied-to-us/"
-PAGES = ("", "retry", "replay", "handover", "sample", "pilot", "pricing", "docs", "benchmark", "legal", "privacy", "terms", "accessibility", ARTICLE)
+PAGES = ("", "outcomes", "retry", "replay", "handover", "sample", "pilot", "pricing", "docs", "benchmark", "legal", "privacy", "terms", "accessibility", ARTICLE)
 
 
 def partial_outage(targets: list[str]):
@@ -164,7 +164,7 @@ def check(images: Path | None = None):
                 )
                 if small:
                     failures.append((width, path, "small targets", small))
-                if images and width in [390,1440] and path in ["","retry","sample","replay","handover","pilot","benchmark"]:
+                if images and width in [390,1440] and path in ["","outcomes","retry","sample","replay","handover","pilot","benchmark"]:
                     page.screenshot(path=images / f"{path or 'home'}-{width}.png", full_page=True)
                     if path == "":
                         page.screenshot(path=images / f"headline-{width}.png")
@@ -200,6 +200,23 @@ def check(images: Path | None = None):
                         assert "different test list" in detail.inner_text()
                         if images and width in [390,1440]:
                             page.locator(".routing").screenshot(path=images / f"receipt-{width}.png")
+                elif path == "outcomes":
+                    desk = page.locator("#outcome-desk")
+                    assert desk.is_visible()
+                    picker = desk.locator("#outcome-kind")
+                    assert picker.locator("option").count() == 12
+                    page.wait_for_load_state("networkidle")
+                    count = len(network)
+                    for option in picker.locator("option").all():
+                        picker.select_option(option.get_attribute("value"))
+                        assert "hold" in desk.locator("#outcome-state").inner_text().lower()
+                        desk.locator("#outcome-repair").click()
+                        assert "human review" in desk.locator("#outcome-title").inner_text()
+                        desk.locator("#outcome-repair").click()
+                        assert "reopened" in desk.locator("#outcome-state").inner_text().lower()
+                    desk.locator("#outcome-mode").select_option("partial")
+                    assert desk.locator("#outcome-state").inner_text().lower() == "leave open"
+                    assert len(network) == count, network[count:count+4]
                 elif path == "retry":
                     replay = page.locator("#saved-order")
                     def load_steps(data):

@@ -1,0 +1,117 @@
+#problem:empty,
+#review-error:empty,
+#edit-alert:empty {
+  display: none;
+}
+#review-error,
+#edit-alert {
+  color: #962512;
+  background: #fff4eb;
+  padding: 1rem;
+}
+#account-list {
+  margin-block: 1rem;
+  padding: 1rem;
+  background: var(--paper);
+  border-radius: 8px;
+}
+#assumptions #inputs {
+  gap: 0.7rem 1rem;
+  margin-block: 1rem;
+}
+#inputs label,
+#edit-fields label {
+  margin: 0.38rem 0;
+}
+#edit-fields {
+  margin-block: 1.2rem;
+}
+#references,
+#event-inputs,
+#record .row {
+  margin-block: 1rem;
+}
+#record .attest {
+  display: block;
+}
+#start-error,
+#entry-error {
+  color: #93262a;
+  font-weight: 650;
+}
+#events {
+  padding-left: 1.5rem;
+  overflow-wrap: anywhere;
+}
+#complete {
+  display: inline-block;
+  width: 1.15rem;
+  min-height: 1.15rem;
+  vertical-align: middle;
+  margin-right: 0.5rem;
+}
+#finish-review label {
+  display: block;
+}
+#monthly-result dl {
+  margin-bottom: 1.25rem;
+}
+.row label {
+  max-width: 100%;
+}
+label input[type="file"] {
+  padding: 0.68rem;
+  overflow: hidden;
+}
+#result .row label {
+  flex: 1 1 18rem;
+}
+#private-files .row,
+#edit-account .row {
+  margin-top: 1rem;
+}
+#create-plan .pair,
+#create-plan .row {
+  margin-block: 1rem;
+}
+#plan-error {
+  color: #93262a;
+  font-weight: 650;
+}
+#create-plan input,
+#create-plan select {
+  max-width: 24rem;
+}
+#pending-list article {
+  padding-block: 0.5rem;
+}
+#decision,
+#finding,
+#reason {
+  border-left: 4px solid var(--teal);
+  background: var(--pale);
+}
+[aria-invalid="true"] {
+  border-color: #93262a;
+  background: #fff4eb;
+}
+@media (max-width: 59rem) {
+  .pair label {
+    margin: 0.75rem 0;
+  }
+  .pair h3 {
+    margin-top: 1.35rem;
+  }
+  #account-list h3:first-child {
+    margin-top: 0.5rem;
+  }
+}
+@media print {
+  #edit-account,
+  #book,
+  #private-files,
+  input,
+  #review-view > section:first-child {
+    display: none;
+  }
+}

@@ -1,3 +1,4 @@
+import { decisionCard, setAdvice } from "./decisions.js";
 import {
   h,
   icon,
@@ -168,7 +169,7 @@ function receipt(j, owner) {
   const match = j.proof?.release === j.release;
   const checkUrl =
     "https://dashboard.lazynext.com/delivery#job=" + j.id + "&check=" + j.ticket + "&build=" + j.release;
-  return h`<section class="panel stack"><h2>Signup form practice</h2>
+  return h`<section class="panel stack" data-check-panel><h2>Signup form practice</h2>
     <p>Use only the private rehearsal at <strong>/landing</strong>. A confirmation on screen and a receipt in the test list are checked separately.</p>
     ${j.release && h`<div><h3>Preview version</h3><code>${j.release}</code></div>`}
     ${
@@ -339,7 +340,7 @@ function actions(j, role, ai) {
         ? handover(j.handover)
         : j.stage !== "work" &&
           j.work &&
-          h`<section class="panel stack">
+          h`<section class="panel stack" data-submitted>
       <h2>Submitted version ${j.version}</h2>${work(j.work)}${findings(j)}
       <small>Version reference <code>${j.digest}</code></small></section>`
     }
@@ -451,25 +452,13 @@ export function job(state) {
       )}</nav>`
     }
     ${j.blocked && callout("Handover on hold", "The approved evidence changed, expired or is unavailable. This version cannot be delivered or accepted. The owner can reopen the work.", "warn")}
-    <div class="two-columns"><div class="stack">
+    ${state.tab === "job" && h`<div id="current-decision">${decisionCard(j, state.data.ai, role)}</div>`}
+    <div class="two-columns"><div class="stack" data-review-panel>
       ${owner && state.tab === "access" ? access(j) : owner && state.tab === "history" ? timeline(j) : actions(j, role, state.data.ai)}
     </div>${side(j, role)}</div>`;
 }
-const setAdvice = {
-  missing: "At least one earlier record is gone. Ask the list owner to reconcile the change.",
-  duplicate: "One attempt now has more than one record. Check for repeated processing.",
-  misrouted: "A record has the wrong list or release. Review the routing before handover.",
-  recipient: "The saved test address differs from the one entered. Check how the form maps the address.",
-  unverified: "The test list could not prove which address was saved. Ask its owner for the original mapping.",
-  retry_conflict: "A record number was reused for a different signup, list or version. Ask the test list owner to check the retry.",
-  changed: "The record, its times or the evidence changed. Review both readings.",
-  shared: "One record served more than one attempt. Check the list for merged signups.",
-  timing: "The record dates do not match the reviewed test window. Check the original records and clocks.",
-  incomplete: "The full set could not be confirmed. Check the window and the list with its owner.",
-  unavailable: "The independent list check is unavailable. Confirm read permission before trying again.",
-};
 function pilot(j, owner) {
-  return h`<section class="panel stack">
+  return h`<section class="panel stack" data-check-panel>
     <h2>Private preview evidence</h2>
     ${
       j.checkReady

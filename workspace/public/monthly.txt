@@ -1,0 +1,1183 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; script-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan and review monthly work | Lazynext</title>
+<style>:root {
+  color-scheme: light;
+  --text: #132a3f;
+  --slate: #455b70;
+  --line: #d4dfeb;
+  --mint: #b8f8df;
+  --teal: #006351;
+  --pale: #e7f7f1;
+  --blue: #1244ad;
+  --paper: #f4f7fa;
+  font: 100%/1.55 system-ui, -apple-system, sans-serif;
+  color: var(--text);
+  background: var(--paper);
+}
+*, ::after, ::before { box-sizing: border-box }
+body, h1, h2, h3, p, dl, dd, ol { margin: 0 }
+h1, h2, h3, button, input, select, p, dt, dd, td, a, span { overflow-wrap: anywhere }
+[hidden] { display: none !important }
+a { color: var(--blue); text-underline-offset: .19em }
+.skip { position: absolute; top: -10rem; left: 1rem; background: white; padding: 1rem; z-index: 100 }
+.skip:focus { top: 1rem }
+:focus-visible { outline: 3px solid #d36900; outline-offset: 3px }
+:focus:not(:focus-visible), [tabindex="-1"]:focus { outline: none }
+button, select, input {
+  border-radius: 7px;
+  border: 1px solid #8093a7;
+  background: #fff;
+  line-height: 1.3;
+  font: inherit;
+  color: var(--text);
+  padding: .6rem .85rem;
+  max-width: 100%;
+  min-height: 44px;
+}
+button, summary { cursor: pointer; font-weight: 650 }
+button { font-size: .91rem; line-height: 1.3 }
+button.primary { background: var(--blue); border-color: var(--blue); color: white }
+button:hover:not(:disabled) { background: #e4ecff; color: #173883; border-color: currentColor }
+button:disabled { color: #627481; background: #eef3f8; cursor: default }
+.row, .top, .layout { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem }
+.top, .heading { justify-content: space-between }
+.top { padding: 1.05rem max(4.7vw, (100vw - 78rem) / 2); background: var(--text); color: white }
+.top button { color: white; background: transparent; border-color: #b0bfd1 }
+.top .primary { color: var(--text); background: var(--mint); border-color: var(--mint) }
+.word { font-size: 1.25rem; font-weight: 820; letter-spacing: -.045em }
+.word span { font-size: 1rem; color: #dbe7f6; font-weight: 500; letter-spacing: -.012em; margin-left: .4rem }
+#message { padding: .65rem 4.7vw; color: #064b40; background: #dff5ee; text-align: center; font-size: .9rem }
+#message.bad, #error { color: #93262a; background: #fff0ee }
+main { width: min(90.6%, 78rem); margin: 2.6rem auto 5rem }
+.kicker { font: 680 .79rem/1.5 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .045em; color: var(--teal) }
+h1 { font-size: clamp(2rem, 4vw, 3.2rem); letter-spacing: -.045em; max-width: 30ch; line-height: 1.12; margin: .45rem 0 1rem; text-wrap: balance }
+h2 { font-size: clamp(1.25rem, 2.6vw, 1.56rem); line-height: 1.22; letter-spacing: -.025em }
+h3 { line-height: 1.35; letter-spacing: -.013em }
+.lead { font-size: 1.08rem; max-width: 72ch; margin: 0 0 1.7rem }
+p { max-width: 80ch; color: var(--slate); margin: .85rem 0 }
+.dates, .panel, details, pre { border-radius: 14px; border: 1px solid var(--line); background: white }
+.dates { padding: 0; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin-bottom: 1.75rem; list-style: none }
+.dates li { padding: 1.1rem 1.4rem; display: grid; align-content: start; gap: .12rem; border-left: 1px solid var(--line) }
+.dates li:first-child { border: 0 }
+.dates b { color: var(--teal); font-size: .79rem; text-transform: uppercase; letter-spacing: .05em }
+.dates span { font-weight: 670 }
+.dates time { font-size: .9rem; color: var(--slate) }
+.layout { align-items: flex-start; flex-wrap: nowrap; gap: 1.5rem; margin-bottom: 1.5rem }
+nav { width: 17rem; display: grid; gap: .3rem; flex: none }
+nav button { display: flex; align-items: center; justify-content: space-between; gap: .5rem; background: transparent; border: 1px solid transparent; text-align: left; font-weight: 560 }
+nav button[aria-current] { background: #dbe8ff; border-color: #bdcff5; color: #153c92; font-weight: 750 }
+nav button span { font-size: .8rem; font-variant-numeric: tabular-nums; padding: .1rem .4rem; color: var(--slate); background: #fff; border-radius: .3rem }
+.panel { min-width: 0; flex: 1; padding: clamp(1rem, 2.45vw, 1.85rem); margin-bottom: 1rem }
+#searchbar, #fields { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem }
+label { display: grid; font-size: .92rem; font-weight: 650; gap: .34rem; min-width: 0; align-content: end }
+label input, label select { display: block; width: 100%; min-width: 0; font-size: 1rem; font-weight: 450 }
+#count { margin: 1.2rem 0 }
+article { padding: 1.25rem 0; border-top: 1px solid var(--line) }
+article p { margin: .6rem 0 }
+article .row { justify-content: space-between }
+.meta { color: var(--slate); font-size: .88rem }
+.prompt, .empty { background: var(--paper); padding: .8rem 1rem; border-radius: 8px; margin: .9rem 0; color: var(--text) }
+.tag { display: inline-block; border-radius: 4px; padding: .23rem .52rem; font-size: .77rem; background: var(--pale); color: var(--teal); font-weight: 700; margin-right: .4rem }
+#paging { padding-top: 1rem; border-top: 1px solid var(--line); justify-content: flex-end }
+details { margin: .75rem 0; padding: 1rem 1.25rem }
+summary { padding-block: .25rem }
+pre { background: var(--paper); font: .87rem/1.6 ui-monospace, monospace; padding: 1rem; overflow: auto }
+dialog { margin: auto; border: 1px solid var(--line); border-radius: 16px; width: min(92%, 48rem); max-height: 90dvh; padding: 0 1.5rem 1.75rem; color: inherit }
+dialog::backdrop { background: rgb(12 30 48 / .52) }
+dialog .heading { position: sticky; top: 0; background: white; border-bottom: 1px solid var(--line); padding: 1rem 0 }
+dialog :focus { scroll-margin-top: 8rem }
+#error:not(:empty) { padding: .8rem }
+#discard { color: #93262a }
+.pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem }
+dl { margin-top: 1rem }
+dl div { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; padding: .58rem 0; border-top: 1px solid var(--line) }
+dt { color: var(--slate) }
+dd { font-weight: 650; text-align: right; font-variant-numeric: tabular-nums }
+.scroll { overflow-x: auto }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .93rem }
+th, td { padding: .6rem .72rem; border-bottom: 1px solid var(--line); text-align: left }
+thead { background: #e8eef6 }
+td { white-space: nowrap }
+@media (max-width: 59rem) {
+  .layout { display: block }
+  nav { width: 100%; grid-template-columns: repeat(2,minmax(0,1fr)); margin-bottom: 1.35rem }
+  nav button { background: white; border-color: var(--line) }
+  .pair { display: block }
+  .dates { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .dates li:nth-child(3) { border-left: 0 }
+  .dates li:nth-child(n+3) { border-top: 1px solid var(--line) }
+}
+@media (max-width: 35rem) {
+  main { margin-top: 1.65rem }
+  button { padding: .58rem .65rem; font-size: .86rem }
+  nav { gap: .3rem }
+  nav button { font-size: .82rem; gap: .25rem }
+  #fields, #searchbar { grid-template-columns: minmax(0,1fr) }
+  .dates li { padding: .75rem; font-size: .9rem }
+  .dates time { font-size: .8rem }
+  .top .row { gap: .4rem }
+  dialog { padding-inline: 1rem }
+}
+@media print {
+  body { background: #fff }
+  .top { background: #fff; color: var(--text) }
+  .word span { color: var(--text) }
+  main { margin: .5rem auto; width: 100% }
+  .layout, .pair { display: block }
+  .panel, article { break-inside: avoid }
+  table { font-size: 8pt; table-layout: fixed }
+  th, td { white-space: normal; padding: .32rem }
+  nav, button, #message, #searchbar, dialog, .skip { display: none !important }
+}
+.price-options{margin-bottom:1rem}
+.price-options [aria-pressed=true]{color:white;background:var(--teal);border-color:var(--teal)}
+.price-range{margin-top:1.3rem}
+#out-range{display:block;font-size:clamp(1.5rem,3.6vw,2.65rem);letter-spacing:-.045em;color:var(--teal);line-height:1.24;margin:.5rem 0 1rem}
+.price-bar{margin:.55rem 0 1rem}
+.price-bar .row{justify-content:space-between;align-items:baseline}
+.price-bar .scale{margin-top:.4rem;background:#e9eef4;height:.82rem;border-radius:.3rem}
+.price-bar .scale div{height:100%;border-radius:inherit}
+#assumptions label{margin:.8rem 0}
+#assumptions input[aria-invalid=true]{border-color:#a53523;background:#fff8f3}
+#problem{color:#962512;background:#fff4eb;padding:1rem}
+@media print{.price-options,#print{display:none}}
+
+#problem:empty,
+#review-error:empty,
+#edit-alert:empty {
+  display: none;
+}
+#review-error,
+#edit-alert {
+  color: #962512;
+  background: #fff4eb;
+  padding: 1rem;
+}
+#account-list {
+  margin-block: 1rem;
+  padding: 1rem;
+  background: var(--paper);
+  border-radius: 8px;
+}
+#assumptions #inputs {
+  gap: 0.7rem 1rem;
+  margin-block: 1rem;
+}
+#inputs label,
+#edit-fields label {
+  margin: 0.38rem 0;
+}
+#edit-fields {
+  margin-block: 1.2rem;
+}
+#references,
+#event-inputs,
+#record .row {
+  margin-block: 1rem;
+}
+#record .attest {
+  display: block;
+}
+#start-error,
+#entry-error {
+  color: #93262a;
+  font-weight: 650;
+}
+#events {
+  padding-left: 1.5rem;
+  overflow-wrap: anywhere;
+}
+#complete {
+  display: inline-block;
+  width: 1.15rem;
+  min-height: 1.15rem;
+  vertical-align: middle;
+  margin-right: 0.5rem;
+}
+#finish-review label {
+  display: block;
+}
+#monthly-result dl {
+  margin-bottom: 1.25rem;
+}
+.row label {
+  max-width: 100%;
+}
+label input[type="file"] {
+  padding: 0.68rem;
+  overflow: hidden;
+}
+#result .row label {
+  flex: 1 1 18rem;
+}
+#private-files .row,
+#edit-account .row {
+  margin-top: 1rem;
+}
+#create-plan .pair,
+#create-plan .row {
+  margin-block: 1rem;
+}
+#plan-error {
+  color: #93262a;
+  font-weight: 650;
+}
+#create-plan input,
+#create-plan select {
+  max-width: 24rem;
+}
+#pending-list article {
+  padding-block: 0.5rem;
+}
+#decision,
+#finding,
+#reason {
+  border-left: 4px solid var(--teal);
+  background: var(--pale);
+}
+[aria-invalid="true"] {
+  border-color: #93262a;
+  background: #fff4eb;
+}
+@media (max-width: 59rem) {
+  .pair label {
+    margin: 0.75rem 0;
+  }
+  .pair h3 {
+    margin-top: 1.35rem;
+  }
+  #account-list h3:first-child {
+    margin-top: 0.5rem;
+  }
+}
+@media print {
+  #edit-account,
+  #book,
+  #private-files,
+  input,
+  #review-view > section:first-child {
+    display: none;
+  }
+}
+</style></head>
+<body>
+<a href="#main" class="skip">Skip to main content</a>
+
+<header class="top"><div class="word">Lazynext <span>/ Owner tools</span></div>
+<strong>Private · Offline</strong></header><main id="main" tabindex="-1">
+<p class="kicker">Independent review</p>
+<h1>Plan and review monthly work</h1><p class="lead">Try seven types of work and see whether the time, cost and buyer’s savings fit. No payments, subscriptions or services start here.</p>
+<noscript>Open this file in a browser with JavaScript enabled.</noscript>
+<div class="row price-options">
+  <button data-view="plan" aria-pressed="true">Test an idea</button>
+  <button data-view="review" aria-pressed="false">Review two months</button>
+</div>
+<section id="plan-view" aria-label="Monthly workload planner">
+  <div class="pair">
+    <div class="panel" id="assumptions">
+      <h2>What would the work involve?</h2>
+      <p>Change the invented assumptions below. Choosing a service replaces only its workload and direct expenses. All amounts are in US dollars.</p>
+      <label>Service<select id="service"></select></label>
+      <p class="prompt" id="description"></p>
+      <div id="inputs" class="pair"></div>
+      <button id="reset-assumptions">Reset example</button>
+    </div>
+    <div class="panel">
+      <div class="kicker">Estimate only · per month</div>
+      <h2>Can we deliver it?</h2>
+      <p role="status" id="decision" class="prompt"></p>
+      <dl id="forecast"></dl>
+      <p>Only accounts that fit the available time count toward receipts. The fee target covers delivery costs and margin. It excludes overhead, taxes and acquisition costs.</p>
+      <button id="save-forecast" class="primary">Save planning note</button>
+    </div>
+  </div>
+</section>
+<section id="review-view" aria-label="Monthly results" hidden>
+  <section class="panel">
+    <h2>What actually happened?</h2>
+    <p>Use coded accounts such as A-1. Never enter names, addresses or login details. Keep the same number for each account across months. A returning buyer paid and accepted work in both months after refunds. Include unsuccessful attempts and accounts that left.</p>
+    <div class="row">
+      <button id="try-results" class="primary">Try invented results</button>
+      <button id="start-blank">Start a blank review</button>
+      <label>Open a saved review<input type="file" id="review-file" accept=".json"></label>
+    </div>
+    <p id="review-error" role="alert"></p>
+    <div id="book" hidden>
+      <p id="scope" class="prompt"></p>
+      <div class="pair">
+        <label>Completed month in UTC<input type="month" id="period" placeholder="YYYY-MM" autocomplete="off" required></label>
+        <label>Overhead this month ($)<input type="text" id="overhead" inputmode="decimal" autocomplete="off" required></label>
+      </div>
+      <p id="periods"></p>
+      <div class="row">
+        <button id="add-previous">Add previous account</button>
+        <button id="add-current">Add current account</button>
+        <button id="save-book">Save input file</button>
+        <button id="clear-book">Clear review</button>
+      </div>
+      <p class="meta">Keep the saved file in protected storage. Any edits require a fresh confirmation.</p>
+      <div class="pair" id="account-list"></div>
+      <section class="panel" id="edit-account" hidden>
+        <h3 tabindex="-1" id="edit-title"></h3>
+        <p>Compare the same cases with the previous method. Count each case once. Only count an avoided error when both approaches were tested against the same independent answer. Include repair time within total time.</p>
+        <div class="pair" id="edit-fields"></div>
+        <p id="edit-alert" role="alert"></p>
+        <div class="row"><button id="keep-row" class="primary">Save account</button><button id="cancel-row">Cancel</button></div>
+      </section>
+      <div id="finish-review">
+        <label><span><input type="checkbox" id="complete"> I included both complete months, matched each case and checked the source records.</span></label>
+        <p class="meta">A practice run stays labelled as practice. Actual figures require independent records and permission. This tool cannot establish that a payment took place.</p>
+        <button id="run-report" class="primary" disabled>Review the results</button>
+      </div>
+    </div>
+  </section>
+  <section class="panel" id="monthly-result" hidden>
+    <header><div class="kicker" id="result-scope"></div><h2 tabindex="-1" id="month-title">Monthly review</h2></header>
+    <p class="prompt" id="finding" role="status"></p>
+    <div class="pair">
+      <section><h3>Work and quality</h3><dl id="quality"></dl></section>
+      <section><h3>Money and repeat work</h3><dl id="returns"></dl></section>
+    </div>
+    <p>Fewer complaints alone cannot prove a complaint was prevented. Review the underlying work. Check any new mistake even when total mistakes fell. Time spent on repairs already counts toward total time.</p>
+    <h3>Result per account after delivery costs</h3>
+    <dl id="account-results"></dl>
+    <p>These amounts exclude common overhead. The total above subtracts overhead once for the month. Taxes and unrecorded expenses can change the final result.</p>
+    <button id="save-results">Save private summary</button>
+  </section>
+</section>
+
+
+<p>Files stay on this device. Opening another file or closing the page can clear your work. Protect downloaded copies and remove them on the agreed date.</p>
+</main>
+<script type="module">
+// JSON.parse otherwise silently replaces repeated fields. Only literal,
+// unescaped schema names and small integers are needed for these exchanges.
+const sizeLimit = 4 * 1024 * 1024;
+function parseFile(text) {
+  if (
+    typeof text !== "string" ||
+    !text.length ||
+    text.length > sizeLimit ||
+    new TextEncoder().encode(text).length > sizeLimit
+  )
+    throw Error("Use a file of 4 MiB or less.");
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw Error("Unreadable JSON.");
+  }
+  const stack = [];
+  for (const match of text.matchAll(
+    /"(?:[^"\\]|\\.)*"\s*:?|[{}[\]]|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+  )) {
+    const token = match[0];
+    if (token === "{") stack.push(new Set());
+    else if (token === "[") stack.push(null);
+    else if (token === "}" || token === "]") stack.pop();
+    else if (token.endsWith(":")) {
+      const key = token.slice(1, token.lastIndexOf('"'));
+      if (!/^[A-Za-z][A-Za-z0-9]{0,30}$/.test(key) || !stack.at(-1) || stack.at(-1).has(key))
+        throw Error("Use each field exactly once.");
+      stack.at(-1).add(key);
+    } else if (
+      token[0] !== '"' &&
+      (!/^(0|[1-9]\d*)$/.test(token) || !Number.isSafeInteger(Number(token)))
+    )
+      throw Error("Use whole numbers only.");
+    if (stack.length > 10) throw Error("Unexpected nesting.");
+  }
+  return parsed;
+}
+
+// Costs and receipts in US cents. These are example workload assumptions,
+// not sellable packages. No service is provisioned or billed here.
+const services = {
+  monitoring: [
+    "Authorized monitoring",
+    "Observe only the original references within the signed window. Stop on expiry. Review gaps, rejected attempts and late duplicates.",
+    30,
+    6,
+    25,
+  ],
+  collection: [
+    "Evidence collection",
+    "Collect independent readings from the agreed local folder. Keep each original, quarantine conflicts and stop at the permission deadline.",
+    30,
+    4,
+    15,
+  ],
+  reports: [
+    "Monthly evidence report",
+    "Review the month of readings, gaps, changes and decisions with the owner. Exclude unknown periods from success counts.",
+    1,
+    70,
+    200,
+  ],
+  release: [
+    "Release reviews",
+    "Check the approved version and compare all test entries together. A retest uses another review.",
+    2,
+    85,
+    400,
+  ],
+  agency: [
+    "Agency portfolio",
+    "Separate each site, team and permission. Reconcile one handover per site.",
+    5,
+    40,
+    300,
+  ],
+  software: [
+    "AI work checks",
+    "Compare allowed actions with recorded effects and independent tests. Include rejected attempts and costs.",
+    8,
+    25,
+    120,
+  ],
+  company: [
+    "Company approvals",
+    "Check both approvers and the exact version released. Reserve time for disputed records.",
+    4,
+    70,
+    480,
+  ],
+};
+const integer = (n, max = 1000000) => Number.isSafeInteger(n) && n >= 0 && n <= max;
+const shape = (obj, keys) =>
+  obj &&
+  typeof obj === "object" &&
+  !Array.isArray(obj) &&
+  Object.keys(obj).length === keys.length &&
+  keys.every((k) => Object.hasOwn(obj, k));
+const need = (ok) => {
+  if (!ok) throw Error("Check the monthly input.");
+};
+function estimate(p) {
+  const keys = [
+    "service",
+    "accounts",
+    "units",
+    "minutes",
+    "rate",
+    "perRun",
+    "fee",
+    "fixed",
+    "hours",
+    "target",
+    "buyerHours",
+    "buyerRate",
+  ];
+  need(shape(p, keys) && typeof p.service === "string" && Object.hasOwn(services, p.service));
+  for (const k of keys.slice(1)) need(integer(p[k], 10000000));
+  need(
+    p.accounts > 0 &&
+      p.accounts <= 10000 &&
+      p.units > 0 &&
+      p.units <= 10000 &&
+      p.minutes > 0 &&
+      p.minutes <= 10000 &&
+      p.rate > 0 &&
+      p.rate <= 100000 &&
+      p.fee > 0 &&
+      p.hours > 0 &&
+      p.hours <= 100000 &&
+      p.target < 100 &&
+      p.buyerHours <= 10000 &&
+      p.buyerRate > 0,
+  );
+  const minutes = p.units * p.minutes;
+  const delivery = Math.ceil((minutes * p.rate) / 60) + p.units * p.perRun;
+  const capacity = Math.floor((60 * p.hours) / minutes);
+  const scheduled = Math.min(capacity, p.accounts);
+  const cash = p.fee * scheduled;
+  const margin = (p.fee - delivery) / p.fee;
+  const net = cash - delivery * scheduled - p.fixed;
+  need([net, cash, delivery].every(Number.isSafeInteger));
+  const minimum = Math.ceil((delivery * 100) / (100 - p.target));
+  const benefit = p.buyerHours * p.buyerRate;
+  const breakEven = p.fee > delivery ? Math.ceil(p.fixed / (p.fee - delivery)) : null;
+  const advice =
+    capacity < p.accounts
+      ? "Reduce the number of accounts or the work per account. The available hours are insufficient."
+      : margin * 100 + 1e-10 < p.target
+        ? "The proposed fee misses the delivery margin target. Check the cost per review."
+        : net < 0
+          ? "The work cannot cover fixed costs at this volume."
+          : benefit <= p.fee
+            ? "The buyer keeps no savings on time alone. Verify the alternative with the buyer."
+            : "The assumptions fit. Verify costs, willingness to pay, permissions and repeat use before offering a plan.";
+  return {
+    minutes,
+    delivery,
+    capacity,
+    scheduled,
+    cash,
+    margin,
+    net,
+    minimum,
+    benefit,
+    breakEven,
+    advice,
+  };
+}
+
+// Two *complete* periods, including losses and refunded work. One service
+// per account per period avoids treating two purchases as two customers.
+const rowKeys = [
+  "account",
+  "service",
+  "paid",
+  "refund",
+  "accepted",
+  "delivery",
+  "cases",
+  "oldMinutes",
+  "minutes",
+  "oldRepair",
+  "repair",
+  "problems",
+  "oldWrong",
+  "wrong",
+  "intercepted",
+  "oldComplaints",
+  "complaints",
+  "reopened",
+];
+function measure(book, today = new Date().toISOString()) {
+  need(typeof today === "string" && /^20\d\d-(0[1-9]|1[0-2])-\d\d/.test(today));
+  need(
+    shape(book, ["format", "scope", "period", "previous", "current", "overhead", "complete"]) &&
+      book.format === "ln-month/1" &&
+      ["practice", "observed"].includes(book.scope) &&
+      book.complete === true &&
+      typeof book.period === "string" &&
+      /^20\d\d-(0[1-9]|1[0-2])$/.test(book.period) &&
+      book.period < today.slice(0, 7) &&
+      integer(book.overhead, 1000000000),
+  );
+  const validate = (rows) => {
+    need(Array.isArray(rows) && rows.length <= 500);
+    const ids = new Set(),
+      buyers = new Set();
+    for (const row of rows) {
+      need(
+        shape(row, rowKeys) &&
+          typeof row.account === "string" &&
+          /^A-[1-9][0-9]{0,5}$/.test(row.account) &&
+          !ids.has(row.account) &&
+          typeof row.service === "string" &&
+          Object.hasOwn(services, row.service) &&
+          typeof row.accepted === "boolean",
+      );
+      ids.add(row.account);
+      for (const key of rowKeys.slice(2))
+        if (key !== "accepted")
+          need(integer(row[key], ["paid", "refund", "delivery"].includes(key) ? 1000000000 : 1000000));
+      need(
+        row.refund <= row.paid &&
+          row.repair <= row.minutes &&
+          row.oldRepair <= row.oldMinutes &&
+          row.problems <= row.cases &&
+          row.reopened <= row.cases &&
+          Math.max(row.oldWrong, row.wrong) <= row.problems &&
+          row.intercepted <= row.oldWrong &&
+          row.wrong + row.intercepted <= row.problems &&
+          row.oldWrong - row.intercepted <= row.wrong &&
+          (!row.accepted || row.cases > 0) &&
+          (row.cases
+            ? row.minutes > 0 && row.oldMinutes > 0 && row.delivery > 0
+            : row.minutes === 0 && row.oldMinutes === 0),
+      );
+      if (row.accepted && row.paid > row.refund) buyers.add(row.account);
+    }
+    return buyers;
+  };
+  const previous = validate(book.previous),
+    active = validate(book.current);
+  const repeated = [...previous].filter((id) => active.has(id)).length;
+  const sum = (k) => book.current.reduce((n, r) => n + r[k], 0);
+  const receipts = sum("paid") - sum("refund");
+  const serviceCost = sum("delivery");
+  const byAccount = book.current.map((r, i) => ({
+    position: i + 1,
+    service: r.service,
+    afterDelivery: r.paid - r.refund - r.delivery,
+    repeat: active.has(r.account) && previous.has(r.account),
+  }));
+  const afterOverhead = receipts - serviceCost - book.overhead;
+  const cases = sum("cases");
+  const previousWrong = book.previous.reduce((n, r) => n + r.wrong, 0);
+  return {
+    format: "ln-monthly-review/1",
+    scope: book.scope,
+    period: book.period,
+    cases,
+    receipts,
+    serviceCost,
+    overhead: book.overhead,
+    afterOverhead,
+    byAccount,
+    minutesSaved: cases ? sum("oldMinutes") - sum("minutes") : null,
+    repairMinutesSaved: cases ? sum("oldRepair") - sum("repair") : null,
+    problems: sum("problems"),
+    intercepted: sum("intercepted"),
+    newMistakes: sum("wrong") - sum("oldWrong") + sum("intercepted"),
+    oldWrong: sum("oldWrong"),
+    wrong: sum("wrong"),
+    previousWrong,
+    reopened: sum("reopened"),
+    oldComplaints: sum("oldComplaints"),
+    complaints: sum("complaints"),
+    complaintDifference: sum("oldComplaints") - sum("complaints"),
+    previous: previous.size,
+    active: active.size,
+    repeated,
+    lost: previous.size - repeated,
+    retention: previous.size ? repeated / previous.size : null,
+    advice:
+      sum("wrong") || previousWrong
+        ? "Stop and investigate every incorrect approval, including earlier cases."
+        : !cases
+          ? "There are no comparable cases. No quality result is available."
+          : sum("reopened")
+            ? "Review the reopened work before relying on the totals."
+            : !active.size
+              ? "No paid, accepted account was recorded this month."
+              : afterOverhead < 0
+                ? "Costs exceeded receipts. Recheck unprofitable work and overhead."
+                : !repeated
+                  ? "There is no evidence of a returning paid account."
+                  : "Review renewals and complaints with the independent reviewer. Check the source records before using any result.",
+  };
+}
+function lastClosedMonth(now = new Date()) {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+}
+function practiceBook() {
+  const make = (id) => ({
+    account: "A-" + id,
+    service: "release",
+    paid: 45000,
+    refund: 0,
+    accepted: true,
+    delivery: 13000,
+    cases: 4,
+    oldMinutes: 210,
+    minutes: 150,
+    oldRepair: 60,
+    repair: 40,
+    problems: 2,
+    oldWrong: 1,
+    wrong: 0,
+    intercepted: 1,
+    oldComplaints: 1,
+    complaints: 0,
+    reopened: 0,
+  });
+  return {
+    format: "ln-month/1",
+    scope: "practice",
+    period: lastClosedMonth(),
+    complete: true,
+    overhead: 7500,
+    previous: [make(1), make(2)],
+    current: [
+      make(1),
+      { ...make(3), service: "software", wrong: 1, reopened: 1, refund: 45000, accepted: false },
+    ],
+  };
+}
+
+const el = (id) => document.getElementById(id);
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const dollars = (cents) => usd.format(cents / 100);
+const percent = (v) => (v == null ? "No baseline" : (v * 100).toFixed(1) + "%");
+const hours = (n) => (n == null ? "No comparison" : (n / 60).toFixed(2) + " h");
+const put = (id, v) => {
+  el(id).textContent = v;
+};
+function save(name, text) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob([text], { type: name.endsWith(".json") ? "application/json" : "text/plain" }),
+  );
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+function listing(id, items) {
+  el(id).replaceChildren(
+    ...items.map(([title, value]) => {
+      const div = document.createElement("div"),
+        label = document.createElement("dt"),
+        val = document.createElement("dd");
+      label.textContent = title;
+      val.textContent = value;
+      div.append(label, val);
+      return div;
+    }),
+  );
+}
+function control(parent, id, label, options) {
+  const l = document.createElement("label"),
+    c = document.createElement(options ? "select" : "input");
+  c.id = id;
+  if (options) for (const [key, name] of options) c.add(new Option(name, key));
+  else {
+    c.type = "text";
+    c.required = true;
+    c.autocomplete = "off";
+    c.inputMode = label.includes("($)") ? "decimal" : "numeric";
+  }
+  l.append(label, c);
+  el(parent).append(l);
+  return c;
+}
+function number(id, cents = false) {
+  const v = el(id).value.trim();
+  const ok = cents ? /^\d{1,9}(?:\.\d{1,2})?$/.test(v) : /^\d{1,9}$/.test(v);
+  el(id).setAttribute("aria-invalid", String(!ok));
+  need(ok);
+  const [units, part = ""] = v.split(".");
+  return cents ? Number(units) * 100 + Number(part.padEnd(2, "0")) : Number(units);
+}
+const options = Object.entries(services).map(([key, item]) => [key, item[0]]);
+for (const [k, v] of options) el("service").add(new Option(v, k));
+const inputs = {
+  accounts: ["Accounts to serve", 10],
+  units: ["Runs per account", 2],
+  minutes: ["Minutes per run", 85],
+  rate: ["Hourly cost ($)", 36],
+  perRun: ["Other cost per run ($)", 4],
+  fee: ["Fee per account ($)", 450],
+  fixed: ["Monthly overhead ($)", 500],
+  hours: ["Team hours available", 80],
+  target: ["Target margin (%)", 75],
+  buyerHours: ["Hours saved per buyer", 6],
+  buyerRate: ["Buyer’s hourly cost ($)", 80],
+};
+for (const [k, [name]] of Object.entries(inputs)) control("inputs", k, name);
+let proposal;
+function forecast() {
+  proposal = null;
+  el("save-forecast").disabled = true;
+  el("forecast").replaceChildren();
+  try {
+    const service = el("service").value;
+    const p = { service };
+    for (const [k, [name]] of Object.entries(inputs)) p[k] = number(k, name.includes("($)"));
+    const r = estimate(p);
+    const items = [
+      ["Hours per account", hours(r.minutes)],
+      ["Maximum accounts with this team", r.capacity],
+      ["Accounts included", r.scheduled + " of " + p.accounts],
+      ["Direct cost per account", dollars(r.delivery)],
+      ["Margin after delivery", percent(r.margin)],
+      ["Lowest fee at target margin", dollars(r.minimum)],
+      ["Accounts needed to cover overhead", r.breakEven ?? "No positive contribution"],
+      ["Value of buyer’s time saved", dollars(r.benefit)],
+      ["Buyer’s savings after fee", dollars(r.benefit - p.fee)],
+      ["Fees for accounts that fit", dollars(r.cash)],
+      ["After delivery and overhead", dollars(r.net)],
+    ];
+    put("decision", r.advice);
+    listing("forecast", items);
+    proposal = [
+      "Lazynext • Monthly planning exercise",
+      services[service][0],
+      services[service][1],
+      "Estimates only. No sale, subscription, approval, service access or outside contact.",
+      "",
+      ...Object.entries(inputs).map(([key, [name]]) => name + " · " + el(key).value),
+      "",
+      ...items.map((row) => row.join(" · ")),
+      "",
+      r.advice,
+      "Check actual delivery costs, taxes, acquisition, permitted sources and end dates before any decision.",
+    ].join("\n");
+    el("save-forecast").disabled = false;
+  } catch {
+    put(
+      "decision",
+      "Check the inputs. Use positive whole numbers, up to two decimal places for money and a margin from 0 to 99. Reduce very large values.",
+    );
+  }
+}
+function serviceChanged() {
+  const [, explanation, runs, mins, expense] = services[el("service").value];
+  put("description", explanation);
+  el("units").value = runs;
+  el("minutes").value = mins;
+  el("perRun").value = (expense / 100).toFixed(2);
+  forecast();
+}
+function defaults() {
+  for (const [key, [, v]] of Object.entries(inputs)) el(key).value = v;
+  el("service").value = "release";
+  serviceChanged();
+}
+el("inputs").oninput = forecast;
+el("service").onchange = serviceChanged;
+el("reset-assumptions").onclick = defaults;
+el("save-forecast").onclick = () => {
+  forecast();
+  if (proposal) save("Planning-note.txt", proposal);
+};
+defaults();
+for (const b of document.querySelectorAll("[data-view]"))
+  b.onclick = () => {
+    for (const tab of document.querySelectorAll("[data-view]"))
+      tab.setAttribute("aria-pressed", String(tab === b));
+    el("plan-view").hidden = b.dataset.view !== "plan";
+    el("review-view").hidden = b.dataset.view !== "review";
+  };
+
+const labels = {
+  account: "Account number, digits only",
+  service: "Service",
+  paid: "Received ($)",
+  refund: "Refunded ($)",
+  accepted: "Was the work accepted?",
+  delivery: "Cost of delivery ($)",
+  cases: "Comparable cases",
+  oldMinutes: "Previous method, total minutes",
+  minutes: "New method, total minutes",
+  oldRepair: "Previous repair minutes",
+  repair: "New repair minutes",
+  problems: "Cases with a confirmed problem",
+  oldWrong: "Earlier method, wrong approvals",
+  wrong: "New method, wrong approvals",
+  intercepted: "Earlier wrong approvals now blocked",
+  oldComplaints: "Earlier complaints",
+  complaints: "New complaints",
+  reopened: "Cases reopened",
+};
+for (const key of rowKeys)
+  control(
+    "edit-fields",
+    "field-" + key,
+    labels[key],
+    key === "service"
+      ? options
+      : key === "accepted"
+        ? [
+            ["no", "No"],
+            ["yes", "Yes"],
+          ]
+        : null,
+  );
+const periods = ["previous", "current"];
+let book,
+  editing,
+  result,
+  generation = 0,
+  changed = false;
+function discardable() {
+  return !changed || window.confirm("Clear unsaved changes to this review?");
+}
+function invalidate() {
+  result = null;
+  el("monthly-result").hidden = true;
+  for (const id of ["account-results", "returns", "quality"]) el(id).replaceChildren();
+  put("finding", "");
+  put("result-scope", "");
+  put("review-error", "");
+  el("complete").checked = false;
+  el("run-report").disabled = true;
+}
+function endEdit() {
+  editing = null;
+  el("edit-account").hidden = true;
+  for (const key of rowKeys) {
+    const field = el("field-" + key);
+    field.value = "";
+    field.removeAttribute("aria-invalid");
+  }
+  for (const id of ["finish-review", "account-list"]) el(id).hidden = false;
+  for (const id of [
+    "save-book",
+    "add-previous",
+    "add-current",
+    "review-file",
+    "try-results",
+    "start-blank",
+  ])
+    el(id).disabled = false;
+}
+function clear() {
+  generation++;
+  invalidate();
+  endEdit();
+  book = null;
+  changed = false;
+  for (const id of ["review-file", "overhead", "period"]) el(id).value = "";
+  el("book").hidden = true;
+  el("account-list").replaceChildren();
+  for (const id of ["scope", "periods", "edit-alert", "edit-title"]) put(id, "");
+}
+function prior(value) {
+  const [y, m] = value.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+}
+function drawAccounts() {
+  el("account-list").replaceChildren();
+  for (const key of periods) {
+    const box = document.createElement("div"),
+      title = document.createElement("h3");
+    title.textContent = (key === "previous" ? "Previous" : "Current") + " · " + book[key].length;
+    box.append(title);
+    for (const [i, r] of book[key].entries()) {
+      const p = document.createElement("p"),
+        edit = document.createElement("button"),
+        del = document.createElement("button");
+      p.className = "row";
+      edit.textContent = "Edit " + r.account;
+      edit.onclick = () => editRow(key, i);
+      del.textContent = "Remove " + r.account;
+      del.onclick = () => {
+        if (!window.confirm("Remove this account from this month?")) return;
+        book[key].splice(i, 1);
+        changed = true;
+        invalidate();
+        drawAccounts();
+      };
+      p.append(edit, del);
+      box.append(p);
+    }
+    el("account-list").append(box);
+  }
+}
+function openBook(input) {
+  need(input && typeof input.complete === "boolean");
+  // Even a draft must meet the field and accounting rules. A new owner
+  // confirmation is required after every import.
+  measure({ ...input, complete: true });
+  clear();
+  book = input;
+  el("period").max = lastClosedMonth();
+  el("period").value = book.period;
+  el("overhead").value = (book.overhead / 100).toFixed(2);
+  put(
+    "scope",
+    book.scope === "practice"
+      ? "Invented practice records only. Never mix real work into this example."
+      : "Private figures supplied by you. Use only independently reviewed, authorized totals.",
+  );
+  el("book").hidden = false;
+  drawAccounts();
+  revise(false);
+}
+function readPeriod() {
+  need(/^20\d\d-(0[1-9]|1[0-2])$/.test(el("period").value) && el("period").value <= lastClosedMonth());
+  const input = {
+    ...book,
+    period: el("period").value,
+    overhead: number("overhead", true),
+    complete: el("complete").checked,
+  };
+  need(input.overhead <= 1000000000);
+  return input;
+}
+function revise(user = true) {
+  if (user) {
+    changed = true;
+    if (editing) editing.changed = true;
+  }
+  invalidate();
+  try {
+    const b = readPeriod();
+    put("periods", "Previous month · " + prior(b.period) + "   /   Current month · " + b.period);
+  } catch {
+    put("periods", "Enter a fully completed month and its overhead.");
+  }
+}
+function editRow(period, i) {
+  const row = book[period][i];
+  editing = { period, i, changed };
+  invalidate();
+  changed = true;
+  el("edit-account").hidden = false;
+  for (const id of ["finish-review", "account-list"]) el(id).hidden = true;
+  for (const id of [
+    "save-book",
+    "add-previous",
+    "add-current",
+    "review-file",
+    "try-results",
+    "start-blank",
+  ])
+    el(id).disabled = true;
+  put("edit-title", (row ? "Edit" : "Add") + " " + period + " account");
+  put("edit-alert", "");
+  for (const key of rowKeys) {
+    const field = el("field-" + key);
+    if (key === "service") field.value = row?.service || "release";
+    else if (key === "accepted") field.value = row?.accepted ? "yes" : "no";
+    else if (!row) field.value = "";
+    else if (key === "account") field.value = row.account.slice(2);
+    else field.value = labels[key].includes("($)") ? (row[key] / 100).toFixed(2) : row[key];
+  }
+  el("edit-title").focus();
+}
+el("keep-row").onclick = () => {
+  if (!editing) return;
+  try {
+    const { period, i } = editing;
+    const row = {};
+    for (const key of rowKeys) {
+      const field = el("field-" + key);
+      if (key === "account") row.account = "A-" + field.value.trim();
+      else if (key === "accepted") row.accepted = field.value === "yes";
+      else if (key === "service") row.service = field.value;
+      else row[key] = number(field.id, labels[key].includes("($)"));
+    }
+    const next = readPeriod();
+    next[period] = [...book[period]];
+    next[period][i] = row;
+    measure({ ...next, complete: true });
+    book = next;
+    endEdit();
+    drawAccounts();
+    revise();
+    el("add-" + period).focus();
+  } catch {
+    put(
+      "edit-alert",
+      "Check the month and fill every field, including zeros. Give each account a unique number from 1 to 999999. Check refunds, times and mistakes against the totals. Include only paired cases with measured time and costs.",
+    );
+  }
+};
+el("cancel-row").onclick = () => {
+  const period = editing.period;
+  changed = editing.changed;
+  endEdit();
+  el("add-" + period).focus();
+};
+for (const period of periods) el("add-" + period).onclick = () => editRow(period, book[period].length);
+el("try-results").onclick = () => {
+  if (discardable()) openBook(practiceBook());
+};
+el("start-blank").onclick = () => {
+  if (discardable())
+    openBook({
+      format: "ln-month/1",
+      scope: "observed",
+      period: lastClosedMonth(),
+      complete: false,
+      previous: [],
+      current: [],
+      overhead: 0,
+    });
+};
+el("clear-book").onclick = () => {
+  if (discardable()) clear();
+};
+for (const id of ["overhead", "period"]) el(id).oninput = () => revise();
+el("review-file").onchange = async () => {
+  const file = el("review-file").files[0];
+  if (!file || !discardable()) {
+    el("review-file").value = "";
+    return;
+  }
+  clear();
+  const token = generation;
+  try {
+    if (file.size > sizeLimit) throw Error();
+    const input = parseFile(await file.text());
+    if (token === generation) openBook(input);
+  } catch {
+    if (token === generation)
+      put(
+        "review-error",
+        "Cannot read the review. Check that you selected a saved input file with valid months, accounts and totals.",
+      );
+  }
+};
+el("complete").onchange = () => {
+  if (!el("complete").checked) invalidate();
+  else el("run-report").disabled = false;
+};
+el("save-book").onclick = () => {
+  if (!book || editing) return;
+  try {
+    const input = readPeriod();
+    measure({ ...input, complete: true });
+    save("Monthly-input.json", JSON.stringify(input, null, 2));
+    changed = false;
+  } catch {
+    put("review-error", "Check the month and overhead.");
+  }
+};
+el("run-report").onclick = () => {
+  if (!book || editing || !el("complete").checked) return;
+  try {
+    const r = (result = measure(readPeriod()));
+    put(
+      "result-scope",
+      (r.scope === "practice" ? "Invented practice" : "Supplied totals") + " · " + r.period,
+    );
+    put("finding", r.advice);
+    listing("quality", [
+      ["Paired cases", r.cases],
+      ["Cases with problems", r.problems],
+      ["Earlier wrong approvals blocked", r.intercepted],
+      ["Earlier wrong approvals", r.oldWrong],
+      ["New method wrong approvals", r.wrong],
+      ["Newly introduced mistakes", r.newMistakes],
+      ["Previous month wrong approvals", r.previousWrong],
+      ["Reopened cases", r.reopened],
+      ["Total time saved", hours(r.minutesSaved)],
+      ["Repair time saved", hours(r.repairMinutesSaved)],
+      ["Earlier complaints", r.oldComplaints],
+      ["New complaints", r.complaints],
+      ["Reduction in complaints", r.complaintDifference],
+    ]);
+    listing("returns", [
+      ["Previous paid and accepted", r.previous],
+      ["Current paid and accepted", r.active],
+      ["Repeat buyers", r.repeated],
+      ["Did not return", r.lost],
+      ["Retention", percent(r.retention)],
+      ["Receipts after refunds", dollars(r.receipts)],
+      ["Delivery cost", dollars(r.serviceCost)],
+      ["Overhead", dollars(r.overhead)],
+      ["After costs", dollars(r.afterOverhead)],
+    ]);
+    listing(
+      "account-results",
+      r.byAccount.map((x) => [
+        "Row " + x.position + " · " + services[x.service][0] + (x.repeat ? " · repeat" : ""),
+        dollars(x.afterDelivery),
+      ]),
+    );
+    el("monthly-result").hidden = false;
+    el("month-title").focus();
+  } catch {
+    invalidate();
+    put("review-error", "Check month, costs, complete records and confirmation.");
+  }
+};
+el("save-results").onclick = () => {
+  if (result && el("complete").checked && !editing)
+    save("Monthly-review.json", JSON.stringify(result, null, 2));
+};
+window.addEventListener("beforeunload", (e) => {
+  if (changed) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+});
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) {
+    clear();
+    defaults();
+  }
+});
+clear();
+
+</script>
+</body></html>

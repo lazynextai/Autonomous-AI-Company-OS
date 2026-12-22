@@ -6,6 +6,16 @@ Choose **Prepare for first agency** on the [owner dashboard](https://dashboard.l
 
 The hosted practice installation uses `WORKSPACE_MODE=prepare`. Choose **Open workspace** to see existing handovers or try **New request → Fill in example**. Use invented details only. Plan tasks for the owner and save a draft. Guest codes, active guest sessions, blank requests, new submissions for outside review and sharing are blocked here. Existing owner records remain available. Use Access to remove any previous guest permissions.
 
+### Find the next decision
+
+Open **All jobs**. The first card gives one reason and one action. **Show another** changes the selection for this visit. The order uses issues seen on the current saved version, deadlines in UTC, checks that need a fresh look, then open tasks. The board has no background access to other companies or to test lists. Opening a job retrieves its current details. Use **Refresh** to see new work.
+
+**Show me where** takes you to the relevant evidence, plan, task, draft or handover. A separate reviewer can send the work back. Only the intended customer can accept an available handover. During preparation, outside decisions stay closed. If evidence expires on an open page, save your edits and refresh. The server checks again on protected actions.
+
+**Suggested correction** uses the existing signup results. If you choose **Review with AI**, read the proposed text and remove sensitive details before confirming. No suggestion can change an approval. A saved problem requires reconciliation even when a later attempt worked.
+
+Under **Owner tools**, download the [result checker, observer worksheet and monthly planner](../delivery/outcomes.md). Only the owner of the preparation workspace can download the blank tools here. These files contain no workspace records.
+
 ## Rehearsing the full workflow
 
 Use the [local checks](#local-checks) with disposable records to exercise all roles. The following describes that example. A [separate, approved agency](first-agency.md) gets one dedicated installation with preview checks and no AI, other company creation or general job types.

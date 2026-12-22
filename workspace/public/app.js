@@ -15,17 +15,20 @@ import {
 } from "./ui.js";
 import { login, board, setup, shell, rows, intake, settings } from "./board.js";
 import { preparation, worksheet } from "./ready.js";
+import { decisionCard, discrepancy, focusTargets, observe, suggestion } from "./decisions.js";
 import { job, planItem } from "./jobs.js";
+import { tools } from "./toolhash.js";
 
 const app = document.querySelector("#app");
 const modal = document.querySelector("#modal");
 const notice = document.querySelector("#status");
 const error = document.querySelector("#error");
-const state = { data: null, space: "", page: "board", filter: "all", tab: "job", job: null };
+const state = { observations: new Map(), focusJob: "", data: null, space: "", page: "board", filter: "all", tab: "job", job: null };
 let mode = "prepare";
 let busy = false,
   dirty = false,
   expiry,
+  evidenceTimer,
   flashTimer;
 const by = (selector) => document.querySelector(selector);
 const list = (selector) => Array.from(document.querySelectorAll(selector));
@@ -92,6 +95,9 @@ function warn(message) {
   } else render(error, content);
 }
 function reset() {
+  clearTimeout(evidenceTimer);
+  state.observations.clear();
+  state.focusJob = "";
   clearTimeout(expiry);
   clearPop();
   error.replaceChildren();
@@ -102,6 +108,45 @@ function reset() {
   render(app, login(mode));
   document.title = "Open a job · Lazynext";
 }
+const protectedActions = new Set(["approve","share","confirm-share","accept","handover","print","submit"]);
+const until = j => j?.proof?.expires || j?.handover?.check?.expires;
+const elapsed = j => Number.isFinite(until(j)) && until(j) <= now();
+const staleNote = "The evidence expired. Save any edits and refresh before relying on this version.";
+function guardEvidence() {
+  clearTimeout(evidenceTimer);
+  const j = state.job;
+  if (!state.data || state.page !== "job" || !until(j)) return;
+  if (!elapsed(j)) {
+    evidenceTimer = setTimeout(guardEvidence, Math.min(2147483647,until(j)-now()+10));
+    return;
+  }
+  // Keep unsaved work, including an open decision note. The server separately
+  // checks evidence on every protected read and write.
+  const card = by("#current-decision");
+  if (card && !card.hasAttribute("data-expired")) {
+    card.setAttribute("data-expired","");
+    render(card, decisionCard(j,state.data.ai,role()) || h``);
+    tell(staleNote);
+  }
+  by(".printable")?.remove();
+  for (const target of list("[data-do]")) {
+    if (protectedActions.has(target.dataset.do)) target.disabled = true;
+  }
+  for (const form of list('form[data-form="submit"],form[data-form="decision"]')) {
+    if (form.dataset.form === "submit" || protectedActions.has(form.elements.namedItem("action")?.value))
+      form.querySelector("button[type=submit]").disabled = true;
+  }
+  const check = by("[data-check-panel]");
+  if (check && !check.hasAttribute("data-expired")) {
+    check.setAttribute("data-expired","");
+    const warning = document.createElement("div");
+    render(warning,callout("Evidence expired",staleNote,"warn"));
+    for (const box of check.querySelectorAll(".notice")) box.remove();
+    check.prepend(warning);
+  }
+}
+document.addEventListener("visibilitychange",()=>{ if (!document.hidden) guardEvidence(); });
+window.addEventListener("beforeprint",guardEvidence);
 function draw() {
   clearPop();
   dirty = false;
@@ -116,6 +161,7 @@ function draw() {
     job: () => job(state),
   };
   render(app, shell(state, views[state.page]()));
+  guardEvidence();
   const head = by("h1");
   document.title = "Private workspace · Lazynext";
   head?.focus({ preventScroll: true });
@@ -132,6 +178,8 @@ async function load(id, tab = "job", page = "board") {
   mode = data.account.mode;
   state.data = data;
   state.job = selected;
+  state.focusJob = "";
+  if (selected) observe(state, selected);
   state.tab = tab;
   state.space =
     selected?.space || data.spaces?.find((c) => c.id === state.space)?.id || data.spaces?.[0]?.id || "";
@@ -342,6 +390,28 @@ async function download(type) {
   tell("The record passed the file check. Keep the download private.");
 }
 
+async function downloadTool(name) {
+  const account = state.data?.account;
+  if (account?.role !== "owner" || account.mode !== "prepare" || account.dedicated || !Object.hasOwn(tools,name)) return;
+  const r = await fetch("/api/tools/" + name, { credentials: "same-origin", redirect: "error", cache: "no-store" });
+  if (r.status === 401) throw new ServiceError("Open the owner dashboard again.",401);
+  if (!r.ok || r.headers.get("content-type") !== "application/octet-stream")
+    throw new ServiceError("This tool is unavailable. Refresh the workspace and try again.");
+  const bytes = await r.arrayBuffer();
+  const digest = await crypto.subtle.digest("SHA-256",bytes);
+  const actual = Array.from(new Uint8Array(digest), v=>v.toString(16).padStart(2,"0")).join("");
+  if (account !== state.data?.account || account.expires <= now() || actual !== tools[name])
+    throw new ServiceError("The tool or session changed. Refresh before downloading.");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes],{ type:"application/octet-stream" }));
+  a.download = "Lazynext-" + name + ".html";
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  tell("File checked. Open the downloaded tool on your computer.");
+}
+
 function assistant(mode) {
   const j = state.job,
     draft = by('[data-form="draft"]');
@@ -352,7 +422,11 @@ function assistant(mode) {
     "Success: " + j.brief.success,
     "Scope: " + scope,
   ];
-  if (mode === "gaps" && draft) content.push("Draft: " + draft.elements.text.value);
+  if (mode === "gaps") {
+    const concern = discrepancy(j);
+    if (concern) content.unshift("Recorded concern: " + concern + " Suggest a correction without rerunning the action.");
+    if (draft) content.push("Draft: " + draft.elements.text.value);
+  }
   const value = content.join("\n\n");
   const title = { plan: "Suggest tasks", draft: "Help me draft", gaps: "Look for gaps" }[mode];
   const left = state.data.ai.maximum - state.data.ai.used;
@@ -476,6 +550,7 @@ function openDelete(company) {
 
 async function click(action, value, el) {
   const j = state.job;
+  if (protectedActions.has(action) && elapsed(j)) throw new ServiceError(staleNote);
   const leaving = [
     "home",
     "first-agency",
@@ -508,6 +583,25 @@ async function click(action, value, el) {
   if (leaving.includes(action) && !discard()) return;
   if (Object.hasOwn(captions, action)) return decision(action, value);
   switch (action) {
+    case "another-job":
+      state.focusJob = value;
+      render(by("#next-decision"), suggestion(state));
+      by("#next-job")?.focus();
+      break;
+    case "owner-tool":
+      await downloadTool(value);
+      break;
+    case "focus-step": {
+      if (!Object.hasOwn(focusTargets, value) || !j) return;
+      const target = by(focusTargets[value]) || by("[data-review-panel]");
+      if (!target) return;
+      const details = target.closest("details");
+      if (details) details.open = true;
+      if (!target.matches("summary, button")) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "start" });
+      break;
+    }
     case "dismiss":
       el.parentElement.replaceChildren();
       break;
@@ -775,6 +869,8 @@ async function save(form) {
   const type = form.dataset.form;
   const data = Object.fromEntries(new FormData(form));
   const j = state.job;
+  if ((type === "submit" || (type === "decision" && protectedActions.has(data.action))) && elapsed(j))
+    throw new ServiceError(staleNote);
   if (dirty && type === "submit")
     throw new ServiceError("Save your draft and other edits before requesting a review.");
   if (
@@ -908,6 +1004,7 @@ document.addEventListener("change", (e) => {
       return;
     }
     state.space = e.target.value;
+    state.focusJob = "";
     state.filter = "all";
     state.page = "board";
     state.job = null;

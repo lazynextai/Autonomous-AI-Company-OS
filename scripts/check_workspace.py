@@ -9,6 +9,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -31,6 +32,7 @@ class Fixture:
         self.errors = []
         self.checked = 0
         self.scans = 0
+        self.expiring_view = False
 
     def call(self, **command):
         self.pipe.stdin.write(json.dumps(command) + "\n")
@@ -69,6 +71,18 @@ class Fixture:
         value = self.call(
             path=u.path, method=request.method, headers=headers, body=request.post_data
         )
+        if self.expiring_view and request.method == "GET" and re.fullmatch(r"/api/jobs/LN-[0-9a-f]{32}", u.path):
+            # Only a view for the expiry timer. The disposable worker never
+            # gets any approval from this test and its database is unchanged.
+            view = json.loads(base64.b64decode(value["body"]))
+            assert view["practice"] and view["stage"] == "work"
+            view.update(checkReady=True, proof={
+                "release":view["release"], "status":"accepted", "checks":[],
+                "expires":int(time.time()*1000)+2400,
+            })
+            value["body"] = base64.b64encode(json.dumps(view).encode()).decode()
+            value["headers"].pop("content-length", None)
+            self.expiring_view = False
         route.fulfill(
             status=value["status"],
             headers=value["headers"],
@@ -328,6 +342,9 @@ def signup_practice(box, owner):
     fill(owner, "request", "Use only the invented newsletter form.")
     fill(owner, "success", "Confirm a single record for each attempt.")
     click(owner, "Save request")
+    expect(owner.locator("#current-decision")).to_contain_text("Review the proposed plan")
+    click(owner, "Show me where")
+    expect(owner.locator('form[data-form="plan"]')).to_be_focused()
     fill(owner, "due", "2099-04-24")
     owner.locator("form[data-form=plan] input[type=checkbox]").check()
     click(owner, "Approve plan and start")
@@ -343,6 +360,9 @@ def signup_practice(box, owner):
         href,
     )
     expect(owner.get_by_text("Practice evidence required")).to_be_visible()
+    expect(owner.locator("#current-decision")).to_contain_text("Check the original records")
+    click(owner, "Show me where")
+    expect(owner.locator("[data-check-panel]")).to_be_focused()
     box.inspect(owner, "practice")
     click(owner, "Help me draft")
     prompt = owner.locator("dialog [name=prompt]")
@@ -364,9 +384,23 @@ def signup_practice(box, owner):
     fill(owner, "sources", "Practice notes")
     fill(owner, "limits", "No submission yet")
     click(owner, "Save draft")
+    click(owner, "Review with AI")
+    expect(prompt).to_have_value(re.compile("Draft: Practice suggestion"))
+    expect(owner.locator("dialog input[type=checkbox]")).not_to_be_checked()
+    click(owner, "Close")
     expect(owner.get_by_role("button", name="Submit for review")).to_have_count(0)
     decision(owner, "Replace this check", "New test window required.")
     assert link.get_attribute("href") != href
+    expect(owner.get_by_text("Practice evidence required")).to_be_visible()
+    box.expiring_view = True
+    click(owner, "Refresh")
+    expect(owner.get_by_text("Practice evidence confirmed",exact=True)).to_be_visible()
+    fill(owner, "text", "Keep this unsaved practice text during expiry.")
+    expect(owner.get_by_text("Evidence expired",exact=True)).to_be_visible()
+    expect(owner.locator("#current-decision")).to_contain_text("Pause this handover")
+    expect(owner.locator("[name=text]")).to_have_value("Keep this unsaved practice text during expiry.")
+    expect(owner.get_by_text("Practice evidence confirmed",exact=True)).to_have_count(0)
+    click(owner, "Save draft")
     expect(owner.get_by_text("Practice evidence required")).to_be_visible()
     decision(owner, "Stop job", "Local test complete.")
     click(owner, "Erase stopped job")
@@ -442,6 +476,9 @@ def exercise(box, owner):
     worker.locator("form[data-form=submit] input").check()
     click(worker, "Submit for review")
     click(reviewer, "Refresh")
+    expect(reviewer.locator("#current-decision")).to_contain_text("Does this version meet")
+    click(reviewer, "Show me where")
+    expect(reviewer.locator("[data-submitted]")).to_be_focused()
     box.inspect(reviewer, "review")
     decision(
         reviewer,
@@ -461,6 +498,9 @@ def exercise(box, owner):
     click(owner, "Share in customer workspace")
     click(owner, "Share handover")
     click(client, "Refresh")
+    expect(client.locator("#current-decision")).to_contain_text("Is the work complete?")
+    click(client, "Show me where")
+    expect(client.locator(".printable")).to_be_focused()
     box.inspect(client, "handover")
     if box.browser.browser_type.name == "chromium":
         client.emulate_media(media="print")
@@ -540,6 +580,12 @@ def preparation(box):
     fill(owner,"name","Invented studio")
     fill(owner,"goal","Keep sample work separate and collect no customer records.")
     click(owner,"Create company")
+    box.inspect(owner, "owner-tools")
+    for name in ("decisions", "observer", "monthly"):
+        with owner.expect_download() as download:
+            owner.locator(f'[data-do="owner-tool"][data-value="{name}"]').click()
+        assert download.value.suggested_filename == f"Lazynext-{name}.html"
+        assert download.value.path().read_bytes() == (ROOT / f"workspace/public/{name}.txt").read_bytes()
     click(owner,"Prepare for an agency")
     expect(owner.get_by_role("heading",name="Your first agency")).to_be_visible()
     assert owner.url == WEB + "/#first-agency"
@@ -582,6 +628,23 @@ def preparation(box):
     click(owner,"Save request")
     expect(owner.get_by_role("heading",name="Plan the work")).to_be_visible()
     assert owner.locator('select[name="role"] option[value="maker"]').count() == 0
+    click(owner,"All jobs")
+    expect(owner.locator("#next-decision")).to_contain_text("Next decision")
+    first = owner.url
+    click(owner,"New request")
+    click(owner,"Fill in example")
+    fill(owner,"title","A second practice request")
+    click(owner,"Save request")
+    second = owner.url
+    click(owner,"All jobs")
+    expect(owner.locator("#next-decision")).to_contain_text("1 of 2")
+    click(owner,"Show another")
+    expect(owner.locator("#next-decision")).to_contain_text("2 of 2")
+    expect(owner.locator("#next-job")).to_be_focused()
+    box.inspect(owner,"decisions")
+    assert owner.url == first
+    click(owner,"Open the job")
+    expect(owner).to_have_url(second)
     click(owner,"Access")
     expect(owner.locator('[data-do="invite"],[data-do="replace"]')).to_have_count(0)
     expect(owner.locator("main")).to_contain_text("New codes and guest access are closed")
@@ -597,6 +660,7 @@ def authorized_example(box):
     owner = box.page()
     box.owner(owner)
     expect(owner.locator("main")).to_contain_text("Separate agency workspace")
+    expect(owner.locator('[data-do="owner-tool"]')).to_have_count(0)
     expect(owner.locator('[data-do="create-company"]')).to_have_count(0)
     click(owner, "New request")
     expect(owner.locator('[name="kind"] option')).to_have_count(1)

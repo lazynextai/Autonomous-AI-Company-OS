@@ -1,0 +1,220 @@
+.outcome-head {
+  padding: clamp(2rem, 5vw, 4rem) 0 1.9rem;
+}
+.outcome-head .eyebrow {
+  margin-bottom: 1rem;
+}
+.outcome-head h1 {
+  font-size: clamp(2.4rem, 5vw, 4rem);
+  max-width: 24ch;
+}
+.outcome-head .lead {
+  margin-top: 1rem;
+  max-width: 60ch;
+}
+.outcome-choose,
+.outcome-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 1.3rem;
+}
+.outcome-choose label {
+  font-weight: 650;
+  font-size: 0.925rem;
+}
+.outcome-choose select,
+.outcome-choose button,
+.outcome-actions button {
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  font: inherit;
+  font-size: 1rem;
+  min-height: 3.2rem;
+  padding: 0.65rem 0.95rem;
+  background: var(--surface);
+  color: var(--ink);
+  width: 100%;
+}
+.outcome-choose select {
+  margin-top: 0.35rem;
+  display: block;
+}
+.outcome-choose button {
+  width: auto;
+  color: var(--blue);
+  font-weight: 640;
+}
+.outcome-choose button:hover {
+  background: var(--muted);
+}
+.outcome-layout {
+  align-items: start;
+  grid-template-columns: minmax(0, 1.46fr) minmax(0, 1fr);
+  margin: 1.6rem 0 4rem;
+}
+.outcome-sheet,
+.outcome-verdict {
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: clamp(1.1rem, 2.8vw, 2.15rem);
+}
+.outcome-sheet {
+  border: 1px solid var(--line);
+}
+.outcome-ref,
+#outcome-state {
+  font: 600 0.8rem/1.4 var(--mono);
+  letter-spacing: 0.05em;
+  color: var(--blue);
+  text-transform: uppercase;
+}
+.outcome-ref,
+.outcome-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: space-between;
+}
+.outcome-layout h2 {
+  margin-top: 1.05rem;
+  font-size: clamp(1.55rem, 3vw, 2.22rem);
+  line-height: 1.14;
+}
+.outcome-layout p {
+  margin-top: 0.75rem;
+  font-size: 1rem;
+}
+.outcome-rows {
+  margin-top: 1.2rem;
+}
+.outcome-row {
+  padding: 0.93rem 0.8rem;
+  border-top: 1px solid var(--line);
+}
+.outcome-row h3,
+.outcome-verdict h3 {
+  font-size: 1.08rem;
+  line-height: 1.28;
+}
+.outcome-row dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  margin: 0;
+  gap: 0.8rem;
+}
+.outcome-row dt {
+  font-size: 0.82rem;
+  color: var(--faded);
+}
+.outcome-row dd {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 580;
+}
+.outcome-row.check-here {
+  border-radius: 0.65rem;
+  background: var(--muted);
+  border-top-color: transparent;
+  box-shadow: inset 4px 0 0 var(--blue);
+}
+.outcome-flag {
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: var(--ink);
+}
+.outcome-sheet details {
+  margin-top: 1rem;
+}
+.outcome-sheet summary {
+  font-size: 0.95rem;
+  font-weight: 650;
+  min-height: 44px;
+  padding-block: 0.65rem;
+  color: var(--blue);
+}
+.outcome-verdict {
+  background: var(--panel);
+  color: #fff;
+}
+.outcome-verdict #outcome-state {
+  color: #ffcf89;
+}
+.outcome-verdict [data-answer="review"] #outcome-state {
+  color: #8bf4ce;
+}
+.outcome-verdict [data-answer="unknown"] #outcome-state {
+  color: var(--cyan);
+}
+.outcome-verdict p {
+  color: #e4eef7;
+}
+.outcome-rule {
+  border-top: 1px solid #47627d;
+  padding-top: 1.45rem;
+  margin-top: 1.4rem;
+}
+.outcome-actions {
+  display: grid;
+  gap: 0.72rem;
+  margin-top: 1.6rem;
+}
+.outcome-actions button {
+  background: var(--cyan);
+  color: var(--panel);
+  border-color: var(--cyan);
+  font-weight: 650;
+}
+.outcome-actions button + button {
+  background: transparent;
+  color: white;
+  border-color: #8ea5bd;
+}
+.outcome-actions button:hover {
+  background: white;
+  color: var(--panel);
+}
+.outcome-actions button:focus-visible {
+  outline-color: white;
+}
+.outcome-verdict .outcome-note {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  margin-top: 1.25rem;
+  color: #cbdbee;
+}
+@media (max-width: 770px) {
+  .outcome-layout,
+  .outcome-choose {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .outcome-choose {
+    gap: 0.8rem;
+  }
+  .outcome-row {
+    padding: 0.8rem 0.65rem;
+  }
+  .outcome-layout {
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+}
+@media print {
+  .outcome-head,
+  .outcome-choose,
+  .outcome-actions,
+  .outcome-sheet details {
+    display: none;
+  }
+  .outcome-layout {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .outcome-verdict,
+  .outcome-verdict * {
+    background: white !important;
+    color: black !important;
+  }
+}

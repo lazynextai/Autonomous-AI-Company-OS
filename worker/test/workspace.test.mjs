@@ -735,3 +735,29 @@ test("permission cannot outlast an agency's end time", async (t) => {
     /403.*shorter time/,
   );
 });
+
+test("blank tools require an authenticated preparation owner and never include workspace data", async (t) => {
+  const w = await instance(t, {mode:"prepare"});
+  const cookie = await w.login();
+  for (const tool of ["decisions","monthly","observer"]) {
+    const path = "/api/tools/" + tool;
+    await get(w.call("/" + tool + ".txt",cookie),404);
+    await get(w.call(path),401);
+    await get(w.call(path,cookie,undefined,{"sec-fetch-site":"cross-site"}),403);
+    await get(w.call(path,cookie,{}),404);
+    const result = await w.call(path,cookie);
+    assert.equal(result.status,200);
+    assert.match(result.headers.get("cache-control"),/no-store/);
+    assert.equal(result.headers.get("content-type"),"application/octet-stream");
+    assert.equal(result.headers.get("content-disposition"),'attachment; filename="Lazynext-'+tool+'.html"');
+    const blank = await result.text();
+    assert.ok(blank.includes("connect-src 'none'"));
+    assert.ok(!blank.includes(cookie) && !blank.includes(company.name));
+    assert.doesNotMatch(blank,/(?:src|href)="https?:|\bfetch\(/);
+  }
+  await get(w.call("/api/tools/unknown",cookie),404);
+  const open = await job(t);
+  await get(open.call("/api/tools/decisions",open.owner),403);
+  const client = await open.grant("client");
+  await get(open.call("/api/tools/monthly",client),403);
+});

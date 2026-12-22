@@ -1,0 +1,74 @@
+<section class="panel">
+  <h2>Practice with invented evidence</h2>
+  <p>Try the same 12 business tasks with a problem, a repair and a later change. Practice files are always marked as examples.</p>
+  <div class="row">
+    <button data-example="problem" class="primary">Find 12 problems</button>
+    <button data-example="clean">Review repairs</button>
+    <button data-example="later">Add late duplicates</button>
+    <button data-example="partial">Try partial records</button>
+  </div>
+  <div class="row" id="sample-files" hidden>
+    <button id="example-plan">Save example plan</button>
+    <button id="example-log">Save example readings</button>
+  </div>
+</section>
+<details id="create-plan"><summary>Prepare a test plan without writing code</summary>
+  <p>Agree on the work, identifiers and permission period first. Assign short numbers to the people, tools, items and places involved. Keep the key to those numbers separately. Use no names, phone numbers or account details.</p>
+  <p>This creates expectations only. The independent observer must record the actual events in a separate file. A plan here cannot authorize a test or connect to any service.</p>
+  <label>Business task<select id="task-kind"></select></label>
+  <p id="task-question" class="prompt"></p>
+  <div id="plan-fields" class="pair"></div>
+  <p class="meta">Use the same person or tool number wherever that party acts. The observer must be separate. Repeated steps share the same required amount or reference.</p>
+  <button class="primary" id="add-plan">Add to plan</button>
+  <p role="alert" id="plan-error"></p>
+  <p role="status" id="plan-total"></p>
+  <div id="pending-list"></div>
+  <section id="permission" hidden>
+    <h3>Confirm the time allowed</h3>
+    <p>The window starts when you save. Keep it inside the permission you have. Save a new copy if the permitted window changes.</p>
+    <div class="pair">
+      <label>Time allowed in minutes, up to 44,640<input inputmode="numeric" id="duration" autocomplete="off"></label>
+      <label>Minutes before a reading becomes stale, up to 1,440<input inputmode="numeric" id="fresh" autocomplete="off"></label>
+    </div>
+    <div class="row">
+      <button id="save-plan" class="primary">Save agreed plans</button>
+      <button id="clear-plan">Clear prepared plans</button>
+    </div>
+  </section>
+</details>
+<details id="private-files"><summary>Compare two files privately</summary>
+  <p>Use only authorized test references. Keep names, addresses, credentials, payment details and message content out. Each file must be at most 4 MiB. The owner supplies the plan and a separate observer supplies the evidence. Files stay on this computer.</p>
+  <div class="pair">
+    <label>1. Agreed plan set<input type="file" accept=".json" id="plan"></label>
+    <label>2. Independent readings<input type="file" accept=".json" id="log"></label>
+  </div>
+  <div class="row"><button id="compare" class="primary" disabled>Compare files</button><button id="clear">Clear files and results</button></div>
+  <div id="watch-panel" hidden>
+    <h3>Watch one file while this page is open</h3>
+    <p>Choose an agreed plan above, then select the observer’s readings file below. With permission, this tool reads only that file every 15 seconds until the first permission expires. Keep this page open and active. Sleeping, hiding or closing it can interrupt checks. Nothing runs after you stop.</p>
+    <button id="watch" disabled>Choose readings and start watching</button>
+  </div>
+  <p>Include every prior reading in time order. A new comparison starts from the files you choose. Check that earlier entries are present, the clock is right and each source is genuine. The tool cannot verify the people or permissions behind a reference.</p>
+</details>
+<div class="row" id="watch-state" hidden><p role="status" id="watch-note"></p><button id="stop-watch">Stop watching and clear</button></div>
+<p role="alert" id="problem"></p>
+<div id="result" hidden>
+  <p id="counts" class="prompt" role="status"></p>
+  <section class="panel" aria-labelledby="topic">
+    <div class="row"><label>Next decision<select id="jump"></select></label><button id="next-item">Show another</button></div>
+    <h2 id="topic" tabindex="-1"></h2><p id="summary"></p>
+    <p class="prompt" id="reason"></p>
+    <details><summary>What the comparison covers</summary>
+      <p id="steps"></p>
+      <p>The result is limited to the supplied observations. A later contradiction can reopen a match. A match cannot authorize delivery, confirm a live system, prove identity or replace a signup review.</p>
+    </details>
+    <div class="row"><button id="export-check">Save private report</button><button id="export-note">Save next step</button></div>
+    <details><summary>Recheck a saved report</summary>
+      <p>Choose the original saved report. We check it against these two input files, then check if the result still holds. Matching copies cannot prove who made the source records.</p>
+      <label>Saved report<input type="file" id="receipt" accept=".json"></label>
+      <p role="status" id="receipt-check"></p>
+    </details>
+    <p class="meta">The report lists positions, failure types and times. It omits raw events and account references. Save it only in protected storage.</p>
+  </section>
+</div>
+<p><a href="Observer.html">Separate observer worksheet</a> · <a href="Monthly.html">Evaluate monthly service options</a> · <a href="Start.html">Founder guide</a></p>

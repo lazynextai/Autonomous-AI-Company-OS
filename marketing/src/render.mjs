@@ -121,6 +121,7 @@ function connectorRows() {
 }
 
 const pages = {
+  outcomes: ["Review a business result", "Compare a plan with separate test records in twelve invented examples. Check a repair or see how a later reading can reopen a decision."],
   retry: ['Find a signup error that a final count misses', 'Try a failed retry, replay the repair and save the shortest test order on your device. Choose up to three invented forms.'],
   handover: ['Can you trust six signup records?', 'Compare the address entered with the one saved. Spot a mix-up and try seven handover decisions with invented signups.'],
   replay: ['Try a signup repair', 'See how two test signups can produce an unsafe handover. Compare eight invented outcomes, from a missing record to a late duplicate. No account needed.'],
@@ -183,7 +184,7 @@ export function render(name) {
 <meta name="twitter:image:alt" content="${alt}">
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
-<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/site.css">${name === 'outcomes' ? '\n<link rel="stylesheet" href="/outcomes.css">\n<script type="module" src="/outcomes.js"></script>' : ''}
 ${name === 'retry' ? '<link rel="stylesheet" href="/retry.css">\n<script type="module" src="/retry.js"></script>\n' : ''}${name === 'handover' ? '<link rel="stylesheet" href="/handover.css">\n<script type="module" src="/handover.js"></script>' : ''}
 <script defer src="/site.js"></script>${name === 'replay' ? '\n<script type="module" src="/replay.js"></script>' : ''}${name === 'pilot' ? '\n<script type="module" src="/planner.js"></script>' : ''}
 ${name === 'index' ? '<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Lazynext","url":"https://lazynext.com/","logo":"https://lazynext.com/favicon.png"},{"@type":"WebSite","name":"Lazynext","url":"https://lazynext.com/","publisher":{"@type":"Organization","name":"Lazynext"}}]}</script>' : ''}
@@ -225,6 +226,10 @@ ${body}
 }
 export const pageNames = Object.keys(pages);
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  for (const [src, dest] of [['check','engine'], ['examples','examples']]) {
+    const code = readFileSync(new URL('../../verification/outcomes/' + src + '.mjs', import.meta.url),'utf8');
+    writeFileSync(new URL('../public/outcome-' + dest + '.js', import.meta.url),code.replace('./check.mjs','./outcome-engine.js'));
+  }
   writeFileSync(new URL('../public/brief.js',import.meta.url), readFileSync(new URL('../../workspace/public/brief.js',import.meta.url)));
   writeFileSync(new URL('../public/connectors.json', import.meta.url), JSON.stringify(connectorCatalogue(),null,2)+'\n');
   for (const page of pageNames) writeFileSync(new URL('../public/' + page + '.html', import.meta.url), render(page));
