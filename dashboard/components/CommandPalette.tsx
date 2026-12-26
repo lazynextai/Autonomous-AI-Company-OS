@@ -11,6 +11,8 @@ import { MUTATE_HEADERS } from "@/lib/api";
 
 const ITEMS = [
   { href: "/", label: "Overview", icon: LayoutDashboard, hint: "Dashboard home" },
+  { href: "/studio", label: "Company studio", icon: Zap, hint: "Build, draft, check, publish and export" },
+  { href: "/checkout-test", label: "Checkout tests", icon: ListTodo, hint: "Refunds, subscriptions and receipts" },
   { href: "/workspace", label: "Client workspace", icon: ListTodo, hint: "Requests, work, independent review and handover" },
   { href: "/products", label: "Product guide", icon: Activity, hint: "Signup reviews, handovers and free tools" },
   { href: "/notifications", label: "Notifications", icon: Activity, hint: "Alerts + briefings" },
@@ -41,7 +43,7 @@ const ITEMS = [
   { href: "/team", label: "Team", icon: Activity, hint: "1 human + the agent crew" },
   { href: "/billing", label: "Billing", icon: Activity, hint: "Plan + usage metrics" },
   { href: "/analytics", label: "Analytics", icon: Activity, hint: "Agency evidence and internal task trends" },
-  { href: "/deployments", label: "Deployments", icon: Activity, hint: "Shipped products" },
+  { href: "/deployments", label: "Software releases", icon: Activity, hint: "Deployment, version and recovery" },
   { href: "/code", label: "Code", icon: Activity, hint: "GitHub repos" },
   { href: "/api-keys", label: "API Keys", icon: Key, hint: "lzk_* keys + scopes" },
   { href: "/settings", label: "Settings", icon: Settings, hint: "Integrations + links" },

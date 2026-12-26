@@ -13,12 +13,12 @@ import {
   time,
   callout,
 } from "./ui.js";
-import { login, board, setup, shell, rows, intake, settings } from "./board.js";
+import { login, board, setup, shell, rows, intake, settings, dayView } from "./board.js";
 import { preparation, worksheet } from "./ready.js";
 import { decisionCard, discrepancy, focusTargets, observe, suggestion, ownerQueue, setAside, bringBack } from "./decisions.js";
 import { job, planItem } from "./jobs.js";
 import { tools } from "./toolhash.js";
-import { practiceRequest } from "./goals.js";
+import { practiceRequest, practiceTasks, suggestTopics, topicCode } from "./goals.js";
 
 const app = document.querySelector("#app");
 const modal = document.querySelector("#modal");
@@ -97,6 +97,7 @@ function warn(message) {
   } else render(error, content);
 }
 function reset() {
+  stopFollowing();
   clearTimeout(evidenceTimer);
   clearTimeout(queueTimer);
   state.observations.clear();
@@ -149,6 +150,31 @@ function guardEvidence() {
     check.prepend(warning);
   }
 }
+let followTimer;
+function stopFollowing() {
+  clearInterval(followTimer);
+  followTimer=undefined;
+}
+async function checkDay(focus) {
+  const box=by("#day-results"),selected=state.space,account=state.data?.account;
+  if(!box||account?.dedicated||account?.role!=="owner"||account.mode!=="prepare"||state.page!=="board")return;
+  if(!focus && box.contains(document.activeElement))return;
+  render(box,h`<p>Checking this company…</p>`);
+  try{
+    const result=await api("/api/spaces/"+selected+"/today");
+    if(!box.isConnected||selected!==state.space||account!==state.data?.account||account.expires<=now())return;
+    if(result.space!==selected)throw new ServiceError("Please check the selected company.");
+    render(box,dayView(result));
+    if(focus)box.querySelector("h3")?.focus();
+    else tell("Daily review updated.");
+  }catch(error){
+    if(box.isConnected)render(box,callout("Review unavailable","Refresh before relying on earlier results.","warn"));
+    stopFollowing();
+    const watch=by('[data-do="daily-watch"]');
+    if(watch)watch.textContent="Follow while open";
+    throw error;
+  }
+}
 function updateQueue(refresh = false, focus = false) {
   clearTimeout(queueTimer);
   const card = by("#next-decision");
@@ -173,6 +199,7 @@ document.addEventListener("visibilitychange",()=>{ if (!document.hidden) {
 }});
 window.addEventListener("beforeprint",guardEvidence);
 function draw() {
+  stopFollowing();
   clearPop();
   dirty = false;
   const views = {
@@ -396,15 +423,19 @@ async function currentCopy(type, job) {
     throw new ServiceError("Open a current handover first.");
   const data = await api("/api/jobs/" + job.id + "/" + type);
   const object = data[type];
-  const checksum = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(object)));
-  const expected = Array.from(new Uint8Array(checksum), (v) => v.toString(16).padStart(2, "0")).join("");
-  if (expected !== data.checksum)
-    throw new ServiceError("We could not verify the download. Refresh and try again.");
+  await checkCopy(object, data.checksum);
   if (!state.data || job !== state.job || state.data.account.expires <= now() ||
       (type === "handover" && (JSON.stringify(job.handover) !== JSON.stringify(object) ||
       (object.check && object.check.expires <= now()))))
     throw new ServiceError("The handover or access changed. Refresh before continuing.");
   return JSON.stringify(data, null, 2);
+}
+
+async function checkCopy(object, saved) {
+  const checksum = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(object)));
+  const expected = Array.from(new Uint8Array(checksum), (v) => v.toString(16).padStart(2, "0")).join("");
+  if (expected !== saved)
+    throw new ServiceError("We could not verify the download. Refresh and try again.");
 }
 
 // The selected file stays on this device. Request an ordinary current copy of
@@ -424,11 +455,23 @@ async function compareCopy(file, job) {
 }
 
 async function download(type) {
-  const text = await currentCopy(type, state.job);
+  const company = type === "company";
+  const selected = state.space;
+  let text;
+  if (company) {
+    const account = state.data?.account;
+    if (account?.role !== "owner" || account.mode !== "prepare" || account.dedicated) return;
+    const data = await api("/api/spaces/" + selected + "/archive");
+    await checkCopy(data.archive, data.checksum);
+    if (data.archive.format !== "lazynext-company/1" || data.archive.space.id !== selected ||
+        selected !== state.space || account !== state.data?.account || account.expires <= now())
+      throw new ServiceError("Company or access changed. Refresh before saving.");
+    text = JSON.stringify(data, null, 2);
+  } else text = await currentCopy(type, state.job);
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = "lazynext-" + type + "-" + state.job.id + ".json";
+  a.download = "lazynext-" + type + "-" + (company ? selected : state.job.id) + ".json";
   document.body.append(a);
   a.click();
   a.remove();
@@ -642,6 +685,23 @@ async function click(action, value, el) {
       state.focusJob = "";
       updateQueue(true, true);
       break;
+    case "daily-run":
+      await checkDay(true);
+      break;
+    case "daily-watch":
+      if(followTimer){
+        stopFollowing();el.textContent="Follow while open";
+        tell("Automatic reviews paused. You can still check now.");
+      }else{
+        await checkDay(false);
+        if(!el.isConnected || !by("#day-results"))break;
+        el.textContent="Pause automatic reviews";
+        followTimer=setInterval(()=>{
+          if(!document.hidden&&!busy&&!modal.open&&el.isConnected)void run(()=>checkDay(false));
+        },900000);
+        tell("Following this board while it stays open.");
+      }
+      break;
     case "owner-tool":
       await downloadTool(value);
       break;
@@ -709,11 +769,32 @@ async function click(action, value, el) {
     case "clear-sheet":
       worksheet(action);
       break;
+    case "read-goal": {
+      const goal=by("#owner-goal"),box=by("#goal-plan");
+      if(!goal||!box||state.data.account.dedicated||mode!=="prepare"||role()!=="owner")break;
+      const kinds=suggestTopics(goal.value);
+      if(!kinds?.length){
+        render(box,callout("Try a shorter problem","Use an invented signup, payment, refund or other practice issue. Leave out contact details and links.","warn"));
+        goal.focus();break;
+      }
+      const code=topicCode(kinds);
+      render(box,h`<div class="stack"><h3 tabindex="-1">${practiceRequest(code).title}</h3>
+        <ol>${practiceTasks(code).map(x=>h`<li>${x.label}</li>`)}</ol>
+        ${button("use-goal","Use this suggestion","sheet","secondary",code)}
+        ${button("clear-goal","Clear suggestion","close","quiet")}</div>`);
+      box.querySelector("h3").focus();
+      break;
+    }
+    case "clear-goal":
+      by("#goal-plan")?.replaceChildren();
+      by("#owner-goal")?.focus();
+      break;
+    case "use-goal":
     case "practice-request":
     case "sample-request": {
       if (mode !== "prepare" || state.page !== "new" || role() !== "owner" || state.data.account.dedicated) break;
       const form = by('[data-form="new"]');
-      const sample = action === "practice-request" ? practiceRequest(by("#practice-reference").value.trim().toUpperCase()) : {
+      const sample = action === "use-goal" ? practiceRequest(value) : action === "practice-request" ? practiceRequest(by("#practice-reference").value.trim().toUpperCase()) : {
         title: "Practice · Check a newsletter repair",
         kind: "signup",
         request:
@@ -922,6 +1003,12 @@ async function click(action, value, el) {
     case "confirm-share":
       await change("share");
       break;
+    case "company-copy":
+      ask("Save private company work?", "The file includes the whole selected company’s practice jobs, notes, costs and earlier drafts. Store it in a protected folder.", "save-company", "Save company file");
+      break;
+    case "save-company":
+      await download("company");
+      break;
     case "archive":
       ask(
         "Save a private owner copy?",
@@ -1061,7 +1148,8 @@ document.addEventListener("submit", (e) => {
 });
 document.addEventListener("input", (e) => {
   const form = e.target.closest("form");
-  if (e.target.matches("#brief-ref,[data-gate]")) worksheet("input");
+  if (e.target.id === "owner-goal") by("#goal-plan")?.replaceChildren();
+  else if (e.target.matches("#brief-ref,[data-gate]")) worksheet("input");
   else if (e.target.id === "search") render(by("#rows"), rows(state, e.target.value));
   else if (form && form.closest("#main") && !["submit", "join"].includes(form.dataset.form)) {
     if (e.target.name !== "confirmed") edited(form);
@@ -1072,6 +1160,30 @@ document.addEventListener("input", (e) => {
   }
 });
 document.addEventListener("change", (e) => {
+  if (e.target.id === "studio-request") {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || busy || mode !== "prepare" || state.page !== "new" || role() !== "owner" || state.data.account.dedicated) return;
+    const form = by('[data-form="new"]');
+    void run(async () => {
+      let data;
+      try { if (file.size <= 12000) data = JSON.parse(await file.text()); } catch {}
+      const sample = data?.brief;
+      const valid = (s, min, max) => typeof s === "string" && s.trim().length >= min && s.length <= max &&
+        !/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]|https?:\/\/|www\.|@/i.test(s);
+      if (data?.format !== "ln-studio-request/1" || Object.keys(data).length !== 2 ||
+          !sample || Object.keys(sample).sort().join(",") !== "kind,request,success,title" ||
+          !["document","support","change"].includes(sample.kind) || !valid(sample.title,3,110) ||
+          sample.title.includes("\n") || !valid(sample.request,12,1500) || !valid(sample.success,8,700))
+        throw new ServiceError("Choose a Studio request with invented details only. No links, codes or contact details.");
+      if (!form?.isConnected || state.data?.account.expires <= now() || !discard()) return;
+      for (const [name, value] of Object.entries(sample)) form.elements.namedItem(name).value = value;
+      edited(form);
+      form.elements.namedItem("title").focus();
+      tell("Draft opened on this device. Check each field before saving.");
+    });
+    return;
+  }
   if (e.target.id === "saved-copy") {
     const file = e.target.files?.[0];
     e.target.value = "";

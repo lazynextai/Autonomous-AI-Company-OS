@@ -6,6 +6,8 @@ Choose **Prepare for first agency** on the [owner dashboard](https://dashboard.l
 
 The hosted practice installation uses `WORKSPACE_MODE=prepare`. Choose **Open workspace** to see existing handovers or try **New request → Fill in example**. Use invented details only. Plan tasks for the owner and save a draft. Guest codes, active guest sessions, blank requests, new submissions for outside review and sharing are blocked here. Existing owner records remain available. Use Access to remove any previous guest permissions.
 
+Use the [owner tools guide](owner-tools.md) for Studio projects, the daily review, company exports, checkout tests and publishing one approved version. Studio and the workspace share the on-demand AI limit.
+
 ### Find the next decision
 
 To try several subjects together, start in the [practice desk](https://lazynext.com/practice). Choose **View handover** and look for the code beginning with `LAB-`. In the preparation workspace choose **New request**, enter the code and choose **Draft from topics**. Inspect the text before choosing **Save request**. The code carries only the topics. It contains no account, evidence, costs or approvals and cannot open a workspace. A signup on its own keeps the signup rehearsal. Mixed topics use a document with editable owner tasks.

@@ -1,4 +1,15 @@
 import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
+
+function shop() {
+  const engine = readFileSync(new URL("../../dashboard/lib/checkout-copy.ts", import.meta.url), "utf8");
+  const view = readFileSync(new URL("./shop.js", import.meta.url), "utf8");
+  const js = stripTypeScriptTypes(engine).replace(/^export (const|function) /gm,"$1 ").replace(/[ \t]+$/gm,"");
+  const code = "{\n" + js + "\n" + view + "\n}";
+  if (/<\/script|^\s*(import|export)\b|\bimport\s*\(|\b(fetch|XMLHttpRequest|WebSocket|sendBeacon|localStorage|sessionStorage|indexedDB|location|eval)\b|\bnew\s+Function\s*\(|document\.cookie|https?:/im.test(code))
+    throw new Error("External or unsafe dependency in the checkout exercise");
+  return code;
+}
 
 const read = (name) => readFileSync(new URL("../public/" + name, import.meta.url), "utf8");
 
@@ -38,5 +49,7 @@ export function practiceAssets() {
 <style>
 ${css}</style>
 <script type="module">
-${script}</script>`;
+${script}
+${shop()}
+</script>`;
 }

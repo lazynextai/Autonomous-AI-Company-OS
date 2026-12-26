@@ -3,15 +3,27 @@ import { body } from "./delivery/http";
 import { Invalid, requireThat } from "./delivery/model";
 import { actor, dashboard, enter, issueOwnerPass, revoke } from "./workspace/access";
 import type { WorkspaceEnv } from "./workspace/access";
-import { assist } from "./workspace/assistant";
+import { assist, meter, studioDraft } from "./workspace/assistant";
+import type { Payload } from "./delivery/model";
 import { accessMode, checkedAccess, guestLimit, workspaceOrigin } from "./workspace/policy";
 import { exact } from "./workspace/model";
 import { create, project, saveSpace, update } from "./workspace/store";
 import { home, view } from "./workspace/views";
+import { companyCopy, dayReview } from "./workspace/export";
 
 // The public HTTP worker has no owner signup, email, credentials or dashboard
 // access. Only the dashboard binds to this named entry point.
 export class WorkspaceOwner extends WorkerEntrypoint<WorkspaceEnv> {
+  async studio(data: Payload | null) {
+    requireThat(this.env.WORKSPACE_MODE === "prepare", "Owner preparation only.", 403);
+    if (data === null) return meter(this.env);
+    try {
+      return await studioDraft(this.env, data);
+    } catch (e) {
+      // No user text, company values or provider diagnostics leave this method.
+      return { refused: e instanceof Invalid ? e.status : 503 };
+    }
+  }
   async open() {
     requireThat(this.env.WORKSPACE_MODE !== "agency", "Use the dedicated workspace.", 403);
     return issueOwnerPass(this.env.WORK_DB);
@@ -130,6 +142,12 @@ async function handle(req: Request, env: WorkspaceEnv) {
       "content-disposition": 'attachment; filename="Lazynext-' + tool[1] + '.html"',
     } });
   }
+  const activity = /^\/api\/spaces\/(LN-[a-f0-9]{32})\/today$/.exec(path);
+  if (read && activity) return response(await dayReview(env,user,activity[1]));
+  const snapshot = /^\/api\/spaces\/(LN-[a-f0-9]{32})\/archive$/.exec(path);
+  if (read && snapshot) return response(await companyCopy(env, user, snapshot[1]), 200, {
+    "content-disposition": 'attachment; filename="lazynext-company.json"',
+  });
   if (!read && path === "/api/jobs") return response(await create(env, user, await body(req)), 201);
   const company = /^\/api\/spaces(?:\/(LN-[a-f0-9]{32}))?$/.exec(path);
   if (!read && company) {

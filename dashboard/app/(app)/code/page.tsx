@@ -26,7 +26,7 @@ export default function CodePage() {
   const [err, setErr] = useState(false);
 
   useEffect(() => {
-    fetch("https://api.github.com/users/lazynextai/repos?sort=updated&per_page=30")
+    fetch("/api/code?view=list")
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d) => { setRepos(d); setLoading(false); })
       .catch(() => { setErr(true); setLoading(false); });
@@ -34,12 +34,14 @@ export default function CodePage() {
 
   return (
     <>
-      <PageHeader title="Code" subtitle="Everything the company has pushed to GitHub." />
+      <PageHeader title="Code" subtitle="Recent public company repositories. The Studio reads the code for the version in use.">
+        <Link href="/studio?tool=questions" className="text-accentSoft font-semibold py-2 underline">Ask about this version</Link>
+      </PageHeader>
 
       {repos.length === 0 && !loading ? (
         <Empty
           title={err ? "Couldn't reach GitHub" : "No repos yet"}
-          hint="Agents create repos here as they ship products."
+          hint="You can still use the Studio source guide or open the company project directly from Releases."
         />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-5xl">

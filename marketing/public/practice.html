@@ -409,6 +409,19 @@ thead{background:var(--muted)}
   #note { border: 0; box-shadow: none; }
   #note pre { white-space: pre-wrap; background: none; color: black; padding:0; }
 }
+#test-shop { margin-top: 2rem; scroll-margin-top: 2rem; }
+#test-shop .lab-actions { margin-top: 1.15rem; }
+#test-shop [hidden] { display: none; }
+#shop-skip { margin: .3rem 0 1.25rem; }
+#test-shop #shop-note:not(:empty) { margin-top: 1.2rem; font-weight: 640; }
+#test-shop .shop-grid { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 1.25rem; margin-top: 1.4rem; }
+#test-shop .shop-total { border-radius: 1rem; padding: 1rem 1.25rem; background: var(--panel); color: white; }
+#test-shop .shop-total p { margin: 0; padding: .6rem 0; display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; color: #dfeeff; }
+#test-shop .shop-total p + p { border-top: 1px solid #395379; }
+#test-shop .shop-total strong { font-variant-numeric: tabular-nums; color: var(--cyan); }
+#shop-status { margin-top: .5rem; }
+#shop-report li, #shop-steps li { padding-bottom: .45rem; }
+@media (max-width: 730px) { #test-shop .shop-grid { grid-template-columns: 1fr; } }
 </style>
 <script type="module">
 // outcome-engine.js
@@ -1977,6 +1990,444 @@ window.addEventListener("pageshow", (e) => {
 });
 clear();
 el("startup").hidden = true;
+
+{
+// This module has no provider bindings. Only symbolic test actions can enter.
+// Keep checkout attempts, provider events and the shop ledger separate so a
+// success page alone cannot unlock an example subscription.
+
+const offers = {
+  Team: { cents: 4900, monthly: true },
+  Scale: { cents: 19900, monthly: true },
+  Review: { cents: 45000, monthly: false },
+}         ;
+
+const actions = {
+  paid: "Pay with test success",
+  declined: "Decline for low funds",
+  invalid: "Reject an invalid card",
+  cancel: "Leave checkout",
+  delayed: "Delay the receipt",
+  deliver: "Deliver the late receipt",
+  wrong: "Change the amount by one cent",
+  wrongOrder: "Swap the order number",
+  replay: "Repeat the same receipt",
+  duplicate: "Record a second charge",
+  half: "Refund half",
+  refund: "Refund balance",
+  renew: "Renew for one month",
+  missed: "Decline a renewal",
+  retry: "Retry the renewal",
+  stop: "Cancel immediately",
+  endLater: "Cancel at the end of the month",
+  resume: "Keep renewing",
+  finalDay: "Reach the end of the month",
+  conflict: "Change a repeated receipt",
+  excess: "Refund one cent too much",
+}         ;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const fmt = (cents        ) => "$" + (cents / 100).toFixed(2);
+const stateText                        = {
+  open: "Ready for a test",
+  pending: "Waiting for the shop receipt",
+  active: "Buyer access granted in this copy",
+  declined: "Payment declined",
+  cancelled: "Cancelled in this copy",
+  overdue: "Renewal needs attention",
+  ending: "Access through the paid month. Renewal off",
+  refunded: "Fully refunded",
+  hold: "Review required",
+};
+function startCopy(plan           , now        )       {
+  if (
+    !Object.hasOwn(offers, plan) ||
+    !Number.isSafeInteger(now) ||
+    now < 0 ||
+    now > 8640000000000000 - 3600000
+  )
+    throw Error("Choose a test offer.");
+  return {
+    plan,
+    start: now,
+    end: now + 3600000,
+    stage: "open",
+    attempts: 0,
+    provider: [],
+    posted: [],
+    log: ["Started a private " + plan + " order. No money will move."],
+    cycle: 1,
+  };
+}
+
+const net = (items         , cycle         ) =>
+  items.reduce(
+    (amount, line) =>
+      cycle === undefined || cycle === line.cycle
+        ? amount + (line.kind === "charge" ? line.cents : -line.cents)
+        : amount,
+    0,
+  );
+
+const same = (a       , b       ) =>
+  a.order === b.order && a.cycle === b.cycle && a.kind === b.kind && a.cents === b.cents && a.id === b.id;
+
+// Notifications can repeat. A reused identifier with changed details has
+// no trustworthy total. Two different charge IDs still count as two charges.
+function providerBalance(c      ) {
+  const seen = new Map               ();
+  for (const event of c.provider) {
+    const prior = seen.get(event.id);
+    if (prior && !same(prior, event)) return "Unclear";
+    seen.set(event.id, event);
+  }
+  return fmt(net([...seen.values()]));
+}
+const hasAccess = (c      ) => c.stage === "active" || c.stage === "ending";
+
+// Compare every period separately. Equal totals can hide an extra charge and
+// a compensating refund. A repeated delivery of the very same event is safe.
+function reconcile(copy      ) {
+  const expected = offers[copy.plan].cents;
+  const oneEvent = new Map               ();
+  const owed = new Map                ();
+  for (const line of copy.provider) {
+    if (line.order !== 1 || line.cycle < 1 || line.cycle > copy.cycle)
+      return "A receipt belongs to another order or billing period.";
+    const previous = oneEvent.get(line.id);
+    if (previous) {
+      if (!same(previous, line)) return "One receipt number has conflicting details.";
+      continue;
+    }
+    oneEvent.set(line.id, line);
+    const left = owed.get(line.cycle);
+    if (line.kind === "charge") {
+      if (left !== undefined) return "Two charges for the same period. Check both before retrying.";
+      if (line.cents !== expected) return "The provider amount differs from the order.";
+      owed.set(line.cycle, line.cents);
+    } else {
+      if (left === undefined || line.cents < 1 || line.cents > left)
+        return "Refund exceeds the available amount.";
+      owed.set(line.cycle, left - line.cents);
+    }
+  }
+  const ledger = new Set        ();
+  for (const line of copy.posted) {
+    const ref = oneEvent.get(line.id);
+    if (!ref || !same(ref, line) || ledger.has(line.id))
+      return "The shop ledger disagrees with the receipts.";
+    ledger.add(line.id);
+  }
+  if (ledger.size !== oneEvent.size) return "A receipt is missing from the shop ledger.";
+  for (let period = 1; period <= copy.cycle; period++) {
+    if (!owed.has(period)) return "A billing period has no matching charge.";
+  }
+  return "";
+}
+
+function options(c      )           {
+  if (c.log.length >= 100) return [];
+  if (c.stage === "open" || c.stage === "declined")
+    return ["paid", "declined", "invalid", "cancel", "delayed", "wrong", "wrongOrder"];
+  if (c.stage === "pending") return ["deliver"];
+  if (c.stage === "overdue") return ["retry", "stop"];
+  if (!hasAccess(c)) return [];
+  const result           = ["refund", "replay", "duplicate", "conflict", "excess"];
+  if (net(c.posted, c.cycle) === offers[c.plan].cents) result.unshift("half");
+  if (c.stage === "ending") result.unshift("resume", "finalDay");
+  else if (offers[c.plan].monthly) result.push("renew", "missed", "endLater", "stop");
+  return result;
+}
+
+function expired(c      , now        ) {
+  return !Number.isSafeInteger(now) || now < c.start || now >= c.end;
+}
+
+function applyAction(copy      , action        , now        )       {
+  if (expired(copy, now)) throw Error("Test ended. Start a new copy.");
+  if (!options(copy).includes(action)) throw Error("That action is unavailable in this copy.");
+  const c       = { ...copy, posted: [...copy.posted], provider: [...copy.provider], log: [...copy.log] };
+  const price = offers[c.plan].cents;
+  const finish = (stage       , note        ) => {
+    c.stage = stage;
+    c.log.push(note);
+    return c;
+  };
+  if (action === "endLater")
+    return finish("ending", "The buyer can finish the paid month. There is no next charge.");
+  if (action === "resume") return finish("active", "Renewal restored before the deadline. No extra charge.");
+  if (action === "finalDay")
+    return finish("cancelled", "The paid month ended. Access ended with no renewal charge.");
+  if (action === "stop") return finish("cancelled", "Test access ended immediately. Earlier charges remain.");
+  if (action === "cancel") return finish("cancelled", "Buyer left. No charge.");
+  if (action === "invalid") return finish("declined", "Invalid test card. Nothing reached the provider.");
+  if (action === "declined" || action === "missed") {
+    c.attempts++;
+    return action === "declined"
+      ? finish("declined", "Low funds. No charge or access.")
+      : finish("overdue", "Renewal failed. Access paused. No new charge.");
+  }
+  if (action === "deliver") {
+    const line = c.provider.at(-1) ;
+    c.posted.push({ ...line });
+  } else if (action === "replay" || action === "conflict") {
+    const last = c.provider.at(-1) ;
+    c.provider.push({ ...last, cents: last.cents + Number(action === "conflict") });
+  } else {
+    const refund = action === "half" || action === "refund" || action === "excess";
+    if (action === "renew" || action === "retry") c.cycle++;
+    if (!refund && action !== "duplicate") c.attempts++;
+    const amount = action === "half" ? price / 2 : refund ? net(c.posted, c.cycle) : price;
+    const entry        = {
+      id: c.provider.length + 1,
+      order: action === "wrongOrder" ? 2 : 1,
+      cycle: c.cycle,
+      kind: refund ? "refund" : "charge",
+      cents: action === "wrong" || action === "excess" ? amount + 1 : amount,
+    };
+    c.provider.push(entry);
+    if (action === "delayed")
+      return finish(
+        "pending",
+        "Checkout shows success. The shop is missing the receipt. Wait before retrying.",
+      );
+    // The shop only records the first matching charge in each period.
+    if (entry.order === 1 && entry.cents === amount && action !== "duplicate") c.posted.push({ ...entry });
+  }
+  const problem = reconcile(c);
+  if (problem) return finish("hold", problem + " Buyer access is on hold.");
+  if (net(c.posted, c.cycle) === 0)
+    return finish("refunded", "The current period is fully refunded. Access ended. No further renewals.");
+  return finish(
+    c.stage === "ending" ? "ending" : "active",
+    action === "replay"
+      ? "The same receipt arrived again. No second entry or extra access."
+      : actions[action] + ". The order, provider and ledger match.",
+  );
+}
+
+function reportCopy(c      ) {
+  return [
+    "Lazynext  /  PRIVATE TEST  /  Example order 1",
+    "Local exercise only. No external checkout, payment, message or right of access.",
+    c.plan + " • " + fmt(offers[c.plan].cents) + " USD" + (offers[c.plan].monthly ? " monthly" : " once"),
+    new Date(c.start).toISOString(),
+    stateText[c.stage],
+    "Provider balance after matching repeated events " + providerBalance(c),
+    "Test balance " + fmt(net(c.posted)) + "   /   Attempts " + c.attempts,
+    "",
+    ...c.log.map((s, i) => i + 1 + ". " + s),
+    ...[
+      ["Provider events", c.provider],
+      ["Shop ledger", c.posted],
+    ].flatMap(([k, rows]) => [
+      "",
+      String(k),
+      ...(rows           ).map(
+        (e) =>
+          "Order " +
+          e.order +
+          " • period " +
+          e.cycle +
+          " • event " +
+          e.id +
+          " • " +
+          e.kind +
+          " " +
+          fmt(e.cents),
+      ),
+    ]),
+    "",
+  ].join("\n");
+}
+
+const trials                                              = [
+  ["Exact receipt", ["paid"], "active", 1, 1],
+  ["Low funds", ["declined"], "declined", 0, 0],
+  ["Invalid card", ["invalid"], "declined", 0, 0],
+  ["Buyer leaves", ["cancel"], "cancelled", 0, 0],
+  ["Retry after decline", ["declined", "paid"], "active", 1, 1],
+  ["No shop receipt", ["delayed"], "pending", 0, 0],
+  ["Late delivery", ["delayed", "deliver"], "active", 1, 1],
+  ["Repeated notification", ["paid", "replay"], "active", 1, 1],
+  ["Second charge", ["paid", "duplicate"], "hold", 1, 1],
+  ["Different order", ["wrongOrder"], "hold", 0, 0],
+  ["One cent extra", ["wrong"], "hold", 0, 0],
+  ["Partial refund", ["paid", "half"], "active", 2, 0.5],
+  ["Refund after partial", ["paid", "half", "refund"], "refunded", 3, 0],
+  ["Conflicting receipt number", ["paid", "replay", "conflict"], "hold", 1, 1],
+  ["Refund over balance", ["paid", "half", "excess"], "hold", 2, 0.5],
+  ["Refund delivered twice", ["paid", "half", "replay"], "active", 2, 0.5],
+];
+const subscriptionTrials                = [
+  ["Renewal", ["paid", "renew"], "active", 2, 2],
+  ["Missed renewal", ["paid", "missed"], "overdue", 1, 1],
+  ["Recovery", ["paid", "missed", "retry"], "active", 2, 2],
+  ["Cancel", ["paid", "stop"], "cancelled", 1, 1],
+  ["End of term scheduled", ["paid", "endLater", "replay"], "ending", 1, 1],
+  ["Paid month ends", ["paid", "endLater", "finalDay"], "cancelled", 1, 1],
+  ["Change of mind", ["paid", "endLater", "resume", "renew"], "active", 2, 2],
+  ["Refund after stopping renewal", ["paid", "endLater", "refund"], "refunded", 2, 0],
+  ["Refund latest period", ["paid", "renew", "refund"], "refunded", 3, 1],
+];
+
+function runSuite(plan           ) {
+  return [...trials, ...(offers[plan].monthly ? subscriptionTrials : [])].map(
+    ([label, steps, stage, rows, units]) => {
+      const c = steps.reduce((s, action, i) => applyAction(s, action, i + 1), startCopy(plan, 0));
+      return {
+        label,
+        passed:
+          c.stage === stage &&
+          c.posted.length === rows &&
+          net(c.posted) === offers[plan].cents * units &&
+          (!hasAccess(c) || providerBalance(c) === fmt(net(c.posted))),
+        result: stateText[c.stage],
+        details: reportCopy(c),
+      };
+    },
+  );
+}
+
+// This file runs inside the practice page, with the checkout engine in a
+// private lexical scope and no provider access. No field accepts card data.
+let activeOrder = null,
+  expiryTimer,
+  report = "";
+function cleanShop(message = "") {
+  clearTimeout(expiryTimer);
+  activeOrder = null;
+  report = "";
+  for (const id of [
+    "shop-kind",
+    "shop-status",
+    "shop-last",
+    "shop-provider",
+    "shop-ledger",
+    "shop-count",
+    "shop-choices",
+    "shop-history",
+    "shop-list",
+  ])
+    el(id).replaceChildren();
+  el("shop-order").hidden = el("shop-report").hidden = true;
+  el("shop-steps").open = el("shop-report").open = false;
+  el("shop-open").hidden = false;
+  text("shop-note", message);
+}
+function checkShop() {
+  if (!activeOrder) return false;
+  if (!expired(activeOrder, Date.now())) return true;
+  cleanShop("The test order expired. Both records were cleared.");
+  return false;
+}
+function paintShop() {
+  if (!checkShop()) return;
+  const c = activeOrder;
+  el("shop-order").hidden = false;
+  el("shop-open").hidden = true;
+  text("shop-kind", fmt(offers[c.plan].cents) + (offers[c.plan].monthly ? " monthly" : " once"));
+  text("shop-status", stateText[c.stage]);
+  text("shop-last", c.log.at(-1));
+  text("shop-provider", providerBalance(c));
+  text("shop-ledger", fmt(net(c.posted)));
+  text("shop-count", c.provider.length + " sent · " + c.posted.length + " saved");
+  el("shop-history").replaceChildren(...c.log.map((msg) => make("li", msg)));
+  const display = {
+    paid: "Test success",
+    declined: "Decline the payment",
+    invalid: "Try an invalid card",
+    delayed: "Delay the receipt",
+    wrong: "Add one cent in error",
+    wrongOrder: "Try the wrong order",
+  };
+  const keys = options(c).sort((a, b) => Number(b === "delayed") - Number(a === "delayed"));
+  const choices = keys.map((key) => {
+    const node = make("button", display[key] || actions[key]);
+    node.type = "button";
+    node.dataset.action = key;
+    if (key === "delayed" || key === "deliver") node.className = "lab-primary";
+    node.onclick = () => {
+      if (c !== activeOrder || !checkShop()) return;
+      try {
+        activeOrder = applyAction(c, key, Date.now());
+        paintShop();
+      } catch {
+        cleanShop("Order unavailable. Start another example.");
+      }
+    };
+    return node;
+  });
+  el("shop-choices").replaceChildren(...choices);
+  if (!choices.length) text("shop-note", "End of this example. Save the record or clear it to try again.");
+  el("shop-status").focus({ preventScroll: true });
+}
+function shopStart(plan) {
+  cleanShop();
+  activeOrder = startCopy(plan, Date.now());
+  expiryTimer = setTimeout(checkShop, 3600005);
+  paintShop();
+}
+el("shop-month").onclick = () => shopStart("Team");
+el("shop-once").onclick = () => shopStart("Review");
+el("shop-file").onclick = () => {
+  if (checkShop()) download("Example-order.txt", reportCopy(activeOrder), "text/plain;charset=utf-8");
+};
+el("shop-clear").onclick = () => {
+  cleanShop("Order cleared.");
+  el("shop-month").focus();
+};
+el("shop-tests").onclick = () => {
+  if (activeOrder) return;
+  const items = ["Team", "Review"].flatMap((plan) =>
+    runSuite(plan).map((row) => ({ ...row, kind: offers[plan].monthly ? "Monthly" : "Once" })),
+  );
+  const titles = items.map(
+    (item) => (item.passed ? "Matched" : "Check again") + " · " + item.kind + " · " + item.label,
+  );
+  report = items.map((item, i) => titles[i] + "\n" + item.details).join("\n\n");
+  text(
+    "shop-note",
+    items.filter((x) => x.passed).length +
+      " of " +
+      items.length +
+      " local test cases matched. No payment took place.",
+  );
+  el("shop-list").replaceChildren(...titles.map((s) => make("li", s)));
+  el("shop-report").hidden = false;
+};
+el("shop-download").onclick = () => {
+  if (report) download("Example-shop-checks.txt", report, "text/plain;charset=utf-8");
+};
+window.addEventListener("pagehide", () => cleanShop());
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) checkShop();
+});
+el("test-shop").hidden = el("shop-skip").hidden = false;
+
+}
 </script>
 
 </head>
@@ -2015,6 +2466,7 @@ el("startup").hidden = true;
       <p id="goal-message" role="status"></p>
       <div class="lab-actions"><button class="lab-primary" id="quick-run">Try sample</button>
         <button id="view-plan">Check the plan ↓</button></div>
+      <a class="more" id="shop-skip" href="#test-shop" hidden>Try a test checkout ↓</a>
       <p class="lab-meta" id="picks"></p>
       <div class="lab-actions" id="presets" role="group" aria-label="Example goals">
         <button data-example="agency">Agency</button><button data-example="shop">Online store</button>
@@ -2084,6 +2536,40 @@ el("startup").hidden = true;
     </div>
     <p class="lab-meta">Practice files include the selected topics, example amounts and choices. A new exercise or closing this page clears the current run.</p>
   </div>
+  <section id="test-shop" class="lab-ticket" aria-labelledby="shop-title" hidden>
+  <p class="eyebrow">Extra exercise · Test shop</p>
+  <h2 id="shop-title" tabindex="-1">The page says paid. Can you give access?</h2>
+  <p>Try a purchase with a missing receipt. Compare what the payment service recorded with what the shop received.</p>
+  <p class="lab-meta">Made-up prices in US dollars. No card, account or money. This runs on your device for up to one hour. It stays separate from your practice handover.</p>
+  <div class="lab-actions" id="shop-open" role="group" aria-label="Start a test order">
+    <button id="shop-month" class="lab-primary">Try $49 monthly</button>
+    <button id="shop-once">Try $450 once</button>
+    <button id="shop-tests">Run both test lists</button>
+  </div>
+  <p id="shop-note" role="status" aria-atomic="true"></p>
+  <div id="shop-order" hidden>
+    <div class="shop-grid">
+      <div>
+        <p class="mono" id="shop-kind"></p><h3 id="shop-status" tabindex="-1"></h3>
+        <p id="shop-last"></p>
+      </div>
+      <div class="shop-total">
+        <p>Payment service <strong id="shop-provider"></strong></p>
+        <p>Shop records <strong id="shop-ledger"></strong></p>
+        <p>Receipt rows <strong id="shop-count"></strong></p>
+      </div>
+    </div>
+    <div class="lab-actions" id="shop-choices" role="group" aria-label="Test actions"></div>
+    <details id="shop-steps"><summary>Order history</summary><ol id="shop-history"></ol></details>
+    <div class="lab-actions">
+      <button id="shop-file">Save test receipt</button><button id="shop-clear">Clear order</button>
+    </div>
+  </div>
+  <details id="shop-report" hidden><summary>See individual results</summary>
+    <ol id="shop-list"></ol>
+    <button id="shop-download">Save results</button>
+  </details>
+</section>
   <details id="lab-method"><summary>How the exercise works</summary>
     <p>Choose from twelve topics. Your words help pick examples. Review those choices yourself. The checker works on the invented records shown here. It does not read a real account or use an AI model.</p>
     <p>The original run, each new version and every review stay in the exercise history. Later problems withdraw a practice review. Saving a file does not certify its source. A person must check actual evidence before a real handover.</p>

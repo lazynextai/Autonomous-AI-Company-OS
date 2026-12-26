@@ -1,0 +1,34 @@
+<section id="test-shop" class="lab-ticket" aria-labelledby="shop-title" hidden>
+  <p class="eyebrow">Extra exercise · Test shop</p>
+  <h2 id="shop-title" tabindex="-1">The page says paid. Can you give access?</h2>
+  <p>Try a purchase with a missing receipt. Compare what the payment service recorded with what the shop received.</p>
+  <p class="lab-meta">Made-up prices in US dollars. No card, account or money. This runs on your device for up to one hour. It stays separate from your practice handover.</p>
+  <div class="lab-actions" id="shop-open" role="group" aria-label="Start a test order">
+    <button id="shop-month" class="lab-primary">Try $49 monthly</button>
+    <button id="shop-once">Try $450 once</button>
+    <button id="shop-tests">Run both test lists</button>
+  </div>
+  <p id="shop-note" role="status" aria-atomic="true"></p>
+  <div id="shop-order" hidden>
+    <div class="shop-grid">
+      <div>
+        <p class="mono" id="shop-kind"></p><h3 id="shop-status" tabindex="-1"></h3>
+        <p id="shop-last"></p>
+      </div>
+      <div class="shop-total">
+        <p>Payment service <strong id="shop-provider"></strong></p>
+        <p>Shop records <strong id="shop-ledger"></strong></p>
+        <p>Receipt rows <strong id="shop-count"></strong></p>
+      </div>
+    </div>
+    <div class="lab-actions" id="shop-choices" role="group" aria-label="Test actions"></div>
+    <details id="shop-steps"><summary>Order history</summary><ol id="shop-history"></ol></details>
+    <div class="lab-actions">
+      <button id="shop-file">Save test receipt</button><button id="shop-clear">Clear order</button>
+    </div>
+  </div>
+  <details id="shop-report" hidden><summary>See individual results</summary>
+    <ol id="shop-list"></ol>
+    <button id="shop-download">Save results</button>
+  </details>
+</section>

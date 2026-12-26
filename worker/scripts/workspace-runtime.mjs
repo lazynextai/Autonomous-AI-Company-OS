@@ -193,7 +193,7 @@ export async function workspace({
                 ? "export default { async fetch(r,env) {return new Response(await env.OWNER.openAgency(" +
                   JSON.stringify(host) +
                   "))} };"
-                : "export default { async fetch(r,env) {return new Response(await env.OWNER.open())} };"),
+                : "export default { async fetch(r,env) {if (r.method==='POST') return Response.json(await env.OWNER.studio(await r.json())); return new Response(await env.OWNER.open())} };"),
           },
         ],
       });
@@ -273,6 +273,11 @@ export async function workspace({
     };
     return {
       db,
+      async studio(input) {
+        const helper = await mf.getWorker("helper");
+        const response = await helper.fetch("https://private.invalid/", { method: "POST", body: JSON.stringify(input) });
+        return response.json();
+      },
       records,
       addRecord,
       async retryRecord(event) {

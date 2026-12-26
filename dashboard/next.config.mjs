@@ -1,3 +1,4 @@
+import { sourceGuide, sourceIndex } from "./source-guide.mjs";
 import { readFileSync } from "node:fs";
 
 // Public routing only. Never put an agency identity or credential here.
@@ -19,7 +20,11 @@ function publicOffer() {
 const nextConfig = {
   // Include just the public copy. Keep project files and private settings
   // outside the dashboard's build root.
-  env: { NEXT_PUBLIC_LAZYNEXT_OFFER: JSON.stringify(publicOffer()) },
+  env: {
+    NEXT_PUBLIC_LAZYNEXT_OFFER: JSON.stringify(publicOffer()),
+    NEXT_PUBLIC_LAZYNEXT_GUIDE: JSON.stringify(sourceGuide()),
+    NEXT_PUBLIC_LAZYNEXT_CODE: JSON.stringify(sourceIndex()),
+  },
   async headers() {
     return [
       {

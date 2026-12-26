@@ -17,6 +17,9 @@ import {
 const NAV = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/workspace", label: "Client workspace", icon: Layers },
+  { href: "/studio", label: "Company studio", icon: Palette },
+  { href: "/checkout-test", label: "Checkout tests", icon: CreditCard },
+  { href: "/deployments", label: "Software releases", icon: Rocket },
   { href: "/delivery", label: "Release checks", icon: ListChecks },
   { href: "/products", label: "Product guide", icon: Package },
   { href: "/notifications", label: "Notifications", icon: Bell },
@@ -45,7 +48,6 @@ const NAV = [
   { href: "/sandbox", label: "Sandbox", icon: TerminalSquare },
   { href: "/team", label: "Team", icon: Users },
   { href: "/billing", label: "Billing", icon: CreditCard },
-  { href: "/deployments", label: "Deployments", icon: Rocket },
   { href: "/code", label: "Code", icon: Code2 },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/api-keys", label: "API Keys", icon: Key },

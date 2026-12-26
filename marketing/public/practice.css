@@ -150,3 +150,16 @@
   #note { border: 0; box-shadow: none; }
   #note pre { white-space: pre-wrap; background: none; color: black; padding:0; }
 }
+#test-shop { margin-top: 2rem; scroll-margin-top: 2rem; }
+#test-shop .lab-actions { margin-top: 1.15rem; }
+#test-shop [hidden] { display: none; }
+#shop-skip { margin: .3rem 0 1.25rem; }
+#test-shop #shop-note:not(:empty) { margin-top: 1.2rem; font-weight: 640; }
+#test-shop .shop-grid { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 1.25rem; margin-top: 1.4rem; }
+#test-shop .shop-total { border-radius: 1rem; padding: 1rem 1.25rem; background: var(--panel); color: white; }
+#test-shop .shop-total p { margin: 0; padding: .6rem 0; display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; color: #dfeeff; }
+#test-shop .shop-total p + p { border-top: 1px solid #395379; }
+#test-shop .shop-total strong { font-variant-numeric: tabular-nums; color: var(--cyan); }
+#shop-status { margin-top: .5rem; }
+#shop-report li, #shop-steps li { padding-bottom: .45rem; }
+@media (max-width: 730px) { #test-shop .shop-grid { grid-template-columns: 1fr; } }
