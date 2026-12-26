@@ -219,7 +219,7 @@ def prepare_code(revision: str, sites: list[str], directory: Path):
         tool(["make", "site-test", "PY=" + sys.executable], directory, timeout=600)
     if "dashboard" in sites:
         print("Checking private owner pages and test payment handling.", flush=True)
-        tool(["node", "--test", "test/billing-webhook.test.mjs"], worker)
+        tool(["node", "--test", "test/billing-webhook.test.mjs", "test/dashboard-outbound.test.mjs"], worker)
         dependencies(dashboard)
         tool(["node", "--test"], dashboard)
         tool(["npm", "run", "lint", "--", "--max-warnings", "0"], dashboard, timeout=360)

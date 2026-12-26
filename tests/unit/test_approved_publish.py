@@ -398,3 +398,97 @@ def test_one_changed_live_file_stops_the_whole_recheck(tmp_path):
         with pytest.raises(Stop, match="published public file"):
             run()
         assert len(seen) >= 11
+
+
+def test_approved_sample_uses_committed_bytes_only(tmp_path, monkeypatch):
+    from verification.publish import proof
+    import subprocess
+
+    monkeypatch.setattr(proof, "TOP", tmp_path)
+    recorded = b"export const release = 1;\n"
+    path = tmp_path / proof.SAMPLE
+    path.parent.mkdir(parents=True)
+    path.write_bytes(recorded)
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+             "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", *args],
+            cwd=tmp_path,
+            env={**proof.clean_env(), "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"},
+        ).decode().strip()
+
+    git("init", "-q", "--object-format=sha1")
+    git("add", proof.SAMPLE)
+    git("commit", "-qm", "sample")
+    version = git("rev-parse", "HEAD")
+    path.write_bytes(b"unpublished")
+    assert proof.approved_sample(version) == recorded
+    for invalid in ["HEAD", "--help", SHA, "a" * 40 + ":README.md"]:
+        with pytest.raises(Stop):
+            proof.approved_sample(invalid)
+
+
+def test_owner_check_requires_a_real_file_and_refuses_public_or_redirected_responses(tmp_path, monkeypatch):
+    from hashlib import sha256
+    import httpx
+    from verification.publish import proof
+
+    sample = b"export const release = 1;\n"
+    asset = {"/one.js": sha256(b"asset").hexdigest()}
+    seen = []
+    private = {"cache-control": "private, no-store"}
+    monkeypatch.setattr(proof, "approved_sample", lambda revision: {SHA: sample}[revision])
+
+    def serve(request):
+        assert request.method == "GET"
+        assert str(request.url).startswith(proof.HOSTS["dashboard"] + "/")
+        owner = request.headers.get("cookie") == "lazynext_session=fixture"
+        path = request.url.path
+        if path == "/one.js":
+            assert not owner
+            return httpx.Response(200, content=b"asset")
+        if path == "/login":
+            return httpx.Response(200)
+        if path in {"/workspace", "/studio", "/checkout-test", "/deployments"}:
+            if not owner:
+                return httpx.Response(307, headers={"location": "/login"})
+            return httpx.Response(200, headers={**private, "x-robots-tag": "noindex"}, html="owner")
+        if path == "/api/code" and request.url.params.get("view") == "file":
+            assert request.url.raw_path.decode() == proof.READER
+            seen.append(owner)
+            if not owner:
+                return httpx.Response(200 if fault == "unlocked" else 401)
+            if fault == "redirect":
+                return httpx.Response(302, headers={"location": "https://example.invalid/"})
+            headers = {**private, "content-type": "text/plain; charset=utf-8"}
+            if fault == "public":
+                headers["cache-control"] = "public, no-store"
+            if fault == "html":
+                headers["content-type"] = "text/html"
+            return httpx.Response(
+                503 if fault == "unavailable" else 200,
+                headers=headers,
+                content=b"changed" if fault == "different" else sample,
+            )
+        if not owner:
+            return httpx.Response(401)
+        assert path in {"/api/studio", "/api/release"}
+        return httpx.Response(200, headers=private, json={"revision": SHA, "maximum": 10})
+
+    with httpx.Client(transport=httpx.MockTransport(serve), follow_redirects=True) as client:
+
+        def run():
+            return proof.check_site(
+                client, "dashboard", SHA, tmp_path, "fixture", sleep=lambda _: None, identities=asset
+            )
+
+        fault = None
+        assert run() == 1
+        assert seen == [False, True]
+        for fault in ("unlocked", "redirect", "public", "html", "unavailable", "different"):
+            seen.clear()
+            with pytest.raises(Stop, match="source"):
+                run()
+            if fault == "unlocked":
+                assert not any(seen)

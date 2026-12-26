@@ -20,7 +20,8 @@ export async function testBillingFetch(path: string, body: unknown, method: stri
   const svc = env.COMPANY_API as { fetch: typeof fetch } | undefined;
   if (!env.CLOUDFLARE_API_TOKEN || !svc?.fetch) throw Error();
   return svc.fetch("https://ai-company.lazynext.com" + path, {
-    method, redirect: "error", signal: AbortSignal.timeout(12000),
+    // Keep the credential on this binding. The checkout checks reject every non-2xx response.
+    method, redirect: "manual", signal: AbortSignal.timeout(12000),
     headers: { "content-type": "application/json", authorization: "Bearer " + env.CLOUDFLARE_API_TOKEN },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
