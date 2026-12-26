@@ -20,6 +20,12 @@ Use `make order-check` with Node 24 to check the sample mapping on all 15,840 se
 
 [The private kit](docs/delivery/study-tools.md) includes shuffled practice reviews with a separate answer sheet, an evidence history and actual cost tracking. Freeze the case list and independent answers separately before comparing tools. Stop on **any** incorrect approval, including a repeat or a lower-priority failure.
 
+## Tools for the owner
+
+[Try a checkout](https://lazynext.com/practice#test-shop) with an invented order. Delay a receipt, repeat it or change the amount and see when access should stop. No card or account is needed.
+
+The [owner guide](docs/workspace/owner-tools.md) covers Company Studio, the practice inbox, creative work, checkout tests, daily reviews and software releases. The owner approves each version before the Mac publisher can change a site.
+
 ## One decision at a time
 
 [Practice a whole handover](https://lazynext.com/practice). Describe an invented problem or pick several topics. Compare the expected result with what happened. Try a repair and record a practice review, then change a record. The exercise withdraws that review. Save the summary to read or the exercise file to resume. Only a short list of topics can be carried into a new internal request.

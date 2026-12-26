@@ -208,6 +208,37 @@ def check(images: Path | None = None):
                     assert all(urlsplit(url).path in {"/practice", "/favicon.ico", "/favicon.svg", "/favicon.png"}
                                for url in network[before_load:]), network[before_load:]
                     count = len(network)
+                    shop = page.locator("#test-shop")
+                    assert shop.is_visible()
+                    shop.locator("#shop-tests").click()
+                    assert "41 of 41" in shop.locator("#shop-note").inner_text()
+                    assert shop.locator("#shop-list li").count() == 41
+                    shop.locator("#shop-month").click()
+                    def action(key):
+                        shop.locator('[data-action="'+key+'"]').click()
+                    action("delayed")
+                    assert shop.locator("#shop-provider").inner_text() == "$49.00"
+                    assert shop.locator("#shop-ledger").inner_text() == "$0.00"
+                    action("deliver")
+                    action("replay")
+                    assert shop.locator("#shop-ledger").inner_text() == "$49.00"
+                    assert shop.locator("#shop-provider").inner_text() == "$49.00"
+                    action("endLater")
+                    assert "Renewal off" in shop.locator("#shop-status").inner_text()
+                    action("resume")
+                    action("duplicate")
+                    assert shop.locator("#shop-provider").inner_text() == "$98.00"
+                    assert shop.locator("#shop-status").inner_text() == "Review required"
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    shop.locator("#shop-clear").click()
+                    shop.locator("#shop-once").click()
+                    action("paid")
+                    action("half")
+                    action("refund")
+                    assert shop.locator("#shop-ledger").inner_text() == "$0.00"
+                    assert not shop.locator("[data-action=renew]").count()
+                    shop.locator("#shop-clear").click()
+                    assert shop.locator("#shop-history").inner_text() == ""
                     page.locator("#goal").fill("A budget check for a pretend agent and a newsletter")
                     page.locator("#spent").fill("1.55")
                     page.locator("#limit").fill("1.25")

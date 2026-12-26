@@ -188,6 +188,7 @@ export function settings(state) {
     </section>
     <section class="panel stack"><h2>Access and storage</h2>
       <p>${state.data.account.mode === "prepare" ? "Invitations and guest access are closed. You can still remove old access inside each job." : "Manage invitations inside each job. Stopping a job closes all guest access."} Removing a company requires an empty job list.</p>
+      ${state.data.account.mode === "prepare" && !state.data.account.dedicated && h`<p>Save this company’s practice work and history in one private file. Up to 50 jobs. No sign-in details or guest codes.</p>${button("company-copy", "Export company work", "download", "secondary")}`}
       ${button("logout-all", "Sign out all owner sessions", "exit", "secondary")}
       ${!jobs.length && button("remove-company", "Remove this empty company", "", "danger")}
     </section>
@@ -213,6 +214,14 @@ export const intake = (
     <p>Start with an invented agency and a signup form repair. Nothing is saved until you choose Save request.</p>
     ${button("sample-request", "Fill in example", "sheet", "secondary")}
     ${!state.data.account.dedicated && h`<div class="stack">
+      <h3>Describe the problem</h3>
+      <p>Try “Check a signup and a missing email.” We use the topics on this device. Your original words stay out of the saved request.</p>
+      <label>Practice problem<textarea id="owner-goal" maxlength="320" rows="2" autocomplete="off"></textarea></label>
+      ${button("read-goal","Suggest a task list","sheet","secondary")}
+      <div id="goal-plan"></div>
+      <h3>Bring in an owner draft</h3>
+      <p>Choose a request from <a href="https://dashboard.lazynext.com/studio" target="_blank" rel="noreferrer">Company studio</a>. Read it before saving. No approval or access comes with the file.</p>
+      <label>Studio request<input type="file" id="studio-request" accept=".json,application/json"></label>
       <h3>Continue a practice review</h3>
       <p>Use the topic code from <a href="https://lazynext.com/practice" target="_blank" rel="noreferrer">the practice desk</a>. Only the topics carry over. We never import evidence or decisions.</p>
       <label>Practice code<input type="text" maxlength="80" autocomplete="off" id="practice-reference" placeholder="LAB-SU-PY"></label>
@@ -269,6 +278,18 @@ export function board(state) {
     (j) => j.due && j.due < today() && !["accepted", "cancelled"].includes(j.stage),
   );
   return h`${heading(c.name, "Work overview", c.goal, !state.data.account.archived && button("new", "New request", "plus", "primary"))}
+    ${state.data.account.role==="owner" && state.data.account.mode==="prepare" && !state.data.account.dedicated &&
+      h`<section class="panel stack" aria-label="Daily review">
+        <div><div class="eyebrow">Today · ${today()} UTC</div>
+        <h2>${jobs.filter(j=>j.due===today()&&!["accepted","cancelled"].includes(j.stage)).length} due today · ${jobs.filter(j=>j.stage==="review").length} waiting for review</h2></div>
+        <p>Check open tasks, remaining time, spending and the latest 50 completions for this company. No AI attempts, messages or changes. Up to 50 jobs.</p>
+        <div class="actions">
+          ${button("daily-run","Run daily review","refresh","secondary")}
+          ${button("daily-watch","Follow while open","clock","quiet")}
+        </div>
+        <p class="hint">Following checks every 15 minutes while this board is visible. It ends when you leave this view or sign out.</p>
+        <div id="day-results" class="stack"></div>
+      </section>`}
     <div id="next-decision">${suggestion(state)}</div>
     <div class="metrics">${["requests", "work", "review", "handover"].map(
       (key) => h`<button type="button" data-do="group"
@@ -295,6 +316,7 @@ export function board(state) {
       h`<section class="panel stack" aria-label="Private owner tools">
         <div><div class="eyebrow">Owner tools · Offline</div>
         <h2>Check other results or plan monthly work</h2></div>
+        <p>Open the <a href="https://dashboard.lazynext.com/studio" target="_blank" rel="noreferrer">company studio</a>, <a href="https://dashboard.lazynext.com/checkout-test" target="_blank" rel="noreferrer">try a purchase</a> or <a href="https://dashboard.lazynext.com/deployments" target="_blank" rel="noreferrer">check software releases</a> in the owner dashboard.</p>
         <p>Save a tool and open it on your computer. Practice with invented examples. These files contain no workspace records and send nothing.</p>
         <div class="actions">
           ${button("owner-tool","Download result checker","download","secondary","decisions")}
@@ -302,4 +324,28 @@ export function board(state) {
           ${button("owner-tool","Download monthly planner","download","secondary","monthly")}
         </div>
       </section>`}`;
+}
+
+export function dayView(report) {
+  const active = report.open;
+  const overdue = active.filter(j=>j.due&&j.due<today());
+  const limits = active.filter(j=>j.todo&&(j.time===0||j.available===0));
+  return h`<div class="stack"><h3 tabindex="-1">Review at ${time(report.at)}</h3>
+    <p>${active.length} open jobs · ${report.pending} unfinished tasks · ${report.done} complete in current plans.</p>
+    <p>Across all saved jobs · ${report.minutes} minutes and ${amount(report.cents)} recorded. These are internal estimates.</p>
+    ${overdue.length>0&&callout("Overdue work",overdue.map(j=>j.title).join(" · "),"warn")}
+    ${limits.length>0&&callout("Check limits before continuing",limits.map(j=>j.title).join(" · "),"warn")}
+    ${active.length>0&&h`<details><summary>Open jobs by due date (${active.length})</summary>
+      ${active.map(j=>h`<div class="stack">
+        <p>${button("job",j.title,"arrow","secondary",j.id)} ${status(j.stage)} · ${date(j.due)}</p>
+        ${j.next&&h`<p>Next task · ${j.next}</p>`}
+        ${j.time!==null&&h`<p>${j.time} minutes and ${amount(j.available)} remaining.</p>`}
+      </div>`)}
+    </details>`}
+    <details><summary>Latest completions (${report.recent.length} of ${report.completed})</summary>
+      <p>Activity stays here when a task needs to be done again. Check the job for its current state.</p>
+      ${report.recent.length?h`<ol>${report.recent.map(event=>h`<li><strong>${event.title}</strong> · ${event.task}
+        <p class="hint">${time(event.at)} · Job revision ${event.revision}</p></li>`)}</ol>`:"No task completions recorded."}
+    </details>
+  </div>`;
 }

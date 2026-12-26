@@ -10,6 +10,22 @@ async function workerEnv(): Promise<Record<string, string | undefined>> {
   }
 }
 
+// Only the configured company service can handle a test checkout. A timeout
+// might follow a successful request. Never replay it over another transport.
+export async function testBillingFetch(path: string, body: unknown, method: string, internal: boolean) {
+  if (process.env.DELIVERY_MODE === "fixture" || !internal ||
+      !(method === "GET" && /^\/api\/v1\/billing\/products(?:\/pdt_[A-Za-z0-9]+)?$/.test(path) ||
+        method === "POST" && path === "/api/v1/billing/checkout")) throw Error();
+  const env = await workerEnv();
+  const svc = env.COMPANY_API as { fetch: typeof fetch } | undefined;
+  if (!env.CLOUDFLARE_API_TOKEN || !svc?.fetch) throw Error();
+  return svc.fetch("https://ai-company.lazynext.com" + path, {
+    method, redirect: "error", signal: AbortSignal.timeout(12000),
+    headers: { "content-type": "application/json", authorization: "Bearer " + env.CLOUDFLARE_API_TOKEN },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
 export async function workerFetch(path: string, body: unknown, method = "POST", internal = false) {
   if (process.env.DELIVERY_MODE === "fixture") {
     return NextResponse.json({ error: "Company services are offline in the release demo." }, { status: 503 });

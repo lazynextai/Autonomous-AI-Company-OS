@@ -1,27 +1,34 @@
 import { NextRequest } from "next/server";
-import { workerFetch } from "@/lib/worker";
-
+import { workerFetch, testBillingFetch } from "@/lib/worker";
+import { checkoutRequest, checkoutSession } from "@/lib/test-checkout";
 export const dynamic = "force-dynamic";
 
-// Never inherit another company's product identifiers.
-const PLAN_PRODUCTS = new Map([
-  ["Team", process.env.DODO_PRODUCT_TEAM],
-  ["Scale", process.env.DODO_PRODUCT_SCALE],
-]);
+const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
+const error = (status: number, message: string) => Response.json({ error: message }, { status, headers });
 
 export async function POST(req: NextRequest) {
-  const { plan } = await req.json();
-  const product_id = PLAN_PRODUCTS.get(plan);
-  if (!product_id || !/^pdt_[a-zA-Z0-9]+$/.test(product_id)) {
-    return Response.json(
-      { error: `No test product configured for "${plan}"` },
-      { status: 400 },
-    );
+  const token = process.env.DASHBOARD_SESSION_TOKEN;
+  if (!token || req.cookies.get("lazynext_session")?.value !== token)
+    return error(401, "Owner access required.");
+  if (!checkoutRequest(req.headers, req.nextUrl.search))
+    return error(403, "Open test mode in the owner dashboard.");
+  let data: unknown;
+  try {
+    const raw = await req.text();
+    if (raw.length > 180) throw Error();
+    data = JSON.parse(raw);
+  } catch {
+    return error(400, "Choose a listed test plan.");
   }
-  return workerFetch("/api/v1/billing/checkout", { product_id, plan });
+  const configured =
+    (data as { plan?: string } | null)?.plan === "Team"
+      ? process.env.DODO_PRODUCT_TEAM
+      : process.env.DODO_PRODUCT_SCALE;
+  const { status, ...result } = await checkoutSession(data, testBillingFetch, configured);
+  return Response.json(result, { status, headers });
 }
 
-// Active subscriptions, proxied to the admin route (internal token).
+// Active test subscriptions, proxied to the admin route (internal token).
 export async function GET() {
   return workerFetch("/api/v1/billing/subscriptions", undefined, "GET", true);
 }

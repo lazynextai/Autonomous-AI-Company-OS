@@ -711,9 +711,88 @@ def preparation(box):
     click(owner, "Approve plan and start")
     expect(owner.locator("main")).to_contain_text("0 / 5 complete")
     expect(owner.locator("main")).to_contain_text("refund and actual credit")
+    studio_transfer(box,owner)
     click(owner,"Sign out")
     expect(owner.get_by_role("heading",name="Customer access is closed")).to_be_visible()
     owner.context.close()
+
+
+def studio_transfer(box, owner):
+    # Use the dashboard's own serializer. No private file or credentials cross
+    # the boundary. The new request stays editable until a separate save.
+    payload = subprocess.check_output(
+        ["node","--input-type=module","-e",
+         "import {workspaceBrief,example} from './dashboard/lib/studio.ts';process.stdout.write(workspaceBrief(example));"],
+        cwd=ROOT,
+    )
+    click(owner,"All jobs")
+    click(owner,"New request")
+    picker=owner.locator("#studio-request")
+    watch=[]
+    def trace(request):
+        if request.url.startswith(WEB+"/api/"):
+            watch.append(request.method)
+    owner.on("request",trace)
+    for data in [{**json.loads(payload),"approved":True},
+                 {"format":"ln-studio-request/1","brief":{**json.loads(payload)["brief"],"title":"test@invalid.example"}}]:
+        picker.set_input_files({"name":"wrong.json","mimeType":"application/json","buffer":json.dumps(data).encode()})
+        expect(owner.get_by_text("Choose a Studio request",exact=False)).to_be_visible()
+        expect(owner.locator('input[name="title"]')).to_have_value("")
+    picker.set_input_files({"name":"request.json","mimeType":"application/json","buffer":payload})
+    expect(owner.locator('input[name="title"]')).to_have_value("Practice · Field Notes")
+    expect(owner.locator('[name="kind"]')).to_have_value("change")
+    owner.remove_listener("request",trace)
+    assert not watch
+    click(owner,"Save request")
+    expect(owner.get_by_text("Practice · Field Notes",exact=True).first).to_be_visible()
+    expect(owner.locator("form[data-form=plan] input[type=checkbox]")).not_to_be_checked()
+    click(owner,"Company settings")
+    click(owner,"Export company work")
+    with owner.expect_download() as f:
+        click(owner,"Save company file")
+    data=f.value.path().read_bytes()
+    export=json.loads(data)
+    assert "access" not in export and "token" not in export
+    assert any(j["brief"]["title"]=="Practice · Field Notes" for j in export["archive"]["records"])
+    totals=json.loads(subprocess.check_output(
+        ["node","--input-type=module","-e",
+         "import fs from 'node:fs';import {companyFigures} from './dashboard/lib/studio.ts';"
+         "console.log(JSON.stringify(await companyFigures(fs.readFileSync(0,'utf8'))));"],
+        input=data,cwd=ROOT,
+    ))
+    assert totals["jobs"]==len(export["archive"]["records"])
+    assert totals["stages"]["planning"]>=1
+    box.inspect(owner,"studio-company-export")
+    click(owner,"Back to jobs")
+    click(owner,"Run daily review")
+    expect(owner.locator("#day-results")).to_contain_text("open jobs")
+    owner.locator("#day-results summary").first.click()
+    expect(owner.locator("#day-results")).to_contain_text("Practice · Field Notes")
+    box.inspect(owner,"daily-board")
+    click(owner,"Follow while open")
+    click(owner,"Pause automatic reviews")
+    expect(owner.get_by_role("button",name="Follow while open")).to_be_visible()
+    click(owner,"New request")
+    owner.locator("#owner-goal").fill("Can we check this signup and a missing email? Use a made-up workshop.")
+    methods=[]
+    def local(request):
+        if request.url.startswith(WEB+"/api/"):
+            methods.append(request.method)
+    owner.on("request",local)
+    click(owner,"Suggest a task list")
+    expect(owner.locator("#goal-plan li")).to_have_count(4)
+    expect(owner.locator("[name=title]")).to_have_value("")
+    click(owner,"Clear suggestion")
+    expect(owner.locator("#goal-plan li")).to_have_count(0)
+    click(owner,"Suggest a task list")
+    click(owner,"Use this suggestion")
+    expect(owner.locator("[name=request]")).to_have_value(re.compile("^LAB-SU-"))
+    assert "workshop" not in owner.locator("[name=request]").input_value()
+    owner.remove_listener("request",local)
+    assert not methods
+    click(owner,"Save request")
+    expect(owner.locator(".task-item")).to_have_count(4)
+    expect(owner.locator("form[data-form=plan] input[type=checkbox]")).not_to_be_checked()
 
 
 def authorized_example(box):

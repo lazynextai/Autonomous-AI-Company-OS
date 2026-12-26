@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { queryApi, MUTATE_HEADERS } from "@/lib/api";
 import { PageHeader, Card } from "@/components/ui";
 import { CreditCard, Activity, Key, Rocket, BookOpen, TrendingUp } from "lucide-react";
@@ -13,6 +14,7 @@ const PLANS = [
 ];
 
 export default function BillingPage() {
+  const router = useRouter();
   const [m, setM] = useState({ tasks: 0, keys: 0, deploys: 0, chunks: 0, messages: 0 });
   const [plan, setPlan] = useState("Unavailable");
   const [planOpen, setPlanOpen] = useState(false);
@@ -69,17 +71,7 @@ export default function BillingPage() {
       else toast("Plan change failed");
       return;
     }
-    const r = await fetch("/api/billing", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ plan: name }),
-    });
-    const d = await r.json();
-    if (r.ok && d.mode === "test" && d.checkout_url) {
-      window.location.href = d.checkout_url; // sandbox only
-    } else {
-      toast(d.error ?? "The sandbox product is unavailable.");
-    }
+    router.push("/checkout-test?plan=" + encodeURIComponent(name));
   };
 
   const USAGE = [
@@ -93,6 +85,7 @@ export default function BillingPage() {
   return (
     <>
       <PageHeader title="Billing" subtitle="Dodo is in test mode. Trials, checkouts and test subscriptions do not represent collected revenue." />
+      <a className="inline-flex min-h-11 items-center font-semibold text-accentSoft underline mb-4" href="/checkout-test">Test checkout, refunds and renewals →</a>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 max-w-4xl">
         <Card>

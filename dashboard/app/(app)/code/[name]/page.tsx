@@ -20,14 +20,14 @@ export default function RepoPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const base = `https://api.github.com/repos/lazynextai/${name}`;
+    const base = `/api/code?repo=${encodeURIComponent(name)}&view=`;
     Promise.all([
-      fetch(base).then((r) => r.json()),
-      fetch(`${base}/readme`, { headers: { Accept: "application/vnd.github.raw" } }).then((r) =>
+      fetch(base + "repo").then((r) => r.ok ? r.json() : Promise.reject()),
+      fetch(base + "readme").then((r) =>
         r.ok ? r.text() : ""
       ),
-      fetch(`${base}/commits?per_page=10`).then((r) => (r.ok ? r.json() : [])),
-      fetch(`${base}/languages`).then((r) => (r.ok ? r.json() : {})),
+      fetch(base + "commits").then((r) => (r.ok ? r.json() : [])),
+      fetch(base + "languages").then((r) => (r.ok ? r.json() : {})),
     ])
       .then(([repo, readme, commits, langs]) => {
         setRepo(repo);
@@ -39,7 +39,7 @@ export default function RepoPage() {
       .catch(() => setLoading(false));
   }, [name]);
 
-  if (!repo && !loading) return <Empty title="Repo not found" hint="It may be private or deleted." />;
+  if (!repo && !loading) return <Empty title="Repository unavailable" hint="Check the public repository or try again later." />;
 
   const total = Object.values(langs).reduce((a, b) => a + b, 0) || 1;
 
@@ -114,7 +114,7 @@ export default function RepoPage() {
                 <div className="min-w-0">
                   <div className="text-xs text-fg truncate">{c.commit.message.split("\n")[0]}</div>
                   <div className="text-[11px] text-muted">
-                    {c.commit.author.name} · {timeAgo(c.commit.author.date)}
+                    {timeAgo(c.commit.author.date)}
                   </div>
                 </div>
                 <ExternalLink className="w-3 h-3 text-muted ml-auto shrink-0 mt-1" />

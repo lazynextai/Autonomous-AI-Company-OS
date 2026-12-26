@@ -478,6 +478,8 @@ def run(images: Path | None = None):
         images.mkdir(exist_ok=True, parents=True)
     with fixture() as f, dashboard(f) as (url, owner), sync_playwright() as api:
         browser = launch(api)
+        from scripts.check_owner_tools import check_owner_tools
+        check_owner_tools(browser, url, owner, images)
         check_owner_only(browser, url, owner, images)
         context = browser.new_context(viewport={"width": 1440, "height": 1000})
         context.add_init_script(

@@ -761,3 +761,74 @@ test("blank tools require an authenticated preparation owner and never include w
   const client = await open.grant("client");
   await get(open.call("/api/tools/monthly",client),403);
 });
+
+test("studio shares the atomic draft allowance with the workspace without opening a job or a public route", async t => {
+  const w = await instance(t, {mode:"prepare"});
+  const input = {mode:"write",confirm:true,text:"Draft a short example for a pretend workshop."};
+  const initial = await w.studio(null);
+  assert.equal(initial.enabled,true);
+  assert.equal(initial.used,0);
+  assert.equal((await w.studio({...input,confirm:false})).refused,400);
+  assert.equal((await w.studio({...input,action:"publish"})).refused,400);
+  assert.equal((await w.studio({...input,mode:"send"})).refused,400);
+  assert.equal((await w.studio(null)).used,0);
+  const one = await w.studio(input);
+  assert.equal(one.used,1);
+  assert.ok(one.answer.endsWith(input.text));
+  const bad = await w.studio({...input,text:"Please simulate outage now."});
+  assert.ok(bad.error && bad.used === 2);
+  const attempts = await Promise.all(Array.from({length:12},(_,i)=>w.studio({...input,mode:["plan","translate","research","code","reply"][i%5]})));
+  assert.equal(attempts.filter(x=>x.answer).length,8);
+  assert.equal(attempts.filter(x=>x.refused===429).length,4);
+  const owner = await w.login();
+  assert.equal((await get(w.call("/api/home",owner))).ai.used,10);
+  assert.equal((await w.call("/api/studio",owner,input)).status,404);
+  assert.equal((await w.db.prepare("SELECT COUNT(*) n FROM work_projects").first()).n,0);
+  const disabled = await instance(t,{mode:"prepare",ai:false});
+  assert.equal((await disabled.studio(input)).refused,403);
+  assert.equal((await disabled.studio(null)).used,0);
+});
+
+test("an owner can export one complete preparation company without sessions or partial data", async t => {
+  const w = await instance(t, {mode:"prepare"});
+  const owner=await w.login();
+  const makeCompany=async name=>(await get(w.call("/api/spaces",owner,{...company,name}),201)).id;
+  const space=await makeCompany("Paper Lab"), other=await makeCompany("Different Space");
+  const create=async(space,title)=>(await get(w.call("/api/jobs",owner,{space,request:{...brief,title}}),201)).id;
+  const id=await create(space,"First paper");
+  await create(other,"Other example");
+  const path="/api/spaces/"+space+"/archive";
+  await get(w.call(path),401);
+  const data=await get(w.call(path,owner));
+  assert.equal(data.archive.format,"lazynext-company/1");
+  assert.equal(data.checksum,digest(data.archive));
+  assert.deepEqual(data.archive.records.map(r=>r.id),[id]);
+  assert.equal(data.archive.space.name,"Paper Lab");
+  assert.doesNotMatch(JSON.stringify(data),/Other example|participants|ticket|token_hash/);
+  await w.db.prepare("UPDATE work_projects SET checksum=? WHERE id=?").bind("0".repeat(64),id).run();
+  await get(w.call(path,owner),409);
+  const inactive=await instance(t);
+  await get(inactive.call(path,await inactive.login()),403);
+});
+
+test("a private company brief distinguishes completed tasks from the current plan after redo",async t=>{
+  const j=await job(t,"document",{mode:"prepare"});
+  const path="/api/spaces/"+j.space+"/today";
+  await get(j.call(path),401);
+  await j.action(j.owner,"plan",{...plan,items:[{...task,role:"owner"}]});
+  await j.action(j.owner,"task",result);
+  const first=await get(j.call(path,j.owner));
+  assert.deepEqual([first.completed,first.done,first.pending,first.minutes,first.cents],[1,1,0,15,25]);
+  assert.equal(first.recent[0].task,task.label);
+  assert.equal(first.open[0].available,25);
+  assert.equal(first.open[0].time,15);
+  await j.action(j.owner,"redo",{index:0,reason:"Please check the newer drawing."});
+  const next=await get(j.call(path,j.owner));
+  assert.deepEqual([next.done,next.pending,next.completed],[0,1,1]);
+  assert.equal(next.open[0].next,task.label);
+  const copy=await get(j.call("/api/spaces/"+j.space+"/archive",j.owner));
+  assert.doesNotMatch(JSON.stringify(copy),/"(?:author|ticket|actor|by|digest|proof|participants)"/);
+  assert.equal(copy.checksum,digest(copy.archive));
+  await j.db.prepare("UPDATE work_projects SET checksum=? WHERE id=?").bind("b".repeat(64),j.id).run();
+  await get(j.call(path,j.owner),409);
+});

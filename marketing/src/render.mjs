@@ -159,7 +159,7 @@ export function render(name) {
   const alt = preview
     ? 'Sample signup report. The first check found no test records. After repair, both arrived and the result is ready for review.'
     : 'Lazynext';
-  const body = source(canonical).replaceAll('{{report}}', source('report')).replaceAll('{{legal-title}}', subject)
+  const body = source(canonical).replace('{{shop}}', () => source('shop')).replaceAll('{{report}}', source('report')).replaceAll('{{legal-title}}', subject)
     .replace('{{addresses}}', addressMarkup)
     .replace('{{scenarios}}', scenarioMarkup).replace('{{scenarioOptions}}', scenarioOptions)
     .replace('{{replay}}', replayMarkup).replace('{{comparison}}', comparison).replace('{{connectors}}', connectorRows)
