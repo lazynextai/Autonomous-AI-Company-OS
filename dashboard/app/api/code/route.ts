@@ -18,7 +18,8 @@ export async function GET(request: NextRequest) {
   try {
     const raw = target.view === "readme" || target.view === "file";
     const r = await fetch(target.path, {
-      redirect: "error",
+      // Workers returns a redirect to us in manual mode. Reject it below without following it.
+      redirect: "manual",
       signal: AbortSignal.timeout(10000),
       credentials: "omit",
       headers: {

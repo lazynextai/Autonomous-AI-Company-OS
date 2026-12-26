@@ -6,11 +6,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from hashlib import sha256
 import re
+import subprocess
 import time
 
 import httpx
 
-from .engine import Stop, require
+from .engine import REV, Stop, require
+from .source import TOP, clean_env
 
 HOSTS = {
     "dashboard": "https://dashboard.lazynext.com",
@@ -18,6 +20,30 @@ HOSTS = {
     "workspace": "https://workspace.lazynext.com",
 }
 PRIVATE = {"observer.txt", "monthly.txt", "decisions.txt"}
+
+# Only this built-in query may exercise the owner reader. A release record
+# cannot choose an authenticated destination or select a local file.
+SAMPLE = "worker/src/workspace/receipts.ts"
+READER = "/api/code?view=file&path=" + SAMPLE.replace("/", "%2F")
+
+
+def approved_sample(revision: str) -> bytes:
+    # The Mac may have a different branch or private local edits at recheck.
+    require(REV.fullmatch(revision), "Check the source version.")
+    try:
+        data = subprocess.run(
+            ["git", "--no-replace-objects", "cat-file", "blob", revision + ":" + SAMPLE],
+            cwd=TOP,
+            env=clean_env(),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=15,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        raise Stop("The approved public source file is missing. Check the local Git history.") from None
+    require(0 < len(data) <= 96000, "The source sample must fit the dashboard reader.")
+    return data
 
 
 def matches(data, expected, route):
@@ -144,6 +170,7 @@ def check_site(
                     "/checkout-test",
                     "/api/release",
                     "/api/studio",
+                    READER,
                 },
                 "Invalid dashboard check.",
             )
@@ -174,6 +201,16 @@ def check_site(
             and "no-store" in cache
             and "private" in cache
             and "text/html" in r.headers.get("content-type", "")
+        )
+
+    def reader(expected):
+        r = get(READER, True)
+        cache = {s.strip().lower() for s in r.headers.get("cache-control", "").split(",")}
+        return (
+            r.status_code == 200
+            and {"private", "no-store"}.issubset(cache)
+            and r.headers.get("content-type", "").split(";")[0].strip().lower() == "text/plain"
+            and r.content == expected
         )
 
     def stamp():
@@ -226,6 +263,10 @@ def check_site(
         require(wait(check), f"{site} access or version check {i + 1} failed.")
     if revision is None:
         return len(checks)
+    if site == "dashboard":
+        sample = approved_sample(revision)
+        require(wait(lambda: get(READER).status_code == 401), "Check signed-out access to the source reader.")
+        require(wait(lambda: reader(sample)), "The dashboard could not read the approved public source file.")
     routes = manifest(site, root) if identities is None else identities
 
     def load(path):
