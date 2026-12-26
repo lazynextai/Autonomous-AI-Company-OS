@@ -14,8 +14,8 @@ import sys
 import time
 
 from .engine import require, REV, Stop
+from .project import REPOSITORY, project_copy
 
-REPOSITORY = "lazynextai/Autonomous-AI-Company-OS"
 GIT_URL = "https://github.com/" + REPOSITORY + ".git"
 TOP = Path(__file__).resolve().parents[2]
 
@@ -199,7 +199,7 @@ def build_stamp(directory: Path, revision: str):
     )
 
 
-def prepare_code(revision: str, sites: list[str], directory: Path):
+def prepare_code(revision: str, sites: list[str], directory: Path) -> str | None:
     require(
         shutil.disk_usage(directory.parent).free > 3 * 1024**3,
         "Free at least 3 GB before preparing a release.",
@@ -223,11 +223,15 @@ def prepare_code(revision: str, sites: list[str], directory: Path):
         dependencies(dashboard)
         tool(["node", "--test"], dashboard)
         tool(["npm", "run", "lint", "--", "--max-warnings", "0"], dashboard, timeout=360)
+        snapshot = project_copy(revision, directory, github)
         tool(
             ["npm", "run", "build:worker"],
             dashboard,
             timeout=600,
-            env=clean_env(NEXT_PUBLIC_LAZYNEXT_REVISION=revision),
+            env=clean_env(
+                NEXT_PUBLIC_LAZYNEXT_REVISION=revision,
+                LAZYNEXT_PUBLIC_PROJECT=snapshot,
+            ),
         )
         require((dashboard / ".open-next/assets/_next").is_dir(), "Owner pages were not built.")
         print("Testing the built owner pages with invented orders and a temporary login.", flush=True)
@@ -242,3 +246,5 @@ def prepare_code(revision: str, sites: list[str], directory: Path):
             build_stamp(dashboard / ".open-next", revision),
             "The dashboard version could not be identified.",
         )
+        return snapshot
+    return None

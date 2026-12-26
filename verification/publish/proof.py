@@ -12,7 +12,7 @@ import time
 import httpx
 
 from .engine import REV, Stop, require
-from .source import TOP, clean_env
+from .source import TOP, clean_env, digest
 
 HOSTS = {
     "dashboard": "https://dashboard.lazynext.com",
@@ -25,6 +25,7 @@ PRIVATE = {"observer.txt", "monthly.txt", "decisions.txt"}
 # cannot choose an authenticated destination or select a local file.
 SAMPLE = "worker/src/workspace/receipts.ts"
 READER = "/api/code?view=file&path=" + SAMPLE.replace("/", "%2F")
+PROJECT = "/api/code?view=release"
 
 
 def approved_sample(revision: str) -> bytes:
@@ -150,7 +151,8 @@ def check_manifest(site, saved, source):
 
 
 def check_site(
-    client, site: str, revision: str | None, root: Path, session: str, sleep=time.sleep, *, identities=None
+    client, site: str, revision: str | None, root: Path, session: str, sleep=time.sleep, *, identities=None,
+    project_hash=None,
 ):
     origin = HOSTS[site]
 
@@ -171,6 +173,7 @@ def check_site(
                     "/api/release",
                     "/api/studio",
                     READER,
+                    PROJECT,
                 },
                 "Invalid dashboard check.",
             )
@@ -211,6 +214,17 @@ def check_site(
             and {"private", "no-store"}.issubset(cache)
             and r.headers.get("content-type", "").split(";")[0].strip().lower() == "text/plain"
             and r.content == expected
+        )
+
+    def project():
+        r = get(PROJECT, True)
+        cache = {s.strip().lower() for s in r.headers.get("cache-control", "").split(",")}
+        return (
+            r.status_code == 200
+            and {"private", "no-store"}.issubset(cache)
+            and r.headers.get("content-type", "").split(";")[0].lower() == "application/json"
+            and 0 < len(r.content) <= 48000
+            and digest(r.json()) == project_hash
         )
 
     def stamp():
@@ -267,6 +281,9 @@ def check_site(
         sample = approved_sample(revision)
         require(wait(lambda: get(READER).status_code == 401), "Check signed-out access to the source reader.")
         require(wait(lambda: reader(sample)), "The dashboard could not read the approved public source file.")
+        if project_hash is not None:
+            require(wait(lambda: get(PROJECT).status_code == 401), "Check signed-out access to project details.")
+            require(wait(project), "The project details differ from the approved public copy.")
     routes = manifest(site, root) if identities is None else identities
 
     def load(path):

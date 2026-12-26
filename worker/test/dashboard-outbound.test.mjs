@@ -16,6 +16,32 @@ const file = "worker/src/workspace/receipts.ts";
 const revision = "a".repeat(40);
 const index = [{ file, hash: createHash("sha256").update(code).digest("hex") }];
 
+const name = "Autonomous-AI-Company-OS";
+const projectURL = "https://github.com/lazynextai/" + name;
+const saved = "2026-01-02T00:00:00Z";
+const project = {
+  revision,
+  saved,
+  languages: { TypeScript: 10 },
+  readme: "Public instructions",
+  repo: {
+    name,
+    description: "Public description",
+    language: "TypeScript",
+    forks_count: 0,
+    stargazers_count: 1,
+    updated_at: saved,
+    html_url: projectURL,
+  },
+  commits: [
+    {
+      sha: revision,
+      html_url: projectURL + "/commit/" + revision,
+      commit: { message: "Test release", author: { date: saved } },
+    },
+  ],
+};
+
 async function bundle() {
   const app = await build({
     stdin: {
@@ -30,7 +56,7 @@ async function bundle() {
             const result = await checkoutSession({plan:"Team",mode:"test"},testBillingFetch);
             return Response.json(result, {status: result.status});
           }
-          return GET({nextUrl:url, cookies: {get(){return {value:"fixture"}}}});
+          return GET({nextUrl:url, cookies: {get(){return {value:request.headers.has("x-guest") ? "" : "fixture"}}}});
         }};
       `,
       resolveDir: dashboard,
@@ -38,6 +64,7 @@ async function bundle() {
     define: {
       "process.env.DASHBOARD_SESSION_TOKEN": JSON.stringify("fixture"),
       "process.env.DELIVERY_MODE": JSON.stringify("rehearsal"),
+      "process.env.LAZYNEXT_PUBLIC_PROJECT": JSON.stringify(JSON.stringify(project)),
       "process.env.NEXT_PUBLIC_LAZYNEXT_CODE": JSON.stringify(JSON.stringify(index)),
       "process.env.NEXT_PUBLIC_LAZYNEXT_REVISION": JSON.stringify(revision),
     },
@@ -117,9 +144,58 @@ async function runtime(t) {
       seen.length = 0;
       mock = handler;
     },
-    call: (path) => mf.dispatchFetch("https://dashboard.invalid" + path),
+    call: (path, options) => mf.dispatchFetch("https://dashboard.invalid" + path, options),
   };
 }
+
+test("only the owner can see the release copy and it never requests GitHub", async (t) => {
+  const f = await runtime(t);
+  const path = "/api/code?view=release";
+  assert.equal((await f.call(path, { headers: { "x-guest": "1" } })).status, 401);
+  assert.equal((await f.call(path + "&repo=other")).status, 400);
+  const response = await f.call(path);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await response.json(), project);
+  assert.deepEqual(f.seen, []);
+});
+
+test("only this public project can fall back to a dated copy, never a pinned file", async (t) => {
+  const f = await runtime(t);
+  const base = "/api/code?repo=" + name + "&view=";
+  for (const status of [403, 429, 500, 503]) {
+    f.respond(() => new Response(null, { status }));
+    for (const view of ["repo", "languages", "commits", "readme", "list"]) {
+      const r = await f.call(view === "list" ? "/api/code?view=list" : base + view);
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get("x-lazynext-release-copy"), saved);
+      assert.equal(r.headers.get("cache-control"), "private, no-store");
+      const value = view === "readme" ? await r.text() : await r.json();
+      assert.deepEqual(value, view === "list" ? [project.repo] : project[view]);
+    }
+    assert.equal((await f.call("/api/code?repo=other&view=repo")).status, 502);
+    assert.equal((await f.call("/api/code?view=file&path=" + file)).status, 502);
+    assert.ok(f.seen.every((req) => req.method === "GET" && !req.authorized && !req.owner));
+  }
+  for (const status of [302, 404]) {
+    f.respond(() => new Response(null, { status }));
+    assert.equal((await f.call(base + "repo")).status, 502);
+  }
+  f.respond(() => Response.json({ ...project.repo, name, private: true, owner: { login: "lazynextai" } }));
+  assert.equal((await f.call(base + "repo")).status, 503);
+  f.respond(() =>
+    Response.json({
+      ...project.repo,
+      description: "Live description",
+      private: false,
+      owner: { login: "lazynextai" },
+    }),
+  );
+  const live = await f.call(base + "repo");
+  assert.equal(live.status, 200);
+  assert.equal(live.headers.has("x-lazynext-release-copy"), false);
+  assert.equal((await live.json()).description, "Live description");
+});
 
 test("the dashboard reads a pinned public file without forwarding owner data or following redirects", async (t) => {
   const f = await runtime(t);

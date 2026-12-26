@@ -175,6 +175,7 @@ class Cloud:
         self.client, self.revision, self.root = client, revision, root
         self.prepared = {}
         self.assets = {}
+        self.project_hash = None
         self.initial = True
 
     def request(self, site, tail, body=None):
@@ -249,7 +250,8 @@ class Cloud:
 
     def prepare(self, sites):
         print("Building a clean copy and running tests.", flush=True)
-        prepare_code(self.revision, sites, self.root)
+        snapshot = prepare_code(self.revision, sites, self.root)
+        self.project_hash = digest(json.loads(snapshot)) if snapshot is not None else None
         for site in sites:
             settings = self.request(site, "settings")
             settings_signature(site, settings)
@@ -261,9 +263,19 @@ class Cloud:
             require(
                 any(dry.rglob("*.js")) and before == self.bundle(site), "Build changed during preflight."
             )
+            if site == "dashboard":
+                require(snapshot, "The public project copy is missing.")
+                print("Checking the saved project overview privately.", flush=True)
+                tool(
+                    ["node", "scripts/check-project-copy.mjs", str(dry / "worker.js"), self.revision],
+                    self.root / "worker",
+                    env=clean_env(EXPECTED_PUBLIC_COPY=snapshot),
+                )
+                require(before == self.bundle(site), "The tested release changed.")
             self.prepared[site] = (folder, config, before)
             self.assets[site] = manifest(site, self.root)
             check_manifest(site, self.assets[site], self.root)
+        return self.project_hash
 
     def upload(self, site):
         folder, _, expected = self.prepared[site]
@@ -293,10 +305,20 @@ class Cloud:
         )
 
     def check(self, site, revision):
+        if site == "dashboard" and revision:
+            require(self.project_hash, "The public project copy is missing.")
         return check_site(
-            self.client, site, revision, self.root, self.session, identities=self.assets.get(site)
+            self.client, site, revision, self.root, self.session, identities=self.assets.get(site),
+            project_hash=self.project_hash if site == "dashboard" and revision else None,
         )
 
-    def recheck(self, site, revision, stored):
+    def recheck(self, site, revision, stored, *, project_hash=None):
         check_manifest(site, stored, TOP)
-        return check_site(self.client, site, revision, TOP, self.session, identities=stored)
+        require(
+            project_hash is None
+            or (site == "dashboard" and isinstance(project_hash, str) and re.fullmatch("[a-f0-9]{64}", project_hash)),
+            "Invalid public project fingerprint.",
+        )
+        return check_site(
+            self.client, site, revision, TOP, self.session, identities=stored, project_hash=project_hash
+        )

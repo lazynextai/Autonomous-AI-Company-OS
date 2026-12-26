@@ -30,6 +30,20 @@ def check_owner_tools(browser, url, owner, images: Path | None = None):
         "localStorage.setItem('lz_onboarded','1');sessionStorage.setItem('lz_splashed','1')"
     )
     blocked, calls, errors = [], [], []
+    main_repo = "Autonomous-AI-Company-OS"
+    git = "https://github.com/lazynextai/" + main_repo
+    saved = "2026-01-02T00:00:00Z"
+    rev = "a" * 40
+    copy = {
+        "saved": saved, "revision": rev,
+        "repo": {"name": main_repo, "html_url": git, "language": "Python", "description": "Saved description",
+                 "forks_count": 1, "stargazers_count": 3, "updated_at": saved},
+        "readme": "Saved owner notes", "languages": {"Python": 12, "JavaScript": 4},
+        "commits": [{"sha": rev, "html_url": git + "/commit/" + rev,
+                     "commit": {"message": "Saved change", "author": {"date": saved}}}],
+    }
+    interrupted = True
+    copies = []
 
     def handle(route):
         r = route.request
@@ -88,7 +102,19 @@ def check_owner_tools(browser, url, owner, images: Path | None = None):
             assert r.method == "GET"
             q = parse_qs(urlsplit(r.url).query)
             if q == {"view": ["list"]}:
-                return route.fulfill(json=[])
+                return route.fulfill(json=[copy["repo"]], headers={"x-lazynext-release-copy": saved} if interrupted else {})
+            if q == {"view": ["release"]}:
+                copies.append(True)
+                return route.fulfill(json=copy)
+            if q.get("repo") == [main_repo]:
+                view = q["view"][0]
+                assert view in {"repo", "languages", "commits", "readme"}
+                if view == "readme":
+                    return route.fulfill(body="Current notes")
+                if view == "repo":
+                    return route.fulfill(json={**copy["repo"], "description": "Current description"})
+                marker = {"x-lazynext-release-copy": saved} if interrupted and view == "commits" else {}
+                return route.fulfill(json=copy[view], headers=marker)
             file = "worker/src/workspace/receipts.ts"
             assert q == {"view": ["file"], "path": [file]}
             return route.fulfill(
@@ -104,7 +130,7 @@ def check_owner_tools(browser, url, owner, images: Path | None = None):
     p.on("pageerror", lambda exc: errors.append(exc.name))
     p.set_default_timeout(9000)
     try:
-        for route in ("/studio", "/checkout-test", "/deployments"):
+        for route in ("/studio", "/checkout-test", "/deployments", "/code", "/code/" + main_repo):
             p.goto(url + route)
             assert urlsplit(p.url).path == "/login"
         ctx.add_cookies([{"name": "lazynext_session", "value": owner, "url": url, "httpOnly": True}])
@@ -311,6 +337,25 @@ def check_owner_tools(browser, url, owner, images: Path | None = None):
         ).to_be_visible()
         hit("Clear record")
         measure("releases")
+        p.goto(url + "/code")
+        expect(region.get_by_text("GitHub could not load the full list.", exact=False)).to_be_visible()
+        region.get_by_role("link", name=re.compile(main_repo)).click()
+        expect(region.get_by_text("Saved release copy")).to_be_visible()
+        expect(region.get_by_text("Saved description")).to_be_visible()
+        notes = region.get_by_role("region", name="Project notes · README")
+        expect(notes).to_contain_text("Saved owner notes")
+        expect(notes).to_have_attribute("tabindex", "0")
+        expect(region.get_by_text("Saved change")).to_be_visible()
+        expect(region.get_by_text("Python 75%")).to_be_visible()
+        expect(region.get_by_text("Current notes")).to_have_count(0)
+        expect(region.get_by_role("link", name=rev[:12], exact=True)).to_have_attribute("href", git + "/tree/" + rev)
+        measure("saved-project")
+        interrupted = False
+        p.reload()
+        expect(region.get_by_text("Current description")).to_be_visible()
+        expect(region.get_by_text("Current notes")).to_be_visible()
+        expect(region.get_by_text("Saved release copy")).to_have_count(0)
+        assert len(copies) == 1
         p.goto(url + "/code")
         region.get_by_role("link", name="Ask about this version").click()
         expect(region.get_by_role("combobox", name="Source file", exact=True)).to_be_visible()

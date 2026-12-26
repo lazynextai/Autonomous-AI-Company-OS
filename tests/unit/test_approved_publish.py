@@ -20,6 +20,7 @@ class Host:
         self.current = dict.fromkeys(SITES, FIRST)
         self.assets = {}
         self.moves = []
+        self.projects = []
         self.prepared = []
         self.reads = 0
         self.interrupt = None
@@ -39,6 +40,7 @@ class Host:
         self.assets = {s: {f"/{n}": "a" * 64 for n in range(12)} for s in sites}
         if self.interrupt == "build":
             raise RuntimeError("private provider error")
+        return "e" * 64 if "dashboard" in sites else None
 
     def upload(self, site):
         if self.interrupt == ("upload", site):
@@ -55,7 +57,8 @@ class Host:
         if self.interrupt == ("connection", site, version):
             raise RuntimeError("No reply")
 
-    def recheck(self, site, revision, stored):
+    def recheck(self, site, revision, stored, *, project_hash=None):
+        self.projects.append((site, project_hash))
         assert stored == self.assets[site]
         return self.check(site, revision)
 
@@ -326,6 +329,41 @@ def test_owner_can_recheck_without_rebuilding_or_changing_traffic(tmp_path):
     assert report.read_bytes() == written and r.host.moves == original
 
 
+def test_saved_overview_is_checked_again_even_when_only_one_site_changed(tmp_path):
+    r = release(tmp_path)
+    report = r.run(SHA, ["dashboard"], approved=SHA)
+    record = read(report)
+    assert record["versions"]["dashboard"]["project_hash"] == "e" * 64
+    r.verify(report, SHA)
+    assert r.host.projects == [("dashboard", "e" * 64)]
+    for invalid in ["f" * 63, "x" * 64, 42, None, "/api/studio", "https://example.invalid/"]:
+        record["versions"]["dashboard"]["project_hash"] = invalid
+        engine.write(report, record)
+        with pytest.raises(Stop, match="fingerprint"):
+            r.verify(report, SHA)
+    # Existing records still describe their own, older versions.
+    del record["versions"]["dashboard"]["project_hash"]
+    engine.write(report, record)
+    r.verify(report, SHA)
+    assert r.host.projects == [("dashboard", "e" * 64), ("dashboard", None)]
+    report = r.run(SHA, ["workspace"], approved=SHA)
+    record = read(report)
+    assert "project_hash" not in record["versions"]["workspace"]
+    record["versions"]["workspace"]["project_hash"] = "a" * 64
+    engine.write(report, record)
+    with pytest.raises(Stop, match="fingerprint"):
+        r.verify(report, SHA)
+
+
+def test_missing_overview_stops_before_any_upload(tmp_path, monkeypatch):
+    r = release(tmp_path)
+    monkeypatch.setattr(r.host, "prepare", lambda sites: None)
+    monkeypatch.setattr(r.host, "upload", lambda site: pytest.fail("unexpected upload"))
+    with pytest.raises(Stop, match="project copy"):
+        r.run(SHA, ["dashboard"], approved=SHA)
+    assert not r.host.moves
+
+
 def test_public_manifest_can_never_replay_private_or_redirected_routes(tmp_path):
     from verification.publish.proof import check_manifest, manifest
 
@@ -454,6 +492,15 @@ def test_owner_check_requires_a_real_file_and_refuses_public_or_redirected_respo
             if not owner:
                 return httpx.Response(307, headers={"location": "/login"})
             return httpx.Response(200, headers={**private, "x-robots-tag": "noindex"}, html="owner")
+        if path == "/api/code" and request.url.params.get("view") == "release":
+            assert request.url.raw_path.decode() == proof.PROJECT
+            if not owner:
+                return httpx.Response(200 if fault == "copy-open" else 401)
+            return httpx.Response(
+                200,
+                headers={"Cache-Control": "public"} if fault == "copy-cache" else private,
+                json={"revision": "other" if fault == "copy-mismatch" else SHA},
+            )
         if path == "/api/code" and request.url.params.get("view") == "file":
             assert request.url.raw_path.decode() == proof.READER
             seen.append(owner)
@@ -480,7 +527,8 @@ def test_owner_check_requires_a_real_file_and_refuses_public_or_redirected_respo
 
         def run():
             return proof.check_site(
-                client, "dashboard", SHA, tmp_path, "fixture", sleep=lambda _: None, identities=asset
+                client, "dashboard", SHA, tmp_path, "fixture", sleep=lambda _: None, identities=asset,
+                project_hash=proof.digest({"revision": SHA}),
             )
 
         fault = None
@@ -492,3 +540,6 @@ def test_owner_check_requires_a_real_file_and_refuses_public_or_redirected_respo
                 run()
             if fault == "unlocked":
                 assert not any(seen)
+        for fault in ("copy-open", "copy-cache", "copy-mismatch"):
+            with pytest.raises(Stop, match="project details"):
+                run()
