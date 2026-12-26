@@ -24,6 +24,8 @@ const nextConfig = {
     NEXT_PUBLIC_LAZYNEXT_OFFER: JSON.stringify(publicOffer()),
     NEXT_PUBLIC_LAZYNEXT_GUIDE: JSON.stringify(sourceGuide()),
     NEXT_PUBLIC_LAZYNEXT_CODE: JSON.stringify(sourceIndex()),
+    // Defined only for the server route. This contains a public, filtered copy, never GitHub credentials.
+    LAZYNEXT_PUBLIC_PROJECT: process.env.LAZYNEXT_PUBLIC_PROJECT || "",
   },
   async headers() {
     return [

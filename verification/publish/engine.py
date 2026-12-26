@@ -102,6 +102,15 @@ def read(path: Path):
     )
     for s in data["attempted"]:
         item = data["versions"][s]
+        # Older releases had no project overview. A new receipt stores only
+        # its fingerprint, never a copy or a path to send the owner cookie to.
+        if "project_hash" in item:
+            require(
+                s == "dashboard"
+                and isinstance(item["project_hash"], str)
+                and re.fullmatch(r"[0-9a-f]{64}", item["project_hash"]),
+                "Invalid public project fingerprint.",
+            )
         require(
             VERSION.fullmatch(item["before"])
             and VERSION.fullmatch(item["next"])
@@ -115,9 +124,9 @@ def read(path: Path):
 class Target(Protocol):
     assets: dict[str, dict[str, str]]
 
-    def recheck(self, site: str, revision: str, stored: dict) -> int: ...
+    def recheck(self, site: str, revision: str, stored: dict, *, project_hash: str | None = None) -> int: ...
     def snapshot(self, site: str) -> tuple[str, str]: ...
-    def prepare(self, sites: list[str]) -> None: ...
+    def prepare(self, sites: list[str]) -> str | None: ...
     def approve_source(self, revision: str) -> None: ...
     def upload(self, site: str) -> str: ...
     def validate(self, site: str, version: str, signature: str) -> None: ...
@@ -192,7 +201,9 @@ class Publish:
                 self._expect(site, "next")
                 item = self.data["versions"][site]
                 self.host.validate(site, item["next"], item["settings"])
-                count = self.host.recheck(site, revision, self.data["assets"][site])
+                count = self.host.recheck(
+                    site, revision, self.data["assets"][site], project_hash=item.get("project_hash")
+                )
                 require(
                     type(count) is int and count > 0 and count == self.data["files"][site],
                     "Check the saved file counts.",
@@ -257,7 +268,13 @@ class Publish:
                     self.data["versions"][site] = dict(before=active, settings=settings)
                     self.host.validate(site, active, settings)
                     self.host.check(site, None)
-                self.host.prepare(sites)
+                project_hash = self.host.prepare(sites)
+                if "dashboard" in sites:
+                    require(
+                        isinstance(project_hash, str) and re.fullmatch(r"[0-9a-f]{64}", project_hash),
+                        "The public project copy is missing.",
+                    )
+                    self.data["versions"]["dashboard"]["project_hash"] = project_hash
                 self.data["assets"] = self.host.assets
                 require(
                     len(json.dumps(self.data, indent=2)) < 115000,

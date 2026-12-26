@@ -26,6 +26,12 @@ A project file keeps the brief, written edits, example inbox and spending log. S
 
 The optional search button sends the search words to the configured search service. Keep those words public. **Ask once** uses the reviewed text and fixed instructions. It shares the workspace limit of ten AI attempts per UTC day. A failed request can count. A response cannot approve a job, run code or spend a budget.
 
+## Read the project overview
+
+Open [Code](https://dashboard.lazynext.com/code) for the public project list. If GitHub cannot answer, the list can show the main project saved at release time. If any part of that project needs the saved copy, the overview uses the same dated copy for its description, recent changes, languages and opening notes. Check the date and version beside **Saved release copy**. Use **Open on GitHub** for newer information.
+
+This copy only covers the main public project. It cannot supply a missing source file. Studio still compares a file with the exact version in use. The publisher compares the saved overview with the approved public copy and checks that signed-out visitors cannot open it. The release record keeps a fingerprint so **Check sites** can repeat these checks without rebuilding or fetching a newer overview. Older records still check the features available in their version.
+
 ## Try both sides of a purchase
 
 * [Public practice shop](https://lazynext.com/practice#test-shop) runs on the page. Choose a monthly or one-time example, delay the receipt, then deliver it twice. The balance should count only once. A second distinct charge should put access on hold.
